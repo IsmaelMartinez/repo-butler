@@ -673,6 +673,28 @@ describe('createClient — prCiGreen', () => {
     assert.equal(await gh.prCiGreen('o', 'r', 'sha'), true);
   });
 
+  // skipped/neutral do not block, but they are not a pass: a head whose every
+  // check skipped itself was examined by nothing.
+  it('false when every check-run was skipped or neutral and no status succeeded', async () => {
+    const gh = createClient('tok');
+    globalThis.fetch = route([{ status: 'completed', conclusion: 'skipped' }], { state: 'pending', statuses: [] });
+    assert.equal(await gh.prCiGreen('o', 'r', 'sha'), false);
+    globalThis.fetch = route(
+      [{ status: 'completed', conclusion: 'skipped' }, { status: 'completed', conclusion: 'neutral' }],
+      { state: 'pending', statuses: [] },
+    );
+    assert.equal(await gh.prCiGreen('o', 'r', 'sha'), false);
+  });
+
+  it('true when check-runs only skipped but a commit status succeeded', async () => {
+    globalThis.fetch = route(
+      [{ status: 'completed', conclusion: 'skipped' }],
+      { state: 'success', statuses: [{ state: 'success', context: 'ci/external' }] },
+    );
+    const gh = createClient('tok');
+    assert.equal(await gh.prCiGreen('o', 'r', 'sha'), true);
+  });
+
   it('false when a check-run is still pending', async () => {
     globalThis.fetch = route(
       [{ status: 'completed', conclusion: 'success' }, { status: 'in_progress', conclusion: null }],

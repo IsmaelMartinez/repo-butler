@@ -111,6 +111,13 @@ describe('observePortfolio — repo discovery', () => {
     assert.equal(result.privateRepos[0].private, true);
     assert.equal(result.privateRepos[0].visibility, 'private');
 
+    // No request may carry the private name in its path: the ordinary client
+    // logs the path on a rate-limit retry, and Actions logs are public.
+    const urls = globalThis.fetch.mock.calls.map(c => String(c.arguments[0]));
+    assert.ok(urls.some(u => u.includes('/repos/alice/public-repo/languages')), 'public languages still fetched');
+    assert.ok(!urls.some(u => u.includes('sekrit-thing')),
+      'no per-repo request may be made for a private repo from observePortfolio');
+
     // classification feeds the GITHUB_OUTPUT summary, a public sink.
     const allClassified = Object.values(result.classification).flat();
     assert.ok(!allClassified.includes('sekrit-thing'),

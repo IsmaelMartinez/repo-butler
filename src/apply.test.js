@@ -2110,7 +2110,19 @@ describe('autoMergeGovernancePRs', () => {
   // Mock client: `open` maps "<repo>:<tool>" → array of open apply PRs.
   // `detailBody` is the PR-detail body returned by request(); defaults to a string
   // carrying the butler marker so the identity guard passes for legit PRs.
-  function mkGh({ open = {}, green = true, mergeable = true, mergeConfirmed = true, detailBody = `templated apply PR\n*${APPLY_PR_MARKER}(...)*`, merges = [] } = {}) {
+  // The request mock answers the three reads the identity check makes — PR
+  // detail, PR files, template file at the head — from the real template, so a
+  // default fixture is a genuine butler PR. `tamper` overrides any of them:
+  //   detail(d) → d, files(f) → f, content(text) → text.
+  function mkGh({ open = {}, green = true, mergeable = true, mergeConfirmed = true, detailBody = `templated apply PR\n*${APPLY_PR_MARKER}(...)*`, merges = [], tamper = {} } = {}) {
+    const find = (repo, number) => {
+      for (const [key, prs] of Object.entries(open)) {
+        const [r, tool] = key.split(':');
+        const pr = prs.find(p => p.number === number);
+        if (r === repo && pr) return { tool, pr };
+      }
+      return null;
+    };
     return {
       paginate: async (path, opts) => {
         const head = opts?.params?.head || '';
@@ -2121,7 +2133,37 @@ describe('autoMergeGovernancePRs', () => {
         // the fixture sets its own ref (used to exercise the branch-ref guard).
         return prs.map(p => ({ ...p, head: { ...(p.head || {}), ref: p.head?.ref ?? `repo-butler/apply-${tool}` } }));
       },
-      request: async () => ({ mergeable, body: detailBody }),
+      request: async (path, opts) => {
+        const m = path.match(/^\/repos\/([^/]+)\/([^/]+)\/(.*)$/);
+        const [, owner, repo, rest] = m;
+        const prm = rest.match(/^pulls\/(\d+)(\/files)?$/);
+        if (prm) {
+          const hit = find(repo, Number(prm[1]));
+          const tmpl = hit && generateTemplate(hit.tool, null, owner, []);
+          if (prm[2]) {
+            const files = [{ filename: tmpl?.path, status: 'added' }];
+            return tamper.files ? tamper.files(files) : files;
+          }
+          const d = {
+            number: Number(prm[1]),
+            mergeable,
+            body: detailBody,
+            changed_files: 1,
+            head: { sha: hit?.pr.head?.sha, repo: { full_name: `${owner}/${repo}` } },
+            base: { ref: 'main', repo: { full_name: `${owner}/${repo}`, default_branch: 'main' } },
+          };
+          return tamper.detail ? tamper.detail(d) : d;
+        }
+        if (rest === 'contents/') return [];
+        if (rest.startsWith('contents/')) {
+          const filePath = rest.slice('contents/'.length);
+          const tool = Object.keys(open).map(k => k.split(':')).find(([r, t]) => r === repo && generateTemplate(t, null, owner, [])?.path === filePath)?.[1];
+          const text = generateTemplate(tool, null, owner, []).content;
+          assert.ok(opts?.params?.ref, 'the template file must be read at the head sha, not the default branch');
+          return { encoding: 'base64', content: Buffer.from(tamper.content ? tamper.content(text) : text).toString('base64') };
+        }
+        throw new Error(`unexpected request: ${path}`);
+      },
       prCiGreen: async () => green,
       mergePR: async (owner, repo, number, mopts) => {
         merges.push({ repo, number, ...mopts });
@@ -2129,6 +2171,49 @@ describe('autoMergeGovernancePRs', () => {
       },
     };
   }
+
+  // The identity check. Each case is a PR on the right branch, carrying the
+  // marker, green and mergeable — everything the old guard asked for — that is
+  // nonetheless not the butler's template.
+  describe('identity: only a PR that is exactly the template merges', () => {
+    const open = { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] };
+    const run = async (tamper) => {
+      const merges = [];
+      const r = await autoMergeGovernancePRs(mkGh({ open, merges, tamper }), 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+      return { r, merges };
+    };
+    const refused = [
+      ['a fork head', { detail: d => ({ ...d, head: { ...d.head, repo: { full_name: 'mallory/repo-a' } } }) }, /not in this repository/],
+      ['a head with no repo (deleted fork)', { detail: d => ({ ...d, head: { ...d.head, repo: null } }) }, /not in this repository/],
+      ['a base that is not the default branch', { detail: d => ({ ...d, base: { ...d.base, ref: 'release' } }) }, /default branch/],
+      ['a head that moved after the listing', { detail: d => ({ ...d, head: { ...d.head, sha: 'h8' } }) }, /head moved/],
+      ['an extra file beside the template', { files: f => [...f, { filename: '.github/workflows/x.yml', status: 'added' }] }, /more than the template/],
+      ['a changed_files count the listing does not show', { detail: d => ({ ...d, changed_files: 40 }) }, /more than the template/],
+      ['a different file', { files: () => [{ filename: '.github/workflows/x.yml', status: 'added' }] }, /does not add the template/],
+      ['a modification rather than an addition', { files: f => [{ ...f[0], status: 'modified' }] }, /does not add the template/],
+      ['template path, different content', { content: t => `${t}# and one more line\n` }, /content differs/],
+      ['an unreadable files listing', { files: () => ({ message: 'nope' }) }, /more than the template/],
+    ];
+    for (const [name, tamper, reason] of refused) {
+      it(`does not merge ${name}`, async () => {
+        const { r, merges } = await run(tamper);
+        assert.equal(merges.length, 0);
+        assert.equal(r.results[0].status, 'skipped');
+        assert.match(r.results[0].reason, reason);
+      });
+    }
+
+    it('a failed identity read is an error, not a merge', async () => {
+      const { r, merges } = await run({ files: () => { throw Object.assign(new Error('boom'), { status: 500 }); } });
+      assert.equal(merges.length, 0);
+      assert.equal(r.results[0].status, 'error');
+    });
+
+    it('dry-run does not report a mismatched PR as would-merge', async () => {
+      const r = await autoMergeGovernancePRs(mkGh({ open, tamper: { content: t => `${t}x` } }), 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: true });
+      assert.equal(r.summary.wouldMerge, 0);
+    });
+  });
 
   it('empty apply-automerge → no merges (default-closed)', async () => {
     const merges = [];

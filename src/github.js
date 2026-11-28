@@ -282,7 +282,8 @@ export function createClient(token, options = {}) {
   // True only when the commit's CI is fully, verifiably green (ADR-007 stage 5
   // auto-merge precondition). Conservative by construction: any check-run that is
   // not completed-success (neutral/skipped tolerated as non-blocking), any failed
-  // or pending combined status, or NO CI signal at all → false. Reads both the
+  // or pending combined status, NO CI signal at all, or no signal that actually
+  // succeeded → false. Reads both the
   // check-runs API (GitHub Actions) and the combined commit status (legacy
   // statuses / external bots). Returns false on any error.
   async function prCiGreen(owner, repo, ref) {
@@ -323,6 +324,16 @@ export function createClient(token, options = {}) {
       // When commit statuses exist, the rolled-up state must be success
       // (failure/error/pending → not green).
       if (statuses.length > 0 && st.state !== 'success') return false;
+
+      // Something must have actually passed. `skipped` and `neutral` do not
+      // block, but they are not evidence either: on a repo whose only
+      // PR-triggered workflows are jobs that skip themselves (the Dependabot
+      // auto-merge job on a non-Dependabot PR, OSV's scheduled job on a PR),
+      // every run is `skipped` and this used to report green for a head no
+      // check had examined.
+      const passed = runs.some(r => r.conclusion === 'success')
+        || (statuses.length > 0 && st.state === 'success');
+      if (!passed) return false;
 
       return true;
     } catch {

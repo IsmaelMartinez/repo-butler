@@ -128,7 +128,18 @@ export async function findOpenRoadmapPr(gh, owner, repo) {
   const open = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
     params: { state: 'open' },
   });
-  return open.find(pr => pr.head?.ref?.startsWith(ROADMAP_BRANCH_PREFIX)) || null;
+  // The head must live in this repository. A branch name is chosen by whoever
+  // opens the PR, so a fork PR from `repo-butler/roadmap-update-1` used to be
+  // taken for the butler's own: the refresh path then read and wrote that
+  // branch name in the base repo, where it does not exist, and UPDATE threw on
+  // every run for as long as the stranger's PR stayed open. A head with no
+  // repo (a deleted fork) is not ours either.
+  const self = `${owner}/${repo}`.toLowerCase();
+  return open.find(pr =>
+    pr.head?.ref?.startsWith(ROADMAP_BRANCH_PREFIX)
+    && typeof pr.head?.repo?.full_name === 'string'
+    && pr.head.repo.full_name.toLowerCase() === self
+  ) || null;
 }
 
 // Conservative ceiling for the assessment text inside the PR body. Leaves

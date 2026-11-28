@@ -329,12 +329,11 @@ export async function applyGovernanceFindings(gh, owner, findings, config, optio
   return { status: 'completed', results, summary: { created, skipped, errors } };
 }
 
-async function applyToRepo(gh, owner, repo, tool, ecosystem) {
-  const branchName = `repo-butler/apply-${tool}`;
-
-  const repoMeta = await gh.request(`/repos/${owner}/${repo}`);
-  const defaultBranch = repoMeta.default_branch || 'main';
-
+// The file the butler writes for (repo, tool): `{ path, content }`, or null for
+// a tool with no template. Shared by the open path (applyToRepo) and the
+// auto-merge identity check, which must compare a PR against exactly what the
+// open path would have written.
+async function resolveApplyTemplate(gh, owner, repo, tool, ecosystem) {
   // Live root listing so the dependabot template only emits a package-ecosystem
   // entry whose manifest actually exists (and resolves Java's maven-vs-gradle).
   // This class is auto-merge eligible (apply-automerge), so a guessed manager
@@ -353,8 +352,60 @@ async function applyToRepo(gh, owner, repo, tool, ecosystem) {
       if (err.status === 404) rootFiles = [];
     }
   }
+  return generateTemplate(tool, ecosystem, owner, rootFiles);
+}
 
-  const template = generateTemplate(tool, ecosystem, owner, rootFiles);
+// Why an open PR on `repo-butler/apply-<tool>` is NOT the butler's own templated
+// PR, or null when it verifiably is. This is the auto-merge identity check, and
+// it is by content rather than by name: the branch name is chosen by whoever
+// pushes it and the body marker is a public string, so before this check anyone
+// with push access to a target repo (a collaborator, another App, a leaked
+// token) could open that branch with any diff — or push one more commit onto
+// the butler's own PR — and have it squash-merged unattended under the App's
+// identity. A PR that adds exactly the template's one file, byte-identical to
+// what the butler would write now, is the butler's PR in the only sense that
+// matters for merging it, whoever pushed it. Every unreadable or unexpected
+// answer is a reason not to merge. Throws on a failed read, which the caller
+// reports as an error.
+//
+// Deliberately not gated on the author's login: the App's bot login is not
+// known to the code, and a hard-coded one would switch the lane off silently on
+// an App rename (the G12 reasoning). Content equality is the stronger check.
+//
+// A template that changed since the PR was opened (a new pin, a new root
+// manifest) makes the PR differ, so it stays open for a human; G12
+// (`stale-butler-pr`) is what surfaces it.
+async function applyPrMismatch(gh, owner, repo, tool, ecosystem, detail, headSha) {
+  const self = `${owner}/${repo}`.toLowerCase();
+  const fullName = side => (typeof side?.repo?.full_name === 'string' ? side.repo.full_name.toLowerCase() : null);
+  if (fullName(detail?.head) !== self || fullName(detail?.base) !== self) return 'head is not in this repository';
+  if (typeof detail.base.repo.default_branch !== 'string' || detail.base.ref !== detail.base.repo.default_branch) {
+    return 'base is not the default branch';
+  }
+  // The detail read is later than the listing the merge is pinned to; a head
+  // that moved in between is checked on the next pass, not half-checked now.
+  if (!headSha || detail.head.sha !== headSha) return 'head moved during the check';
+
+  const template = await resolveApplyTemplate(gh, owner, repo, tool, ecosystem);
+  if (!template) return 'no template';
+
+  const files = await gh.request(`/repos/${owner}/${repo}/pulls/${detail.number}/files`, { params: { per_page: 100 } });
+  if (!Array.isArray(files) || files.length !== 1 || detail.changed_files !== 1) return 'changes more than the template file';
+  if (files[0]?.filename !== template.path || files[0]?.status !== 'added') return 'does not add the template file';
+
+  const blob = await gh.request(`/repos/${owner}/${repo}/contents/${template.path}`, { params: { ref: headSha } });
+  if (typeof blob?.content !== 'string' || blob.encoding !== 'base64') return 'template file unreadable at the head';
+  if (!Buffer.from(blob.content, 'base64').equals(Buffer.from(template.content))) return 'content differs from the template';
+  return null;
+}
+
+async function applyToRepo(gh, owner, repo, tool, ecosystem) {
+  const branchName = `repo-butler/apply-${tool}`;
+
+  const repoMeta = await gh.request(`/repos/${owner}/${repo}`);
+  const defaultBranch = repoMeta.default_branch || 'main';
+
+  const template = await resolveApplyTemplate(gh, owner, repo, tool, ecosystem);
   if (!template) {
     return { repo, tool, status: 'skipped', reason: 'no template' };
   }
@@ -1037,7 +1088,7 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
         console.warn(`automerge: skipping repo with invalid name: ${repo}`);
         continue;
       }
-      candidates.push({ repo, tool: f.tool });
+      candidates.push({ repo, tool: f.tool, ecosystem: f.repoEcosystems?.[repo] || null });
     }
   }
 
@@ -1051,7 +1102,7 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
   }
 
   const results = [];
-  for (const { repo, tool } of capped) {
+  for (const { repo, tool, ecosystem } of capped) {
     try {
       const branchName = `repo-butler/apply-${tool}`;
       // No `.catch` swallow: a listing failure (rate limit, transient 5xx) must
@@ -1074,18 +1125,24 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
       // Fetch the PR detail (for the body marker + the mergeable flag). No `.catch`
       // swallow — a fetch failure surfaces as an error via the catch below.
       const detail = await gh.request(`/repos/${owner}/${repo}/pulls/${pr.number}`);
-      // Identity guard: merge only the butler's OWN templated apply PR. The branch
-      // name is forgeable by anyone with push access, so also require the PR body
-      // to carry the butler's marker before this write path touches it.
+      // Identity guard: merge only the butler's OWN templated apply PR. The
+      // marker is a cheap first filter and no more than that — it is a public
+      // string anyone can paste into a PR body. applyPrMismatch is the check.
       if (typeof detail?.body !== 'string' || !detail.body.includes(APPLY_PR_MARKER)) {
         results.push({ repo, tool, number: pr.number, status: 'skipped', reason: 'not a butler apply PR' });
+        continue;
+      }
+      const headSha = pr.head?.sha;
+      const mismatch = await applyPrMismatch(gh, owner, repo, tool, ecosystem, detail, headSha);
+      if (mismatch) {
+        console.log(`automerge: ${owner}/${repo}#${pr.number} (${tool}) left for a human — ${mismatch}`);
+        results.push({ repo, tool, number: pr.number, status: 'skipped', reason: `not the butler's template: ${mismatch}` });
         continue;
       }
 
       // Preconditions: CI verifiably green AND GitHub reports the PR mergeable.
       // `mergeable` can be null while GitHub computes it — treated as not-ready
       // and skipped (not an error); it will be ready on a later reconcile pass.
-      const headSha = pr.head?.sha;
       const ciGreen = headSha ? await gh.prCiGreen(owner, repo, headSha) : false;
       const mergeable = detail.mergeable === true;
       if (!ciGreen || !mergeable) {

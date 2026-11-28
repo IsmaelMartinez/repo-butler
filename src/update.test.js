@@ -111,11 +111,23 @@ describe('findOpenRoadmapPr', () => {
   it('returns the first open PR with a roadmap-update branch', async () => {
     const prs = [
       { head: { ref: 'feature/something' }, html_url: 'https://x/1' },
-      { head: { ref: 'repo-butler/roadmap-update-12345' }, html_url: 'https://x/2' },
-      { head: { ref: 'repo-butler/roadmap-update-67890' }, html_url: 'https://x/3' },
+      { head: { ref: 'repo-butler/roadmap-update-12345', repo: { full_name: 'o/r' } }, html_url: 'https://x/2' },
+      { head: { ref: 'repo-butler/roadmap-update-67890', repo: { full_name: 'o/r' } }, html_url: 'https://x/3' },
     ];
     const found = await findOpenRoadmapPr(fakeGh(prs), 'o', 'r');
     assert.equal(found.html_url, 'https://x/2');
+  });
+
+  it('ignores a fork PR that squats the roadmap-update branch name', async () => {
+    const prs = [
+      { head: { ref: 'repo-butler/roadmap-update-1', repo: { full_name: 'mallory/r' } }, html_url: 'https://x/fork' },
+      { head: { ref: 'repo-butler/roadmap-update-2', repo: null }, html_url: 'https://x/deleted-fork' },
+      { head: { ref: 'repo-butler/roadmap-update-3' }, html_url: 'https://x/no-repo' },
+    ];
+    assert.equal(await findOpenRoadmapPr(fakeGh(prs), 'o', 'r'), null);
+    const own = { head: { ref: 'repo-butler/roadmap-update-4', repo: { full_name: 'O/R' } }, html_url: 'https://x/own' };
+    const found = await findOpenRoadmapPr(fakeGh([...prs, own]), 'o', 'r');
+    assert.equal(found.html_url, 'https://x/own', 'owner casing differs between config and API');
   });
 
   it('returns null when no roadmap-update PR is open', async () => {
@@ -1229,7 +1241,7 @@ describe('update() refresh builds on the open PR branch', () => {
     const puts = [];
     let promptSeen = '';
     const gh = {
-      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1' }, html_url: 'https://x/1', number: 1 }],
+      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1', repo: { full_name: 'o/r' } }, html_url: 'https://x/1', number: 1 }],
       request: async (path, opts = {}) => {
         if (opts.method === 'PUT') { puts.push({ path, body: opts.body }); return { commit: { sha: 'deadbee' } }; }
         if (opts.method === 'PATCH') return {};
@@ -1579,7 +1591,7 @@ describe('update() derives shipped-entry evidence from the diff and snapshot', (
     const puts = [];
     const written = [];
     const gh = {
-      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1' }, html_url: 'https://x/1', number: 1 }],
+      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1', repo: { full_name: 'IsmaelMartinez/repo-butler' } }, html_url: 'https://x/1', number: 1 }],
       request: async (path, opts = {}) => {
         if (opts.method === 'PUT') { puts.push({ path, body: opts.body }); return { commit: { sha: 'deadbee' } }; }
         if (opts.method === 'PATCH') return {};
@@ -1673,7 +1685,7 @@ describe('update() will not record a PR the run never saw', () => {
   function harness({ diff, ops }) {
     const puts = [];
     const gh = {
-      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1' }, html_url: 'https://x/1', number: 1 }],
+      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1', repo: { full_name: 'o/r' } }, html_url: 'https://x/1', number: 1 }],
       request: async (path, opts = {}) => {
         if (opts.method === 'PUT') { puts.push({ path, body: opts.body }); return { commit: { sha: 'deadbee' } }; }
         if (opts.method === 'PATCH') return {};
@@ -1723,7 +1735,7 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
   function harness({ dryRun = false, response = OPS, provider = true, pending = { repository: 'o/r' }, throwOnPut = false } = {}) {
     const written = [];
     const gh = {
-      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1' }, html_url: 'https://x/1', number: 1 }],
+      paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1', repo: { full_name: 'o/r' } }, html_url: 'https://x/1', number: 1 }],
       request: async (path, opts = {}) => {
         if (opts.method === 'PUT') {
           if (throwOnPut) throw new Error('502 from GitHub');

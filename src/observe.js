@@ -260,8 +260,12 @@ export async function observePortfolio(context) {
   const publicLanguages = await fetchLanguages(publicOnly);
   const portfolio = publicOnly.map((r, i) => toRepo(r, publicLanguages[i]));
 
-  const privateLanguages = await fetchLanguages(privateOnly);
-  const privateRepos = privateOnly.map((r, i) => toRepo(r, privateLanguages[i]));
+  // No languages call for private repos. Nothing reads the field
+  // (private-watch only needs the name to fetch alerts), and `gh` here is the
+  // ordinary client: its rate-limit retry logs the request path, so a single
+  // 429 on `/repos/<owner>/<private-name>/languages` printed the name into the
+  // public Actions log.
+  const privateRepos = privateOnly.map(r => toRepo(r, null));
 
   console.log(`Portfolio source: ${source} — ${portfolio.length} public repos (${privateRepos.length} private, monitored but unpublished).`);
 
