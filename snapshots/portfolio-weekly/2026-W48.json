@@ -211,9 +211,9 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 14,
+      "open_issues": 15,
       "open_bugs": 4,
-      "commits_6mo": 399,
+      "commits_6mo": 396,
       "stars": 5267,
       "license": "GPL-3.0",
       "communityHealth": 100,
@@ -242,12 +242,12 @@
       "pushed_at": "2026-11-28T13:22:39Z",
       "traffic": {
         "views_14d": {
-          "count": 9170,
-          "uniques": 4155
+          "count": 9151,
+          "uniques": 4123
         },
         "clones_14d": {
-          "count": 12871,
-          "uniques": 723
+          "count": 12953,
+          "uniques": 721
         }
       },
       "computed": {
@@ -317,7 +317,7 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 260,
+      "commits_6mo": 257,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
@@ -343,15 +343,15 @@
       },
       "ci": 12,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-11-28T13:38:00Z",
+      "pushed_at": "2026-11-28T23:27:50Z",
       "traffic": {
         "views_14d": {
-          "count": 14,
+          "count": 12,
           "uniques": 6
         },
         "clones_14d": {
-          "count": 521,
-          "uniques": 164
+          "count": 644,
+          "uniques": 205
         }
       },
       "computed": {
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-11-28T15:56:21Z",
+      "pushed_at": "2026-11-29T14:40:12Z",
       "traffic": {
         "views_14d": {
-          "count": 14,
+          "count": 11,
           "uniques": 6
         },
         "clones_14d": {
-          "count": 1800,
-          "uniques": 585
+          "count": 1782,
+          "uniques": 572
         }
       },
       "computed": {
@@ -1175,15 +1175,15 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T09:36:27Z",
-      "pushed_at": "2026-11-22T04:13:04Z",
+      "pushed_at": "2026-11-29T04:12:56Z",
       "traffic": {
         "views_14d": {
-          "count": 2,
-          "uniques": 2
+          "count": 1,
+          "uniques": 1
         },
         "clones_14d": {
-          "count": 92,
-          "uniques": 40
+          "count": 103,
+          "uniques": 46
         }
       },
       "computed": {
