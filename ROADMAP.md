@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-11-27
+**Last Updated:** 2026-11-29
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -57,13 +57,7 @@ Section-edit mode (PR #231, May 2026) is worth calling out separately, as the me
 
 **2026-08** — 21 entries (#291, #350, #359, #361, #362, #364, #365, #367, #368, #370, #371, #372, #373, #374, #375, #378, #380, #381, #383, #384, #385, #386, #387, #388, #389, #390). Full details in git history.
 
-**2026-09** — 15 entries (#391, #396, #398, #400, #405, #419, #431, #432, #434, #436, #437, #443, #444, #445, #446, #448, #450, #451, #453, #455). Full details in git history.
-
-Portfolio report split into data and rendering 2026-09-30 (PR #456). `fetchPortfolioDetails` and the dependency-inventory analysis moved to `report-portfolio-data.js`, so GOVERNANCE no longer loads the dashboard renderer; its cache-hit refresh and fresh fetch now resolve their parallel reads by name rather than by position.
-
-Dead-export sweep 2026-09-30 (PR #458). Thirteen exports nothing imported were made module-private, the unused `sanitizeContributorName` was deleted, and `report.js` stopped re-exporting other report modules.
-
-Simplification-pass review follow-ups closed 2026-09-30 (PRs #465-#470). The report template-hash list is one exported constant checked against every `src/report*.js` file (#465); the npm refresh invocation's flags and environment are pinned by a test (#466); the CODEOWNERS owner must be a valid GitHub login before it is written to another repo (#467); templated-workflow detection derives its filenames from the templates (#468); the MCP/dashboard campaign parity test runs the real MCP computation (#469); and `observe()` resolves its fourteen fetches by name (#470).
+**2026-09** — 18 entries (#391, #396, #398, #400, #405, #419, #431, #432, #434, #436, #437, #443, #444, #445, #446, #448, #450, #451, #453, #455, #456, #458, #465, #466, #467, #468, #469, #470). Full details in git history.
 
 Roadmap approval and proposal configuration split shipped 2026-10-01 (PR #471). Refines the agent's live planning safety gates by splitting the monolithic `require_approval` flag into two distinct control configurations: `apply_enabled` for governing direct automated remediation runs, and `propose_live` for managing automated roadmap proposal issues, resolving issue #423.
 
