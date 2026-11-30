@@ -89,5 +89,44 @@
     "council_summary": "Although the security rationale is valid, the proposal targets an external repository (`teams-for-linux`) without citing a unique portfolio-wide statistical metric computed by Repo Butler. Lacking this quantitative baseline justification, we prefer to watch rather than act.",
     "added_at": "2026-11-23T17:33:41.194Z",
     "review_count": 0
+  },
+  {
+    "title": "Governance: Address stalled Dependabot alerts for betis-escocia",
+    "type": "proposal",
+    "severity": "high",
+    "targetRepo": "betis-escocia",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "low",
+    "council_priority": "medium",
+    "council_summary": "While security alerts must be addressed, this proposal targets an external repository (`betis-escocia`) without providing portfolio-wide statistical metrics to justify automated cross-repo intervention.",
+    "added_at": "2026-11-30T18:34:14.691Z",
+    "review_count": 0
+  },
+  {
+    "title": "Governance: Address stalled Dependabot alerts for teams-for-linux",
+    "type": "proposal",
+    "severity": "high",
+    "targetRepo": "teams-for-linux",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "low",
+    "council_priority": "medium",
+    "council_summary": "The security intent is valid, but the proposal lacks the required rigorous portfolio-wide statistical justification for cross-repository enforcement.",
+    "added_at": "2026-11-30T18:34:14.691Z",
+    "review_count": 0
+  },
+  {
+    "title": "Governance: Address stalled Dependabot alerts for yourear",
+    "type": "proposal",
+    "severity": "high",
+    "targetRepo": "yourear",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "low",
+    "council_priority": "medium",
+    "council_summary": "Addresses a real security finding, but fails to provide the necessary cross-portfolio statistical justification required for cross-repository actions.",
+    "added_at": "2026-11-30T18:34:14.691Z",
+    "review_count": 0
   }
 ]
