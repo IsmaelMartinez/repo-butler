@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-11-30
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -59,9 +59,7 @@ Section-edit mode (PR #231, May 2026) is worth calling out separately, as the me
 
 **2026-09** — 18 entries (#391, #396, #398, #400, #405, #419, #431, #432, #434, #436, #437, #443, #444, #445, #446, #448, #450, #451, #453, #455, #456, #458, #465, #466, #467, #468, #469, #470). Full details in git history.
 
-Roadmap approval and proposal configuration split shipped 2026-10-01 (PR #471). Refines the agent's live planning safety gates by splitting the monolithic `require_approval` flag into two distinct control configurations: `apply_enabled` for governing direct automated remediation runs, and `propose_live` for managing automated roadmap proposal issues, resolving issue #423.
-
-Private repository watcher archived-status safety check shipped 2026-10-01 (PR #474). Prevents automation noise and errors by ensuring the private repository watcher gracefully skips archived private repositories during scheduled discovery and monitoring loops.
+**2026-10** — 2 entries (#423, #471, #474). Full details in git history.
 
 Core scanning logic refined to differentiate unreadable scanners from disabled ones shipped 2026-10-02 (PR #472). This ensures more accurate state representation and error handling during repository observation by preventing transient read failures from being misclassified as disabled features, resolving issue #452.
 
