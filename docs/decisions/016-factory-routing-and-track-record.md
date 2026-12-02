@@ -149,7 +149,9 @@ causes merge findings:
 
 - **One repo, one security cause.** A tier-uplift or tier-regression whose only
   failing gold check is "Zero critical/high security findings" joins that repo's
-  open-vulnerability finding. Fixing the alert fixes all three.
+  open-vulnerability finding, as do its stuck security PRs and its critical or
+  high stalled alerts (G13 calls those stalled after 3 days, not 14). Fixing the
+  alert fixes all of them.
 - **One dependency, many repos.** Stalled-alert entries for the same ecosystem,
   package and classification join across repos. One decision covers them.
 - **One release CI state, many repos.** Release advice findings in the same
@@ -157,7 +159,9 @@ causes merge findings:
   usually one setting or token, not each PR.
 
 Every other finding is a single-member order. An order's priority is its
-highest member's, its station is its lead member's, and it names a next action.
+highest member's. Its station comes from the members that are the cause, never
+from tier findings that are its consequences: the first of them, by priority,
+whose station acts, else `report-only`. Each order names one next action.
 Orders are written to `snapshots/work-orders.json` each run, and MCP serves
 them as `get_work_orders`. Findings stay the unit of detection and evidence; an
 order is the unit the owner reads.
