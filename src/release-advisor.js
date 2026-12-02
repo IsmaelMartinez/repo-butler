@@ -120,40 +120,73 @@ function revertKey(subject) {
 }
 
 /**
+ * The subject a revert names, or null for a commit that is not a revert.
+ * `Reapply "<s>"` (git's subject for reverting a revert) names the revert of
+ * `<s>`; a conventional `revert: <subject>` names its subject.
+ */
+function revertTarget(subject) {
+  const s = subject.replace(PR_SUFFIX, '');
+  const revert = s.match(/^Revert "(.+)"$/);
+  if (revert) return revert[1];
+  const reapply = s.match(/^Reapply "(.+)"$/);
+  if (reapply) return `Revert "${reapply[1]}"`;
+  const conventional = s.match(/^revert(?:\([^()]*\))?!?:[ \t]*(.+)$/i);
+  if (conventional) return conventional[1].replace(/^"(.+)"$/, '$1');
+  return null;
+}
+
+/**
  * What is waiting, from the commit messages since the last release (oldest
- * first or newest first, order does not matter). A `Revert "<subject>"` commit
- * cancels one commit with that subject, and a revert that is itself reverted
- * cancels nothing, so a chain resolves by parity: a reverted feature is not
- * counted, and a feature whose revert was reverted (or reapplied) is.
+ * first or newest first, order does not matter). Each revert is paired with
+ * the one commit it names: its full subject first, so `(#10)` cancels #10 and
+ * not a later #14 with the same title, then the subject without the PR
+ * suffix, then the canonical form. Where several commits match equally, a
+ * non-breaking one is cancelled first, so a surviving breaking change is
+ * never hidden. A revert that is itself reverted cancels nothing, so a chain
+ * resolves by parity. A surviving revert is noise, but its own BREAKING
+ * CHANGE footer still makes the release breaking.
  * @returns {{ features: string[], fixes: string[], breaking: boolean, noise: number }}
  */
 export function summariseCommits(messages) {
   const list = (Array.isArray(messages) ? messages : []).filter(m => typeof m === 'string');
-  const keyOf = m => revertKey(m.split('\n', 1)[0]);
-  const counts = new Map();
-  for (const m of list) counts.set(keyOf(m), (counts.get(keyOf(m)) || 0) + 1);
-  // live(k): how many commits with key k survive. Each surviving
-  // `Revert "k"` cancels one; the recursion ends because every step
-  // lengthens the key, and no key longer than any commit's has a count.
+  const commits = list.map((m, i) => {
+    const full = m.split('\n', 1)[0];
+    const c = classifyCommit(m);
+    return { i, c, full, bare: full.replace(PR_SUFFIX, ''), key: revertKey(full), target: revertTarget(full) };
+  });
+  const revertedBy = new Map(); // commit index -> the revert paired with it
+  for (const r of commits.filter(x => x.target !== null)) {
+    const free = x => x !== r && !revertedBy.has(x.i);
+    const tiers = [
+      x => x.full === r.target,
+      x => x.bare === r.target.replace(PR_SUFFIX, ''),
+      x => x.key === revertKey(r.target),
+    ];
+    for (const match of tiers) {
+      const candidates = commits.filter(x => free(x) && match(x));
+      if (candidates.length === 0) continue;
+      revertedBy.set((candidates.find(x => !x.c.breaking) ?? candidates[0]).i, r);
+      break;
+    }
+  }
+  // live(c): c survives unless a surviving revert cancels it. Marked live
+  // before recursing, so a malformed cycle of reverts ends rather than loops.
   const memo = new Map();
-  const live = key => {
-    if (memo.has(key)) return memo.get(key);
-    const n = counts.get(key) || 0;
-    const result = n === 0 ? 0 : Math.max(0, n - live(`Revert "${key}"`));
-    memo.set(key, result);
+  const live = x => {
+    if (memo.has(x.i)) return memo.get(x.i);
+    memo.set(x.i, true);
+    const r = revertedBy.get(x.i);
+    const result = !(r && live(r));
+    memo.set(x.i, result);
     return result;
   };
-  const remaining = new Map();
   const out = { features: [], fixes: [], breaking: false, noise: 0 };
-  for (const m of list) {
-    const key = keyOf(m);
-    if (!remaining.has(key)) remaining.set(key, live(key));
-    if (/^Revert "/.test(key) || remaining.get(key) === 0) { out.noise++; continue; }
-    remaining.set(key, remaining.get(key) - 1);
-    const c = classifyCommit(m);
-    if (c.breaking) out.breaking = true;
-    if (c.kind === 'feature') out.features.push(c.summary);
-    else if (c.kind === 'fix') out.fixes.push(c.summary);
+  for (const x of commits) {
+    if (!live(x)) { out.noise++; continue; }
+    if (x.c.breaking) out.breaking = true;
+    if (x.target !== null) { out.noise++; continue; }
+    if (x.c.kind === 'feature') out.features.push(x.c.summary);
+    else if (x.c.kind === 'fix') out.fixes.push(x.c.summary);
     else out.noise++;
   }
   return out;
@@ -500,6 +533,9 @@ export async function recheckAdvice(gh, owner, repo, number, { now = Date.now() 
   }
 }
 
+// Comments read to find the butler's earlier note on a release PR.
+const COMMENT_READ_CAP = 300;
+
 /**
  * Post the note on the release PR, or edit the butler's existing note in
  * place. The only write in this module. It re-reads the advice live and
@@ -514,7 +550,12 @@ export async function postReleaseNote(gh, owner, repo, number, approvedHash, { n
   if (advice.error) return advice;
   if (!advice.note) return { error: `no note is drafted for the verdict "${advice.verdict}"` };
   if (advice.noteHash !== approvedHash) return { error: 'the note has changed since it was approved; show the new draft and ask again' };
-  const comments = await gh.paginate(`/repos/${owner}/${repo}/issues/${number}/comments`, { params: { per_page: 100 }, max: 300 });
+  const comments = await gh.paginate(`/repos/${owner}/${repo}/issues/${number}/comments`, { params: { per_page: 100 }, max: COMMENT_READ_CAP + 1 });
+  // A read past the cap may have missed an earlier note, and posting then
+  // would duplicate it on every run. Refuse rather than guess.
+  if (!Array.isArray(comments) || comments.length > COMMENT_READ_CAP) {
+    return { error: `the PR has more than ${COMMENT_READ_CAP} comments, so an earlier note could be missed; post it by hand` };
+  }
   // Only the poster's own earlier note is edited: anyone can write the marker.
   const me = (await gh.request('/user'))?.login;
   const existing = (Array.isArray(comments) ? comments : [])

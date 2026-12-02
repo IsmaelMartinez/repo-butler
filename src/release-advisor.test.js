@@ -115,6 +115,32 @@ describe('summariseCommits', () => {
     assert.deepEqual(reapplied.features, ['remove legacy API']);
   });
 
+  it('a revert cancels the commit it names by PR number, not the first with that title', () => {
+    // Copilot on #514: #14 carries the breaking footer and #10 is reverted.
+    const list = ['feat: update API (#10)', 'feat: update API (#14)\n\nBREAKING CHANGE: the old call is gone', 'Revert "feat: update API (#10)" (#15)'];
+    for (const order of [list, [...list].reverse()]) {
+      const s = summariseCommits(order);
+      assert.equal(s.breaking, true);
+      assert.deepEqual(s.features, ['update API']);
+    }
+    // Without a PR number to tell them apart, the non-breaking one is cancelled.
+    const bare = ['feat: x', 'feat: x\n\nBREAKING CHANGE: y', 'Revert "feat: x"'];
+    for (const order of [bare, [...bare].reverse()]) assert.equal(summariseCommits(order).breaking, true);
+  });
+
+  it('a surviving revert still carries its own breaking footer', () => {
+    // It reverts something shipped before the tag, so it cancels nothing here.
+    const s = summariseCommits(['Revert "feat: old API"\n\nBREAKING CHANGE: the API is removed']);
+    assert.equal(s.breaking, true);
+    assert.deepEqual([s.features, s.fixes, s.noise], [[], [], 1]);
+    // A revert that is itself reverted carries nothing.
+    assert.equal(summariseCommits(['Revert "feat: old"\n\nBREAKING CHANGE: gone', 'Revert "Revert "feat: old""']).breaking, false);
+  });
+
+  it('a malformed revert cycle ends', () => {
+    assert.doesNotThrow(() => summariseCommits(['Revert "Revert "x""', 'Revert "x"', 'x']));
+  });
+
   it('a conventional revert: commit cancels the subject it names', () => {
     assert.deepEqual(summariseCommits(['feat: a (#1)', 'revert: feat: a']).features, []);
     assert.deepEqual(summariseCommits(['feat: a (#1)', 'revert(app): "feat: a" (#2)']).features, []);
@@ -406,6 +432,16 @@ describe('postReleaseNote', () => {
       const res = await postReleaseNote(gh, 'o', 'app', 7, hash, { now: NOW });
       assert.ok(res.error, String(hash));
     }
+    assert.equal(gh.writes.length, 0);
+  });
+
+  it('refuses to post when the comment read passes its cap, rather than risk a duplicate note', async () => {
+    const gh = ripe();
+    const paginate = gh.paginate;
+    const crowd = Array.from({ length: 301 }, (_, i) => ({ id: i, body: 'thanks', user: { login: 'someone' } }));
+    gh.paginate = async (path, opts) => (path.endsWith('/7/comments') ? crowd.slice(0, opts?.max ?? 500) : paginate(path, opts));
+    const res = await postReleaseNote(gh, 'o', 'app', 7, await approved(gh), { now: NOW });
+    assert.match(res.error, /more than 300 comments/);
     assert.equal(gh.writes.length, 0);
   });
 
