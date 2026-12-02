@@ -32,6 +32,15 @@ const DEFAULT_SEVERITY_FLOOR = 'medium';
 // PR staleness bar on purpose — that one waits on a human, this one waits on a
 // bot that has already had its chance.
 const DEFAULT_THRESHOLD_DAYS = 14;
+// Critical and high alerts get a shorter wait, the same 3 days
+// security-pr-stuck uses. Dependabot opens a security PR within hours when it
+// can, so a critical alert with no PR on day 3 is already stalled, and waiting
+// a fortnight left sound3fy's critical cross-spawn alert (2026-W49), which a
+// lockfile refresh would have fixed, invisible to the lockfile-update tool
+// while it cost the repo its tier. Detection only: ADR-014 still authorises no
+// write, and the refresh stays ADR-015's manual dispatch.
+const URGENT_THRESHOLD_DAYS = 3;
+const URGENT_RANK = 3; // high and above
 
 // Detail strings are built from lockfile contents, which are target-repo
 // controlled. They are escaped on the dashboard and never reach the LLM prompt;
@@ -238,7 +247,9 @@ function parseJson(text) {
  * @param {Array} repos — portfolio repos from observePortfolio(). PUBLIC repos
  *   only: private repos never enter the governance pipeline (see the
  *   private-repo section of AGENTS.md and the guard in governance.test.js).
- * @param {{ openPRs?: Object, severityFloor?: string, thresholdDays?: number }} [options]
+ * @param {{ openPRs?: Object, severityFloor?: string, thresholdDays?: number, urgentThresholdDays?: number }} [options]
+ *   thresholdDays applies to medium and low alerts; critical and high wait
+ *   only urgentThresholdDays (never longer than thresholdDays).
  *   openPRs is the pre-fetched `{ repoName: prs[] }` map from
  *   governance.fetchOpenPRs, so this detector shares the one open-PR sweep the
  *   two PR audits already share rather than adding a third.
@@ -259,6 +270,7 @@ export async function detectStalledAlertsWithStatus(gh, owner, repos, {
   openPRs = null,
   severityFloor = DEFAULT_SEVERITY_FLOOR,
   thresholdDays = DEFAULT_THRESHOLD_DAYS,
+  urgentThresholdDays = URGENT_THRESHOLD_DAYS,
 } = {}) {
   if (!Array.isArray(repos)) return { findings: [], unread: [] };
 
@@ -303,7 +315,8 @@ export async function detectStalledAlertsWithStatus(gh, owner, repos, {
         // Negated `>`, as in butler-pr-audit: an unparseable created_at makes
         // ageDays NaN and every NaN comparison is false, so this form SKIPS the
         // alert where `ageDays <= threshold` would report one of unknown age.
-        if (!(ageDays > thresholdDays)) continue;
+        const threshold = (SEVERITY_RANK[severity] ?? 0) >= URGENT_RANK ? Math.min(urgentThresholdDays, thresholdDays) : thresholdDays;
+        if (!(ageDays > threshold)) continue;
         const name = a.dependency?.package?.name;
         if (!name) continue;
         candidates.push({

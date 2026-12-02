@@ -7,7 +7,8 @@
 // grouping can never hide a finding. An order merges units only on a stated
 // cause:
 //   repo-security — one repo's open-vulnerability finding, with the tier
-//                   findings and stuck security PRs that exist because of it;
+//                   findings, stuck security PRs and critical/high stalled
+//                   alerts that exist because of it;
 //   dependency    — the same stalled package, classification and ecosystem in
 //                   two or more repos;
 //   release-ci    — release PRs in two or more repos blocked in the same CI
@@ -15,6 +16,7 @@
 // Anything else is a single-member order.
 
 import { createHash } from 'node:crypto';
+import { stationFor } from './factory.js';
 
 export const WORK_ORDERS_PATH = 'snapshots/work-orders.json';
 
@@ -38,6 +40,8 @@ const RELEASE_REMEDY = {
   'blocked-persistent': 'CI fails the same way on each. Look for a shared workflow or action they all call.',
 };
 
+const URGENT = new Set(['critical', 'high']);
+const CONSEQUENCES = new Set(['tier-uplift', 'tier-regression']);
 const rank = p => PRIORITY_RANK[p] ?? 0;
 const orderId = key => `wo-${createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -50,8 +54,21 @@ function memberOf(finding, extra = {}) {
   return { ...m, ...extra };
 }
 
+// A unit's station: its own (a stalled-alert unit covers only some alerts, so
+// its station is recomputed for those), else its finding's.
+const unitStation = u => u.station ?? u.finding.remediation?.station ?? 'report-only';
+
 function makeOrder({ key, cause, title, nextAction, units }) {
-  const lead = [...units].sort((a, b) => rank(b.finding.priority) - rank(a.finding.priority))[0].finding;
+  const byPriority = [...units].sort((a, b) => rank(b.finding.priority) - rank(a.finding.priority));
+  // The station comes from the members that are the cause. A tier finding in
+  // a repo-security order is a consequence: its agent route would raise the
+  // tier by fixing the alert, which the cause's own station already names.
+  const causes = byPriority.filter(u => !CONSEQUENCES.has(u.finding.type));
+  const pool = causes.length ? causes : byPriority;
+  // The lead cause's station, unless nothing acts there and another cause
+  // has a station that does (a stalled alert a lockfile refresh would fix,
+  // in an order whose open-vulnerability lead is report-only).
+  const station = pool.map(unitStation).find(st => st !== 'report-only') ?? 'report-only';
   const repos = [...new Set(units.flatMap(u => (u.finding.repo ? [u.finding.repo] : (u.finding.nonCompliant || []))))].sort();
   return {
     id: orderId(key),
@@ -59,7 +76,7 @@ function makeOrder({ key, cause, title, nextAction, units }) {
     cause,
     title,
     priority: units.reduce((best, u) => (rank(u.finding.priority) > rank(best) ? u.finding.priority : best), 'low'),
-    station: lead.remediation?.station ?? 'report-only',
+    station,
     repos,
     members: units.map(u => u.member),
     nextAction,
@@ -75,6 +92,10 @@ export function buildWorkOrders(findings) {
   const list = (Array.isArray(findings) ? findings : []).filter(f => f && typeof f.type === 'string');
   const claimed = new Set();
   const orders = [];
+
+  // Stalled alerts are claimed one by one, since one finding's alerts can
+  // belong to different causes.
+  const takenAlerts = new Set();
 
   // 1. repo-security: anchored on an open-vulnerability finding.
   for (const vuln of list.filter(f => f.type === 'open-vulnerability' && f.repo)) {
@@ -98,6 +119,15 @@ export function buildWorkOrders(findings) {
       units.push({ finding: stuck, member: memberOf(stuck) });
       claimed.add(stuck);
     }
+    // A critical or high stalled alert is one of the alerts this finding
+    // counts, so it is the same cause; medium ones are not, and stay below.
+    for (const stalled of list.filter(f => f.type === 'stalled-alert' && f.repo === repo)) {
+      const urgent = (Array.isArray(stalled.alerts) ? stalled.alerts : [])
+        .filter(a => a && typeof a === 'object' && URGENT.has(a.severity) && !takenAlerts.has(a));
+      if (urgent.length === 0) continue;
+      for (const a of urgent) takenAlerts.add(a);
+      units.push({ finding: stalled, station: stationFor({ type: 'stalled-alert', alerts: urgent }), member: memberOf(stalled, { alerts: urgent.map(a => a.number) }) });
+    }
     const counts = [vuln.critical ? `${vuln.critical} critical` : null, vuln.high ? `${vuln.high} high` : null, vuln.secretScanning ? `${vuln.secretScanning} secret-scanning` : null].filter(Boolean).join(', ') || 'open';
     const tierNote = units.length > 1 ? ` That clears ${plural(units.length - 1, 'other finding')} with it.` : '';
     orders.push(makeOrder({
@@ -113,38 +143,37 @@ export function buildWorkOrders(findings) {
   const alertUnits = [];
   for (const f of list.filter(x => x.type === 'stalled-alert' && x.repo && !claimed.has(x))) {
     for (const a of (Array.isArray(f.alerts) ? f.alerts : [])) {
-      if (!a?.package) continue;
+      if (!a?.package || takenAlerts.has(a)) continue;
       alertUnits.push({ finding: f, alert: a, key: `dependency:${a.ecosystem ?? 'unknown'}/${a.package}/${a.classification ?? 'unknown'}` });
     }
   }
   const byKey = new Map();
   for (const u of alertUnits) byKey.set(u.key, [...(byKey.get(u.key) ?? []), u]);
-  const groupedAlerts = new Set();
   for (const [key, units] of [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const repos = new Set(units.map(u => u.finding.repo));
     if (repos.size < 2) continue;
     const { package: pkg, classification = 'unknown', ecosystem = 'unknown' } = units[0].alert;
-    for (const u of units) groupedAlerts.add(u.alert);
+    for (const u of units) takenAlerts.add(u.alert);
     orders.push(makeOrder({
       key,
       cause: 'dependency',
       title: `${pkg} (${ecosystem}, ${classification}) stalled in ${plural(repos.size, 'repo')}`,
       nextAction: `One decision covers all ${repos.size} repos: ${DEPENDENCY_REMEDY[classification] ?? 'it needs a human decision about the dependency graph.'}`,
-      units: units.map(u => ({ finding: u.finding, member: memberOf(u.finding, { alerts: [u.alert.number] }) })),
+      units: units.map(u => ({ finding: u.finding, station: stationFor({ type: 'stalled-alert', alerts: [u.alert] }), member: memberOf(u.finding, { alerts: [u.alert.number] }) })),
     }));
   }
   // What is left of each stalled-alert finding stays together as its own order.
   for (const f of list.filter(x => x.type === 'stalled-alert' && !claimed.has(x))) {
     claimed.add(f);
     const all = (Array.isArray(f.alerts) ? f.alerts : []).filter(a => a && typeof a === 'object');
-    const rest = all.filter(a => !groupedAlerts.has(a));
+    const rest = all.filter(a => !takenAlerts.has(a));
     if (rest.length === 0 && all.length > 0) continue;
     orders.push(makeOrder({
       key: `single:stalled-alert:${f.repo}`,
       cause: 'single',
       title: f.remediation?.intent ?? `Stalled alerts in ${f.repo}`,
       nextAction: f.remediation?.rationale ?? 'Review the stalled alerts.',
-      units: [{ finding: f, member: memberOf(f, { alerts: rest.map(a => a.number) }) }],
+      units: [{ finding: f, station: stationFor({ type: 'stalled-alert', alerts: rest }), member: memberOf(f, { alerts: rest.map(a => a.number) }) }],
     }));
   }
 

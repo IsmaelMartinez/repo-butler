@@ -85,6 +85,28 @@ describe('buildWorkOrders', () => {
     assert.equal(rest.station, 'lockfile-refresh', 'the leftover order keeps its finding\'s station');
   });
 
+  it('a critical stalled alert joins its repo-security order, which then routes to the lockfile refresh', () => {
+    // sound3fy, with G13's 3-day wait for critical alerts: one cause, one order.
+    const findings = attachRemediationPlans([
+      { type: 'open-vulnerability', repo: 'sound3fy', critical: 1, sources: ['dependabot'], priority: 'high', autofixEnabled: true, fixInFlight: false },
+      { type: 'tier-uplift', repo: 'sound3fy', currentTier: 'silver', targetTier: 'gold', failingChecks: [SEC], priority: 'high' },
+      { type: 'stalled-alert', repo: 'sound3fy', priority: 'high', alerts: [
+        { ...alert(5, 'cross-spawn', 'reachable-by-update'), severity: 'critical', ageDays: 4 },
+        alert(6, 'minimatch'),
+      ] },
+      { type: 'stalled-alert', repo: 'other', alerts: [alert(9, 'minimatch')], priority: 'medium' },
+    ]);
+    const orders = buildWorkOrders(findings);
+    const sec = orders.find(o => o.key === 'repo-security:sound3fy');
+    assert.deepEqual(sec.members.map(m => [m.type, m.alerts]), [['open-vulnerability', undefined], ['tier-uplift', undefined], ['stalled-alert', [5]]]);
+    assert.equal(sec.station, 'lockfile-refresh');
+    // The medium minimatch alert is a different cause, shared with another repo.
+    const dep = orders.find(o => o.cause === 'dependency');
+    assert.deepEqual(dep.members.map(m => [m.repo, m.alerts]), [['sound3fy', [6]], ['other', [9]]]);
+    assert.equal(dep.station, 'report-only', 'disjoint-ranges has nowhere to go');
+    assert.deepEqual(orderUnits(orders).sort(), units(findings).sort());
+  });
+
   it('does not group one release PR, or release PRs in different states', () => {
     const findings = attachRemediationPlans([
       { type: 'release-advice', repo: 'a', number: 1, verdict: 'wait', reason: 'r', state: 'ci-awaiting-approval', priority: 'medium' },
