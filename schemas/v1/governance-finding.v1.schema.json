@@ -334,6 +334,15 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Optional. Exact single-line shell commands, never chained, built only from validated identifiers and enum values (ADR-005). Shown to the owner verbatim and run only on their say for that item. release-advice only today, and only for a verdict worth acting on: close then reopen for ci-not-triggered, or a --match-head-commit merge for awaiting-human."
+        },
+        "station": {
+          "type": "string",
+          "enum": ["template-pr", "settings-write", "lockfile-refresh", "agent-pr", "owner-command", "worker-skill", "local-guarded", "report-only"],
+          "description": "Where this finding is acted on, read from the factory routing table (ADR-016, src/factory.js ROUTES and STATIONS). A conditional station is chosen only on the finding's own evidence; anything short of it is report-only. Every write keeps the gates of the station that makes it."
+        },
+        "worker": {
+          "type": "string",
+          "description": "Optional. The skill the apply skill dispatches this finding to (owner-move: the repo's factory-workers entry, falling back to pr-maintainer). The worker drafts; the owner approves each outward action."
         }
       }
     }

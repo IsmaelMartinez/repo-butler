@@ -19,6 +19,7 @@ export { releaseCommands };
 import { eligibleRepos, listOpenPRs } from './governance-repos.js';
 import { detectTierChanges } from './tier-change.js';
 import { buildPortfolioSnapshot, isoWeekKey } from './store.js';
+import { stationFor } from './factory.js';
 
 // Thin orchestration wrapper: enriches portfolio details, runs all detectors,
 // runs the dependabot audit, and persists findings to the data branch.
@@ -1168,5 +1169,9 @@ export function buildRemediationPlan(finding) {
  */
 export function attachRemediationPlans(findings) {
   if (!Array.isArray(findings)) return [];
-  return findings.map(f => ({ ...f, remediation: buildRemediationPlan(f) }));
+  return findings.map(f => {
+    const plan = buildRemediationPlan(f);
+    // ADR-016: the station is read from the routing table, never decided here.
+    return { ...f, remediation: { ...plan, station: stationFor(f, plan) } };
+  });
 }

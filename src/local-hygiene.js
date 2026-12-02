@@ -17,6 +17,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { GIT_NONINTERACTIVE_ENV } from './staleness.js';
+import { UNATTENDED_CLASSES, GRADUATION_STREAK } from './factory.js';
 
 const RESCUE_DIRTY_THRESHOLD = 20;
 const RESCUE_STASH_THRESHOLD = 3;
@@ -308,9 +309,9 @@ export function pruneWorktree({ repoDir, worktreePath, expectTip, listPRs = defa
 // Only these two classes may ever graduate to running without asking; replies,
 // reviews, labels and merges never do. Graduation itself is the owner's config
 // change — this code only reports the streak.
-export const ELIGIBLE_CLASSES = new Set(['prune-merged-worktree', 'release-reopen-for-ci']);
+// The list and the streak length live in the factory's routing table (ADR-016).
+export const ELIGIBLE_CLASSES = UNATTENDED_CLASSES;
 const OUTCOMES = new Set(['accepted-unchanged', 'edited', 'rejected', 'skipped']);
-const GRADUATION_STREAK = 8;
 
 export function approvalsFile(env = process.env) {
   const base = env.XDG_STATE_HOME || join(env.HOME || '', '.local', 'state');
