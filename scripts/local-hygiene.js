@@ -7,7 +7,14 @@
 //   node scripts/local-hygiene.js audit [--json] [--no-fetch] [--dir DIR]...
 //   node scripts/local-hygiene.js prune <repoDir> <worktreePath> --expect-tip <sha>
 //   node scripts/local-hygiene.js record <findingType> <actionClass> <repo> <item> <outcome>
+//   node scripts/local-hygiene.js sync
 //   node scripts/local-hygiene.js streak <actionClass>
+//
+// record appends to the local outbox and then syncs it to the shared track
+// record on the data branch (ADR-016); sync retries anything left over; streak
+// reads the shared record. They use GH_TOKEN or GITHUB_TOKEN, else
+// `gh auth token`, and REPO_BUTLER_REPO (owner/name), else this checkout's
+// origin remote. A failed sync keeps the entry in the outbox.
 //
 // Without --dir, audit scans REPO_BUTLER_PROJECTS_DIRS (newline-separated),
 // defaulting to $HOME/projects/github and $HOME/projects/gitlab.
@@ -16,8 +23,10 @@
 // when pruned and 1 when refused; 2 on a usage error.
 
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
-import { auditDirs, pruneWorktree, recordApproval, approvalStreak } from '../src/local-hygiene.js';
+import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { auditDirs, pruneWorktree, recordApproval, approvalStreak, syncApprovals } from '../src/local-hygiene.js';
+import { createStore } from '../src/store.js';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 
@@ -27,6 +36,7 @@ function usage(stream = process.stdout) {
     '  node scripts/local-hygiene.js audit [--json] [--no-fetch] [--dir DIR]...',
     '  node scripts/local-hygiene.js prune <repoDir> <worktreePath> --expect-tip <sha>',
     '  node scripts/local-hygiene.js record <findingType> <actionClass> <repo> <item> <outcome>',
+    '  node scripts/local-hygiene.js sync',
     '  node scripts/local-hygiene.js streak <actionClass>',
     '',
   ].join('\n'));
@@ -95,6 +105,55 @@ function prune(args) {
   process.exitCode = 1;
 }
 
+// The shared record lives on repo-butler's data branch. Any failure here
+// returns null, which leaves entries in the outbox and graduation off.
+function sharedStore() {
+  // The shared client logs with console.log; keep stdout for this script's own output.
+  console.log = (...a) => process.stderr.write(`${a.join(' ')}\n`);
+  let token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (!token) {
+    try {
+      token = execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      token = '';
+    }
+  }
+  let slug = process.env.REPO_BUTLER_REPO || '';
+  if (!slug) {
+    try {
+      const url = execFileSync('git', ['-C', join(dirname(SCRIPT), '..'), 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      slug = url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/)?.[1] ?? '';
+    } catch {
+      slug = '';
+    }
+  }
+  const [owner, repo] = slug.split('/');
+  if (!token || !owner || !repo) return null;
+  return createStore({ owner, repo, token });
+}
+
+async function publicRepos(store) {
+  try {
+    const weekly = await store.readLatestPortfolioWeekly();
+    return new Set(Object.keys(weekly?.repos ?? {}));
+  } catch {
+    return new Set();
+  }
+}
+
+async function sync() {
+  const store = sharedStore();
+  if (!store) {
+    process.stderr.write('sync skipped: no token or repo-butler slug; entries stay in the outbox\n');
+    return { ok: false };
+  }
+  const res = await syncApprovals({ store, publicRepos: await publicRepos(store) }).catch(err => ({ ok: false, reason: err.status ?? err.name, pending: null }));
+  process.stderr.write(res.ok
+    ? `synced ${res.synced} entr${res.synced === 1 ? 'y' : 'ies'} to the shared track record${res.pending ? `, ${res.pending} kept in the outbox` : ''}\n`
+    : `sync failed (${res.reason}); entries stay in the outbox\n`);
+  return res;
+}
+
 const [command, ...rest] = process.argv.slice(2);
 if (command === 'audit') audit(rest);
 else if (command === 'prune') prune(rest);
@@ -106,9 +165,16 @@ else if (command === 'record') {
   } catch (err) {
     fail(err.message);
   }
+  // Recorded locally either way; the sync only decides where it lives now.
+  await sync();
+} else if (command === 'sync') {
+  if (rest.length !== 0) fail('sync takes no arguments');
+  const res = await sync();
+  if (!res.ok) process.exitCode = 1;
 } else if (command === 'streak') {
   if (rest.length !== 1) fail('streak needs <actionClass>');
-  process.stdout.write(`${JSON.stringify(approvalStreak(rest[0]))}\n`);
+  const result = await approvalStreak(rest[0], { store: sharedStore() }).catch(() => approvalStreak(rest[0], { store: null }));
+  process.stdout.write(`${JSON.stringify(result)}\n`);
 } else if (command === '-h' || command === '--help') {
   usage();
 } else {

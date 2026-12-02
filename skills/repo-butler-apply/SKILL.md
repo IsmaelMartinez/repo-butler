@@ -303,7 +303,7 @@ node "$HYGIENE" record release-advice release-reopen-for-ci <repo> <number> <out
 
 ## Section D — Local hygiene (worktrees and stashes)
 
-The pipeline cannot see this machine, so the worktrees and stashes that agent sessions leave behind are audited locally and never reach the data branch (factory design, `docs/superpowers/specs/2026-11-06-agentic-factory-design.md`, sections 4 to 6). Run this at step 1b, before any governance exit, so local cleanup never waits on the ledger:
+The pipeline cannot see this machine, so the worktrees and stashes that agent sessions leave behind are audited locally and never reach the data branch (factory design, `docs/superpowers/specs/2026-11-06-agentic-factory-design.md`, sections 4 to 6). Only the approvals record leaves this machine, without paths or private repo names (ADR-016). Run this at step 1b, before any governance exit, so local cleanup never waits on the ledger:
 
 ```bash
 [ -f "$HOME/.config/repo-butler/config.sh" ] && . "$HOME/.config/repo-butler/config.sh"
@@ -347,7 +347,9 @@ Only `prune-merged-worktree` can ever graduate, and its streak must be earned by
 - `rejected`, when the owner said no;
 - `skipped`, when the item was passed over.
 
-Graduation. `node "$HYGIENE" streak prune-merged-worktree` prints `{ streak, eligible, graduated }`. Prune commands may run without a per-item yes only when both conditions hold:
+`record` appends to a local outbox and then syncs it to the shared track record on the data branch (ADR-016), which is where the streak is read from. It prints a one-line sync status on stderr. A failed sync keeps the entry in the outbox, and `node "$HYGIENE" sync` retries it; say so if it failed, but do not block on it. The shared record keeps no worktree path and no private repo name: a local-guarded class keeps neither, and any other class keeps a repo only when it is in the public portfolio. `get_track_record` over MCP shows every class, the cloud apply classes included.
+
+Graduation. `node "$HYGIENE" streak prune-merged-worktree` prints `{ streak, eligible, graduated, shared }`. `graduated` is never true when `shared` is false, because the shared record could not be read. Prune commands may run without a per-item yes only when both conditions hold:
 
 - `graduated` is true (8 consecutive unchanged accepts);
 - the owner has listed the class in `REPO_BUTLER_GRADUATED` in `~/.config/repo-butler/config.sh`.

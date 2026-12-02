@@ -103,6 +103,8 @@ export const GRADUATION_STREAK = 8;
 
 const FIXED_CLASSES = Object.freeze({
   'prune-merged-worktree': { station: 'local-guarded', graduation: 'unattended' },
+  'rescue-detached-head': { station: 'local-guarded', graduation: 'never' },
+  'prune-stale-entries': { station: 'local-guarded', graduation: 'never' },
   'release-reopen-for-ci': { station: 'owner-command', graduation: 'unattended' },
   'release-merge': { station: 'owner-command', graduation: 'never' },
   'release-note-post': { station: 'owner-command', graduation: 'never' },

@@ -14,6 +14,7 @@ import { computeHealthTier, tierStatus, isRecordProvisional, observedFailingChec
 import { loadConfigSync } from './config.js';
 import { PERSONAS } from './council.js';
 import { runGit, readCommitsBehindMain } from './staleness.js';
+import { TRACK_RECORD_PATH, isValidEntry, summarise as summariseTrackRecord } from './track-record.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL_VERSION = '2024-11-05';
@@ -404,6 +405,17 @@ const TOOLS = [
     handler: () => toolGetOpenGovernancePrs(),
   },
   {
+    name: 'get_track_record',
+    description: 'Get the factory track record (ADR-016): for each action class, how the owner judged the actions the butler took or drafted — accepted-unchanged, edited, rejected, skipped or auto-merged — with the current streak of unchanged accepts, the graduation mode (unattended / schedule / never), the streak target and whether the class is ready to graduate. Graduation is always the owner\'s config change; ready only says the evidence is there. Cloud entries are derived from closed repo-butler PRs; local entries are synced from the owner\'s machine.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action_class: { type: 'string', description: 'Optional. One action class (e.g. apply:codeowners, prune-merged-worktree); also returns its recent entries.' },
+      },
+    },
+    handler: (args) => toolGetTrackRecord(args?.action_class ?? null),
+  },
+  {
     name: 'list_stale_dependabot_prs',
     description: 'List stale Dependabot PRs detected by the dependabot-stale governance audit. Projects findings from snapshots/governance.json filtered by minimum age in days.',
     inputSchema: {
@@ -666,6 +678,25 @@ function toolGetMonitorEvents(minSeverity) {
   } catch {
     return { events: [], error: 'Failed to parse monitor data.' };
   }
+}
+
+function toolGetTrackRecord(actionClass) {
+  const raw = loadFromDataBranch(TRACK_RECORD_PATH);
+  // Absent and unreadable are told apart only as far as a failed read allows,
+  // as get_watchlist does; never "no record" when the read failed.
+  if (!raw) return { classes: {}, message: 'No track record available — either nothing has been recorded yet, or snapshots/track-record.json could not be read from the data branch.' };
+  let entries;
+  try {
+    entries = (JSON.parse(raw)?.entries ?? []).filter(isValidEntry);
+  } catch {
+    return { error: 'snapshots/track-record.json is not valid JSON' };
+  }
+  const classes = summariseTrackRecord(entries);
+  if (actionClass == null) return { total: entries.length, classes };
+  if (typeof actionClass !== 'string' || !Object.hasOwn(classes, actionClass)) {
+    return { error: `no entries for action class ${typeof actionClass === 'string' ? actionClass.slice(0, 60) : '(invalid)'}`, classes: Object.keys(classes) };
+  }
+  return { actionClass, ...classes[actionClass], recent: entries.filter(e => e.actionClass === actionClass).slice(-20) };
 }
 
 function toolGetWatchlist() {

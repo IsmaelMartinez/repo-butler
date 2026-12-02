@@ -20,6 +20,7 @@ import { eligibleRepos, listOpenPRs } from './governance-repos.js';
 import { detectTierChanges } from './tier-change.js';
 import { buildPortfolioSnapshot, isoWeekKey } from './store.js';
 import { stationFor } from './factory.js';
+import { runTrackRecord } from './track-record.js';
 
 // Thin orchestration wrapper: enriches portfolio details, runs all detectors,
 // runs the dependabot audit, and persists findings to the data branch.
@@ -183,6 +184,11 @@ export async function runGovernance(context) {
     // the current portfolio state. Otherwise stale findings linger after
     // remediation and the dashboard/MCP/apply read out-of-date data.
     await store.writeGovernanceFindings(context.governanceFindings);
+
+    // ADR-016: record how the owner judged the butler's own PRs. After the
+    // findings write, and never throwing, so it cannot cost the phase its
+    // findings. portfolio.repos only: these names reach a public branch.
+    await runTrackRecord({ gh, owner, repos: portfolio.repos, store });
   }
 }
 

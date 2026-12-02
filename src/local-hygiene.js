@@ -14,10 +14,12 @@
 // ref with a compare-and-delete, so a commit added after the audit survives.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { GIT_NONINTERACTIVE_ENV } from './staleness.js';
-import { UNATTENDED_CLASSES, GRADUATION_STREAK } from './factory.js';
+import { UNATTENDED_CLASSES, GRADUATION_STREAK, actionClassSpec } from './factory.js';
+import { appendTrackRecord, readTrackRecord, classStreak, isValidEntry } from './track-record.js';
+import { createHash, randomUUID } from 'node:crypto';
 
 const RESCUE_DIRTY_THRESHOLD = 20;
 const RESCUE_STASH_THRESHOLD = 3;
@@ -303,13 +305,15 @@ export function pruneWorktree({ repoDir, worktreePath, expectTip, listPRs = defa
   return { ok: true };
 }
 
-// ---- Approvals record (design section 6) --------------------------------
+// ---- Approvals record (design section 6, ADR-016 section 3) -------------
 //
 // Every dispatched action is logged with whether the owner took it as drafted.
-// Only these two classes may ever graduate to running without asking; replies,
-// reviews, labels and merges never do. Graduation itself is the owner's config
-// change — this code only reports the streak.
-// The list and the streak length live in the factory's routing table (ADR-016).
+// The record of truth is the shared ledger on the data branch
+// (src/track-record.js); the file below is only an outbox for entries not yet
+// synced, so a machine that is offline or loses its disk loses nothing that
+// was synced and keeps everything that was not. Graduation itself is the
+// owner's config change — this code only reports the streak.
+// The list and the streak length live in the factory's routing table.
 export const ELIGIBLE_CLASSES = UNATTENDED_CLASSES;
 const OUTCOMES = new Set(['accepted-unchanged', 'edited', 'rejected', 'skipped']);
 
@@ -323,31 +327,91 @@ export function recordApproval({ findingType, actionClass, repo, item, outcome }
   for (const [k, v] of Object.entries({ findingType, actionClass, repo, item })) {
     if (typeof v !== 'string' || !v) throw new Error(`${k} is required`);
   }
+  if (!actionClassSpec(actionClass)) throw new Error(`unknown action class: ${actionClass}`);
+  const id = `local:${randomUUID()}`;
   mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, `${JSON.stringify({ ts: now.toISOString(), findingType, actionClass, repo, item, outcome })}\n`);
+  appendFileSync(file, `${JSON.stringify({ id, ts: now.toISOString(), source: 'local', findingType, actionClass, repo, item, outcome })}\n`);
+  return id;
 }
 
-/**
- * Trailing run of `accepted-unchanged` for a class. `skipped` neither extends
- * nor breaks the run (nothing was judged); `edited` and `rejected` reset it.
- */
-export function approvalStreak(actionClass, { file = approvalsFile() } = {}) {
+// The outbox's entries, each with an id. Lines written before ids existed get
+// one derived from the line itself, so re-sending them stays idempotent.
+function readOutbox(file) {
   let lines = [];
   try {
     lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
   } catch {
-    // No record yet: a streak of zero.
+    // No outbox yet.
   }
-  let streak = 0;
+  const out = [];
   for (const line of lines) {
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
-    if (entry.actionClass !== actionClass) continue;
-    if (entry.outcome === 'accepted-unchanged') streak += 1;
-    else if (entry.outcome === 'edited' || entry.outcome === 'rejected') streak = 0;
+    if (!entry || typeof entry !== 'object') continue;
+    const id = typeof entry.id === 'string' ? entry.id : `local:${createHash('sha256').update(line).digest('hex').slice(0, 32)}`;
+    out.push({ line, entry: { ...entry, id, source: 'local' } });
   }
+  return out;
+}
+
+/**
+ * What of a local entry may reach the public data branch. A local-guarded
+ * class keeps neither repo nor item (its item is a filesystem path and its
+ * repo may be a private checkout); any other class keeps the repo only when it
+ * is a public portfolio repo, and the item only when it is a number.
+ */
+export function publishableEntry(entry, publicRepos) {
+  const spec = actionClassSpec(entry?.actionClass);
+  if (!spec) return null;
+  const out = { id: entry.id, ts: entry.ts, source: 'local', actionClass: entry.actionClass, outcome: entry.outcome };
+  if (typeof entry.findingType === 'string' && /^[a-z][a-z-]{0,40}$/.test(entry.findingType)) out.findingType = entry.findingType;
+  if (spec.station !== 'local-guarded') {
+    const name = typeof entry.repo === 'string' ? entry.repo.split('/').pop() : null;
+    if (name && publicRepos instanceof Set && publicRepos.has(name)) {
+      out.repo = name;
+      if (typeof entry.item === 'string' && /^[0-9]{1,9}$/.test(entry.item)) out.item = entry.item;
+    }
+  }
+  return isValidEntry(out) ? out : null;
+}
+
+/**
+ * Upload the outbox to the shared ledger, then keep only what the ledger does
+ * not show. `publicRepos` is the set of public portfolio repo names; an empty
+ * set strips every repo, which is the safe direction.
+ * @returns {Promise<{ ok: boolean, synced: number, pending: number, reason?: string }>}
+ */
+export async function syncApprovals({ file = approvalsFile(), store, publicRepos = new Set() } = {}) {
+  const outbox = readOutbox(file);
+  if (outbox.length === 0) return { ok: true, synced: 0, pending: 0 };
+  const publishable = outbox.map(o => publishableEntry(o.entry, publicRepos)).filter(Boolean);
+  const res = await appendTrackRecord(store, publishable);
+  if (!res.ok) return { ok: false, synced: 0, pending: outbox.length, reason: res.reason };
+  // Drop only what a fresh read shows: a write that silently lost a race must
+  // not cost the outbox its entries.
+  const after = await readTrackRecord(store);
+  if (!after.readable) return { ok: false, synced: 0, pending: outbox.length, reason: after.reason };
+  const stored = new Set(after.entries.map(e => e.id));
+  // An entry that can never be published (an unknown class) stays in the
+  // outbox rather than being silently thrown away.
+  const keep = outbox.filter(o => !stored.has(o.entry.id));
+  writeFileSync(file, keep.map(o => `${o.line}\n`).join(''));
+  return { ok: true, synced: outbox.length - keep.length, pending: keep.length };
+}
+
+/**
+ * The streak for a class over the shared ledger plus any unsynced local
+ * entries. If the shared ledger cannot be read, `graduated` is false whatever
+ * the local count says: an outage may make the factory ask more, never less.
+ */
+export async function approvalStreak(actionClass, { file = approvalsFile(), store = null } = {}) {
+  const local = readOutbox(file).map(o => o.entry);
+  const shared = store ? await readTrackRecord(store) : { entries: [], readable: false };
+  const ids = new Set(shared.entries.map(e => e.id));
+  const all = [...shared.entries, ...local.filter(e => !ids.has(e.id))];
+  const streak = classStreak(all, actionClass);
   const eligible = ELIGIBLE_CLASSES.has(actionClass);
-  return { streak, eligible, graduated: eligible && streak >= GRADUATION_STREAK };
+  return { streak, eligible, graduated: eligible && shared.readable && streak >= GRADUATION_STREAK, shared: shared.readable };
 }
 
 /**

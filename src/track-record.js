@@ -1,0 +1,253 @@
+// The factory's shared track record (ADR-016 section 3): one ledger on the
+// data branch, fed by the pipeline (outcomes of the butler's own PRs) and by
+// the owner's machine (approvals recorded by the apply skill), read for
+// graduation readiness by the skill, MCP and the dashboard.
+//
+// Three properties are load-bearing.
+//   - The ledger is written back whole, so an unreadable read must never look
+//     like an empty one (the watchlist lesson): reads go through
+//     store.readJSONChecked and a write is skipped when the read failed.
+//   - Every entry has a stable id, so a re-derived cloud outcome or a re-sent
+//     local entry merges instead of duplicating, and a lost write is repaired
+//     by the next derivation or sync.
+//   - The data branch is public. A repo name enters an entry only when it is
+//     proven to be a public portfolio repo; an item is only ever a number.
+
+import { actionClassSpec, applyActionClass, GRADUATION_STREAK } from './factory.js';
+import { eligibleRepos } from './governance-repos.js';
+import { REPO_NAME_PATTERN } from './safety.js';
+
+export const TRACK_RECORD_PATH = 'snapshots/track-record.json';
+export const MAX_ENTRIES = 1000;
+// How many newly closed butler PRs one run derives; the rest wait a run.
+const MAX_NEW_CLOUD_PER_RUN = 20;
+// Closed PRs read per repo. Butler PRs are rare, so one page of the most
+// recently updated is plenty; an older one already has an entry.
+const CLOSED_PAGE_SIZE = 50;
+
+export const OUTCOMES = Object.freeze(['accepted-unchanged', 'edited', 'rejected', 'skipped', 'auto-merged']);
+const OUTCOME_SET = new Set(OUTCOMES);
+const ITEM_PATTERN = /^[0-9]{1,9}$/;
+const ID_PATTERN = /^(cloud|local):[A-Za-z0-9._#-]{1,120}$/;
+
+/** True for an entry that may be stored: known class, outcome and shape. */
+export function isValidEntry(e) {
+  if (!e || typeof e !== 'object') return false;
+  if (typeof e.id !== 'string' || !ID_PATTERN.test(e.id)) return false;
+  if (e.source !== 'cloud' && e.source !== 'local') return false;
+  if (typeof e.ts !== 'string' || !Number.isFinite(Date.parse(e.ts))) return false;
+  if (!actionClassSpec(e.actionClass)) return false;
+  if (!OUTCOME_SET.has(e.outcome)) return false;
+  if (e.repo !== undefined && (typeof e.repo !== 'string' || !REPO_NAME_PATTERN.test(e.repo))) return false;
+  if (e.item !== undefined && (typeof e.item !== 'string' || !ITEM_PATTERN.test(e.item))) return false;
+  if (e.findingType !== undefined && (typeof e.findingType !== 'string' || !/^[a-z][a-z-]{0,40}$/.test(e.findingType))) return false;
+  return true;
+}
+
+/** Only the stored fields, in a fixed order. */
+function slim(e) {
+  const out = { id: e.id, ts: e.ts, source: e.source, actionClass: e.actionClass, outcome: e.outcome };
+  if (e.findingType !== undefined) out.findingType = e.findingType;
+  if (e.repo !== undefined) out.repo = e.repo;
+  if (e.item !== undefined) out.item = e.item;
+  return out;
+}
+
+/**
+ * Merge incoming entries into existing ones by id. An existing entry wins: a
+ * closed PR's outcome is final, and a local entry is written once. Sorted by
+ * time, oldest first, and capped to the newest MAX_ENTRIES.
+ * @returns {{ entries: object[], added: number }}
+ */
+export function mergeEntries(existing, incoming) {
+  const byId = new Map();
+  for (const e of (Array.isArray(existing) ? existing : [])) if (isValidEntry(e)) byId.set(e.id, slim(e));
+  let added = 0;
+  for (const e of (Array.isArray(incoming) ? incoming : [])) {
+    if (!isValidEntry(e) || byId.has(e.id)) continue;
+    byId.set(e.id, slim(e));
+    added += 1;
+  }
+  const entries = [...byId.values()].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || a.id.localeCompare(b.id));
+  return { entries: entries.slice(-MAX_ENTRIES), added };
+}
+
+/**
+ * Trailing run of `accepted-unchanged` for a class, in time order. `edited` and
+ * `rejected` reset it; `skipped` and `auto-merged` neither extend nor break
+ * it, because nobody judged the action.
+ */
+export function classStreak(entries, actionClass) {
+  let streak = 0;
+  const sorted = (Array.isArray(entries) ? entries : [])
+    .filter(e => e?.actionClass === actionClass)
+    .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  for (const e of sorted) {
+    if (e.outcome === 'accepted-unchanged') streak += 1;
+    else if (e.outcome === 'edited' || e.outcome === 'rejected') streak = 0;
+  }
+  return streak;
+}
+
+/**
+ * Per-class summary for MCP and the dashboard. `ready` means the streak has
+ * reached the graduation length for a class that can graduate at all; the
+ * graduation itself is always the owner's config change.
+ */
+export function summarise(entries) {
+  const out = {};
+  const list = (Array.isArray(entries) ? entries : []).filter(isValidEntry);
+  for (const e of list) {
+    const spec = actionClassSpec(e.actionClass);
+    const c = out[e.actionClass] ??= {
+      station: spec.station, graduation: spec.graduation, total: 0,
+      outcomes: Object.fromEntries(OUTCOMES.map(o => [o, 0])), last: null,
+    };
+    c.total += 1;
+    c.outcomes[e.outcome] += 1;
+    if (!c.last || Date.parse(e.ts) >= Date.parse(c.last.ts)) c.last = { outcome: e.outcome, ts: e.ts };
+  }
+  for (const [name, c] of Object.entries(out)) {
+    c.streak = classStreak(list, name);
+    c.target = GRADUATION_STREAK;
+    c.ready = c.graduation !== 'never' && c.streak >= GRADUATION_STREAK;
+  }
+  return out;
+}
+
+/**
+ * The action class of a butler PR, from its head branch, or null. Roadmap
+ * PRs are excluded for the reason butler-pr-audit.js gives: UPDATE pushes onto
+ * the same PR every run, so its outcome says nothing about a judged action.
+ */
+export function butlerActionClass(ref) {
+  if (typeof ref !== 'string' || !ref.startsWith('repo-butler/')) return null;
+  const rest = ref.slice('repo-butler/'.length);
+  if (rest === 'onboard') return 'onboard';
+  if (rest.startsWith('apply-')) return applyActionClass(rest.slice('apply-'.length));
+  return null;
+}
+
+const isBot = user => user?.type === 'Bot' || (typeof user?.login === 'string' && user.login.endsWith('[bot]'));
+
+/**
+ * The outcome of a closed butler PR, or null when it cannot be told yet.
+ * @param {object} pr — the full PR (merged_at, merged_by)
+ * @param {Array|null} commits — its commits, needed only when a person merged it
+ */
+export function cloudOutcome(pr, commits) {
+  if (!pr || pr.state !== 'closed') return null;
+  if (!pr.merged_at) return 'rejected';
+  if (!pr.merged_by) return null;
+  if (isBot(pr.merged_by)) return 'auto-merged';
+  if (!Array.isArray(commits) || commits.length === 0 || commits.length >= 100) return null;
+  // A merge commit ("Update branch") is not an edit of what the butler wrote.
+  const authored = commits.filter(c => !(Array.isArray(c?.parents) && c.parents.length > 1));
+  // A commit whose author cannot be identified counts as someone else's: an
+  // edit resets the streak, which is the direction that makes the factory ask
+  // more, never less.
+  const edited = authored.some(c => !(isBot(c?.author) || (c?.author == null && /\[bot\]$/.test(c?.commit?.author?.name ?? ''))));
+  return edited ? 'edited' : 'accepted-unchanged';
+}
+
+/**
+ * Derive outcomes for butler PRs closed on the public portfolio repos that
+ * the ledger does not hold yet. Never throws; a repo whose listing fails is
+ * reported in `unread` and simply contributes nothing this run.
+ * @returns {Promise<{ entries: object[], unread: string[] }>}
+ */
+export async function collectCloudOutcomes(gh, owner, repos, { known = new Set() } = {}) {
+  const entries = [];
+  const unread = [];
+  let budget = MAX_NEW_CLOUD_PER_RUN;
+  // portfolio.repos only, never privateRepos: these names reach a public branch.
+  for (const r of eligibleRepos(repos)) {
+    const repo = r.name;
+    if (!REPO_NAME_PATTERN.test(repo)) continue;
+    let closed;
+    try {
+      closed = await gh.request(`/repos/${owner}/${repo}/pulls`, { params: { state: 'closed', sort: 'updated', direction: 'desc', per_page: CLOSED_PAGE_SIZE } });
+    } catch (err) {
+      console.warn(`Track record: closed PRs unreadable for ${repo} (${err.status ?? 'no status'}).`);
+      unread.push(repo);
+      continue;
+    }
+    if (!Array.isArray(closed)) { unread.push(repo); continue; }
+    for (const listed of closed) {
+      if (budget <= 0) break;
+      const actionClass = butlerActionClass(listed?.head?.ref);
+      if (!actionClass || !Number.isInteger(listed.number)) continue;
+      // The branch prefix is forgeable from a fork, so only same-repo heads.
+      if (listed.head?.repo?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
+      const id = `cloud:${repo}#${listed.number}`;
+      if (known.has(id)) continue;
+      budget -= 1;
+      try {
+        let outcome;
+        if (!listed.merged_at) {
+          outcome = cloudOutcome(listed, null);
+        } else {
+          const pr = await gh.request(`/repos/${owner}/${repo}/pulls/${listed.number}`);
+          const commits = pr?.merged_by && !isBot(pr.merged_by)
+            ? await gh.request(`/repos/${owner}/${repo}/pulls/${listed.number}/commits`, { params: { per_page: 100 } })
+            : null;
+          outcome = cloudOutcome(pr, commits);
+        }
+        if (!outcome) continue;
+        entries.push({ id, ts: listed.closed_at ?? listed.merged_at ?? new Date().toISOString(), source: 'cloud', actionClass, outcome, repo, item: String(listed.number) });
+      } catch (err) {
+        console.warn(`Track record: ${repo}#${listed.number} unreadable (${err.status ?? 'no status'}).`);
+      }
+    }
+  }
+  return { entries, unread };
+}
+
+/**
+ * Read the ledger. `readable: false` means it could not be read, which is
+ * never the same as empty.
+ * @returns {Promise<{ entries: object[], readable: boolean, reason?: string }>}
+ */
+export async function readTrackRecord(store) {
+  if (!store?.readJSONChecked) return { entries: [], readable: false, reason: 'no store' };
+  const res = await store.readJSONChecked(TRACK_RECORD_PATH);
+  if (!res.readable) return { entries: [], readable: false, reason: res.reason };
+  const entries = Array.isArray(res.data?.entries) ? res.data.entries.filter(isValidEntry) : [];
+  return { entries, readable: true };
+}
+
+/**
+ * Merge entries into the ledger and write it back. Skips the write, and says
+ * so, when the ledger could not be read.
+ * @returns {Promise<{ ok: boolean, added: number, total: number, reason?: string }>}
+ */
+export async function appendTrackRecord(store, incoming) {
+  const current = await readTrackRecord(store);
+  if (!current.readable) return { ok: false, added: 0, total: 0, reason: current.reason ?? 'unreadable' };
+  const { entries, added } = mergeEntries(current.entries, incoming);
+  if (added > 0) {
+    await store.writeJSON(TRACK_RECORD_PATH, { schema_version: 'v1', updated_at: new Date().toISOString(), entries });
+  }
+  return { ok: true, added, total: entries.length };
+}
+
+/**
+ * Pipeline step: derive new cloud outcomes and record them. Never throws, so a
+ * failure here cannot cost the governance phase its findings write.
+ */
+export async function runTrackRecord({ gh, owner, repos, store }) {
+  try {
+    const current = await readTrackRecord(store);
+    if (!current.readable) {
+      console.warn(`Track record: ledger unreadable (${current.reason}); not deriving or writing this run.`);
+      return { ok: false };
+    }
+    const { entries, unread } = await collectCloudOutcomes(gh, owner, repos, { known: new Set(current.entries.map(e => e.id)) });
+    const res = entries.length ? await appendTrackRecord(store, entries) : { ok: true, added: 0, total: current.entries.length };
+    console.log(`Track record: ${res.added} new outcome(s), ${res.total} total${unread.length ? `, ${unread.length} repo(s) unread` : ''}.`);
+    return res;
+  } catch (err) {
+    console.error(`Track record failed: ${err.status ?? err.name}`);
+    return { ok: false };
+  }
+}
