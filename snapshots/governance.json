@@ -28,6 +28,10 @@
     "targetTier": "gold",
     "failingChecks": [
       {
+        "name": "Fewer than 10 open bugs",
+        "required_for": "gold"
+      },
+      {
         "name": "Zero critical/high security findings",
         "required_for": "gold"
       }
@@ -37,8 +41,9 @@
       "executor": "agent",
       "targetFiles": [],
       "intent": "Uplift teams-for-linux from silver to gold",
-      "rationale": "1 check(s) block gold: Zero critical/high security findings.",
+      "rationale": "2 check(s) block gold: Fewer than 10 open bugs, Zero critical/high security findings.",
       "acceptanceCriteria": [
+        "Check \"Fewer than 10 open bugs\" passes",
         "Check \"Zero critical/high security findings\" passes"
       ]
     }
@@ -71,23 +76,24 @@
   {
     "type": "open-vulnerability",
     "repo": "teams-for-linux",
-    "critical": 0,
-    "high": 2,
+    "critical": 1,
+    "high": 22,
     "secretScanning": 0,
     "sources": [
       "dependabot"
     ],
-    "max_severity": "high",
-    "priority": "medium",
+    "max_severity": "critical",
+    "priority": "high",
     "autofixEnabled": true,
     "fixInFlight": false,
-    "unaddressedAlerts": 1,
+    "unaddressedAlerts": 21,
     "unpatchedAlerts": 0,
+    "unverifiedAlerts": 1,
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
       "intent": "Remediate open security alerts in teams-for-linux",
-      "rationale": "0 critical / 2 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 1 alert(s).",
+      "rationale": "1 critical / 22 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 21 alert(s); 1 alert(s) have a fix PR whose lockfile could not be verified.",
       "acceptanceCriteria": [
         "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
       ]
@@ -105,7 +111,7 @@
         "severity": "medium",
         "ageDays": 23,
         "classification": "disjoint-ranges",
-        "detail": "minimatch@11.0.1 sits outside the major line declared by @eslint/config-array@^10.2.4, @eslint/eslintrc@^3.1.5, @typescript-eslint/typescript-estree@^10.2.2, eslint@^10.2.4, eslint-plugin-import@^3.1."
+        "detail": "minimatch@11.0.1 sits outside the major line declared by @eslint/eslintrc@^3.1.5, eslint-plugin-import@^3.1.2, eslint-plugin-jsx-a11y@^3.1.2, eslint-plugin-react@^3.1.2; an override would force a majo"
       }
     ],
     "priority": "medium",
@@ -180,45 +186,79 @@
     }
   },
   {
-    "type": "release-pending",
+    "type": "release-advice",
     "repo": "delegate-local",
     "owner": "IsmaelMartinez",
     "number": 692,
     "version": "0.51.2",
+    "verdict": "quiet",
+    "reason": "Only docs, chores or dependency bumps are waiting.",
+    "goodMomentInDays": null,
+    "daysSinceRelease": 25,
+    "gapDays": 3,
+    "gapSource": "history",
+    "features": 0,
+    "fixes": 0,
+    "security": [],
+    "regressionIssues": [],
+    "breaking": false,
     "state": "ci-awaiting-approval",
     "headSha": "16233ac09c7c688f95e1e166d1e0a8805555466a",
-    "waitingDays": 24,
     "mergeMethod": "squash",
-    "priority": "medium",
+    "since": "2026-12-02",
+    "priority": "low",
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
-      "intent": "Release 0.51.2 in delegate-local",
-      "rationale": "Release PR #692 has waited 24 day(s) (state: ci-awaiting-approval). Its GitHub Actions runs are waiting for approval — approve them in the Actions tab; no command is offered.",
+      "intent": "Release advice for delegate-local 0.51.2: nothing to ship",
+      "rationale": "Only docs, chores or dependency bumps are waiting.",
       "acceptanceCriteria": [
-        "Release PR #692 is merged or closed"
+        "The owner has decided on release PR #692"
       ],
       "commands": []
     }
   },
   {
-    "type": "release-pending",
+    "type": "release-advice",
     "repo": "teams-for-linux",
     "owner": "IsmaelMartinez",
     "number": 3270,
     "version": "2.34.0",
+    "verdict": "release-now",
+    "reason": "A security fix is in code that ships: ws (high).",
+    "goodMomentInDays": null,
+    "daysSinceRelease": 5,
+    "gapDays": 6,
+    "gapSource": "history",
+    "features": 2,
+    "fixes": 0,
+    "security": [
+      {
+        "package": "ws",
+        "severity": "high"
+      }
+    ],
+    "regressionIssues": [],
+    "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "e4e1275dae1cfa1483a10f728a66ebb3def032be",
-    "waitingDays": 4,
+    "headSha": "0afa655497546a56d5af804255b156f39e0fce3c",
     "mergeMethod": "squash",
+    "lifecycle": {
+      "prerelease": {
+        "tag": "v2.33.1",
+        "days": 5
+      },
+      "releaseReadyOpen": 1
+    },
+    "since": "2026-12-02",
     "priority": "high",
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
-      "intent": "Release 2.34.0 in teams-for-linux",
-      "rationale": "Release PR #3270 has waited 4 day(s) (state: ci-awaiting-approval). Its GitHub Actions runs are waiting for approval — approve them in the Actions tab; no command is offered.",
+      "intent": "Release advice for teams-for-linux 2.34.0: release now",
+      "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
-        "Release PR #3270 is merged or closed"
+        "The owner has decided on release PR #3270"
       ],
       "commands": []
     }
