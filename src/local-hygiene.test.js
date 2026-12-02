@@ -411,6 +411,17 @@ describe('approvals record', () => {
     assert.equal(res.outbox, 'unreadable');
   });
 
+  it('a malformed outbox line blocks graduation and is never compacted away', async () => {
+    for (let i = 0; i < 8; i++) rec('prune-merged-worktree', 'accepted-unchanged');
+    const store = memoryStore();
+    await syncApprovals({ file, store });
+    writeFileSync(file, '{"id":"local:x","actionClass":"prune-merged-worktree","outcome":"rej\n');
+    assert.equal((await approvalStreak('prune-merged-worktree', { file, store })).graduated, false);
+    const res = await syncApprovals({ file, store });
+    assert.equal(res.ok, false);
+    assert.match(readFileSync(file, 'utf8'), /"rej/, 'the line is kept for repair');
+  });
+
   it('reports a zero streak when there is no record yet', async () => {
     assert.deepEqual(await approvalStreak('prune-merged-worktree', { file: join(dir, 'missing.jsonl'), store: memoryStore() }), { streak: 0, eligible: true, graduated: false, shared: true });
   });

@@ -1,3 +1,5 @@
+import { isLockfileUpdateEligible } from './lockfile-update.js';
+
 // The factory's routing table (ADR-016). Pure data plus two lookups: which
 // station handles each finding type, and how each action class may graduate.
 //
@@ -172,8 +174,9 @@ export function stationFor(finding, plan = {}) {
       station = finding.autofixEnabled === false && finding.autofixPaused !== true && (finding.sources || []).includes('dependabot') ? 'settings-write' : undefined;
       break;
     case 'stalled-alert':
-      // lockfile-update takes npm alerts G13 classified reachable-by-update.
-      station = (finding.alerts || []).some(a => a?.ecosystem === 'npm' && a?.classification === 'reachable-by-update') ? 'lockfile-refresh' : undefined;
+      // Exactly the alerts lockfile-update would take: reachable-by-update npm
+      // alerts at an npm manifest path, never yarn, pnpm or an unknown path.
+      station = (finding.alerts || []).some(isLockfileUpdateEligible) ? 'lockfile-refresh' : undefined;
       break;
     case 'release-advice':
       station = Array.isArray(plan.commands) && plan.commands.length > 0 ? 'owner-command' : undefined;

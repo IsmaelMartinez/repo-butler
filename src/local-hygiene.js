@@ -376,9 +376,13 @@ function readOutbox(file) {
   }
   const out = [];
   for (const line of lines) {
+    // A line that does not parse may be a truncated rejection. Skipping it
+    // could graduate a class past it, and compaction would delete it, so it
+    // fails the read instead: graduation stays off and the outbox is kept
+    // for the owner to repair.
     let entry;
-    try { entry = JSON.parse(line); } catch { continue; }
-    if (!entry || typeof entry !== 'object') continue;
+    try { entry = JSON.parse(line); } catch { throw new Error('the approvals outbox has a line that is not valid JSON; repair it by hand'); }
+    if (!entry || typeof entry !== 'object') throw new Error('the approvals outbox has a line that is not an entry; repair it by hand');
     const id = typeof entry.id === 'string' ? entry.id : `local:${createHash('sha256').update(line).digest('hex').slice(0, 32)}`;
     out.push({ line, entry: { ...entry, id, source: 'local' } });
   }
@@ -413,7 +417,12 @@ export function publishableEntry(entry, publicRepos) {
  * @returns {Promise<{ ok: boolean, synced: number, pending: number, reason?: string }>}
  */
 export async function syncApprovals({ file = approvalsFile(), store, publicRepos = new Set() } = {}) {
-  const outbox = readOutbox(file);
+  let outbox;
+  try {
+    outbox = readOutbox(file);
+  } catch (err) {
+    return { ok: false, synced: 0, pending: null, reason: err.message };
+  }
   if (outbox.length === 0) return { ok: true, synced: 0, pending: 0 };
   const publishable = outbox.map(o => publishableEntry(o.entry, publicRepos)).filter(Boolean);
   const res = await appendTrackRecord(store, publishable);

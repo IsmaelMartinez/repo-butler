@@ -32,7 +32,7 @@ const CLOSED_PAGE_SIZE = 50;
 export const OUTCOMES = Object.freeze(['accepted-unchanged', 'edited', 'rejected', 'skipped', 'auto-merged']);
 const OUTCOME_SET = new Set(OUTCOMES);
 const ITEM_PATTERN = /^[0-9]{1,9}$/;
-const ID_PATTERN = /^(cloud|local):[A-Za-z0-9._#-]{1,120}$/;
+const ID_PATTERN = /^(cloud|local):[A-Za-z0-9._#@-]{1,120}$/;
 
 /** True for an entry that may be stored: known class, outcome and shape. */
 export function isValidEntry(e) {
@@ -145,14 +145,14 @@ export function cloudOutcome(pr, commits) {
   if (!pr.merged_by) return null;
   if (isBot(pr.merged_by)) return 'auto-merged';
   if (!Array.isArray(commits) || commits.length === 0 || commits.length >= 100) return null;
-  // A merge commit ("Update branch") is not an edit of what the butler wrote.
-  const authored = commits.filter(c => !(Array.isArray(c?.parents) && c.parents.length > 1));
   // Unchanged means every commit is the butler's own: authored by the bot
   // that opened the PR. Another automation's commit is an edit, and so is a
   // commit whose author cannot be identified (a self-declared "[bot]" name
-  // proves nothing): an edit resets the streak, the asking direction.
+  // proves nothing). A merge commit counts too: two parents do not prove it
+  // carries no conflict resolution, so a person's "Update branch" reads as
+  // an edit. An edit resets the streak, the asking direction.
   const butler = isBot(pr.user) ? pr.user.login : null;
-  const edited = !butler || authored.some(c => c?.author?.login !== butler);
+  const edited = !butler || commits.some(c => c?.author?.login !== butler);
   return edited ? 'edited' : 'accepted-unchanged';
 }
 
@@ -186,7 +186,11 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
       if (!actionClass || !Number.isInteger(listed.number)) continue;
       // The branch prefix is forgeable from a fork, so only same-repo heads.
       if (listed.head?.repo?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
-      const id = `cloud:${repo}#${listed.number}`;
+      // One entry per closure, not per PR: a PR closed unmerged, then
+      // reopened and merged, was judged twice, and both judgments count.
+      const closedAt = Date.parse(listed.closed_at ?? listed.merged_at);
+      if (!Number.isFinite(closedAt)) continue;
+      const id = `cloud:${repo}#${listed.number}@${Math.floor(closedAt / 1000)}`;
       if (known.has(id)) continue;
       // Once the ledger is full, anything closed before its oldest entry was
       // recorded and evicted: re-deriving it would spend the budget on an

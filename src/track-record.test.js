@@ -42,7 +42,7 @@ describe('entries', () => {
     const b = entry({ id: 'local:b', ts: '2026-12-01T00:00:00Z' });
     const { entries, added } = mergeEntries([a], [entry({ id: 'local:a', outcome: 'rejected' }), b, { junk: true }]);
     assert.equal(added, 1);
-    assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['local:b', 'accepted-unchanged'], ['local:a', 'accepted-unchanged']]);
+    assert.deepEqual(entries.map(e => [e.id.split('@')[0], e.outcome]), [['local:b', 'accepted-unchanged'], ['local:a', 'accepted-unchanged']]);
     const many = Array.from({ length: MAX_ENTRIES + 5 }, (_, i) => entry({ id: `local:n${i}`, ts: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString() }));
     const capped = mergeEntries([], many).entries;
     assert.equal(capped.length, MAX_ENTRIES);
@@ -97,7 +97,8 @@ describe('cloud outcomes', () => {
     assert.equal(cloudOutcome({ state: 'closed', merged_at: null }, null), 'rejected');
     assert.equal(cloudOutcome({ ...merged, merged_by: app }, null), 'auto-merged');
     assert.equal(cloudOutcome(merged, [commit(app)]), 'accepted-unchanged');
-    assert.equal(cloudOutcome(merged, [commit(app), commit(human, 2)]), 'accepted-unchanged', 'an update-branch merge is not an edit');
+    assert.equal(cloudOutcome(merged, [commit(app), commit(human, 2)]), 'edited', 'a merge commit may carry a conflict resolution, so it is an edit');
+    assert.equal(cloudOutcome(merged, [commit(app), commit(app, 2)]), 'accepted-unchanged', 'the butler\'s own merge commit is not');
     assert.equal(cloudOutcome(merged, [commit(app), commit(human)]), 'edited');
     assert.equal(cloudOutcome(merged, [commit(app), commit(null)]), 'edited', 'an unidentified author resets, the asking direction');
     assert.equal(cloudOutcome(merged, [commit(app), commit({ login: 'other-automation[bot]', type: 'Bot' })]), 'edited', 'another bot is not the butler');
@@ -138,8 +139,8 @@ describe('cloud outcomes', () => {
       '/repos/o/pub/pulls/2/commits': [commit(app)],
       '/repos/o/secret/pulls': [pr(9)],
     });
-    const { entries, unread } = await collectCloudOutcomes(gh, 'o', repos, { known: new Set(['cloud:pub#5']) });
-    assert.deepEqual(entries.map(e => [e.id, e.outcome, e.repo, e.item]), [['cloud:pub#1', 'rejected', 'pub', '1'], ['cloud:pub#2', 'accepted-unchanged', 'pub', '2']]);
+    const { entries, unread } = await collectCloudOutcomes(gh, 'o', repos, { known: new Set([`cloud:pub#5@${Date.parse('2026-12-01T00:00:00Z') / 1000}`]) });
+    assert.deepEqual(entries.map(e => [e.id.split('@')[0], e.outcome, e.repo, e.item]), [['cloud:pub#1', 'rejected', 'pub', '1'], ['cloud:pub#2', 'accepted-unchanged', 'pub', '2']]);
     assert.deepEqual(unread, []);
     assert.ok(!gh.calls.some(c => c.includes('secret')), 'a private repo is never read');
   });
@@ -151,13 +152,13 @@ describe('cloud outcomes', () => {
     const data = { '/repos/o/pub/pulls': [...listed, pr(7)] };
     for (const p of listed) data[`/repos/o/pub/pulls/${p.number}`] = { state: 'closed', merged_at: p.merged_at, merged_by: null };
     const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos);
-    assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['cloud:pub#7', 'rejected']]);
+    assert.deepEqual(entries.map(e => [e.id.split('@')[0], e.outcome]), [['cloud:pub#7', 'rejected']]);
   });
 
   it('once the ledger is full, does not re-derive outcomes older than its oldest entry', async () => {
     const data = { '/repos/o/pub/pulls': [pr(1, { closed_at: '2026-01-01T00:00:00Z' }), pr(2, { closed_at: '2026-12-01T00:00:00Z' })] };
     const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos, { notBefore: Date.parse('2026-06-01T00:00:00Z') });
-    assert.deepEqual(entries.map(e => e.id), ['cloud:pub#2']);
+    assert.deepEqual(entries.map(e => e.id.split('@')[0]), ['cloud:pub#2']);
   });
 
   it('out of detail reads, still records rejections, which need none', async () => {
@@ -165,7 +166,18 @@ describe('cloud outcomes', () => {
     const data = { '/repos/o/pub/pulls': [...listed, pr(8)] };
     for (const p of listed) data[`/repos/o/pub/pulls/${p.number}`] = { state: 'closed', merged_at: p.merged_at, merged_by: null };
     const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos);
-    assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['cloud:pub#8', 'rejected']]);
+    assert.deepEqual(entries.map(e => [e.id.split('@')[0], e.outcome]), [['cloud:pub#8', 'rejected']]);
+  });
+
+  it('records each closure of a reopened PR as its own judgment', async () => {
+    const reopened = { '/repos/o/pub/pulls': [pr(3, { closed_at: '2026-12-02T00:00:00Z', merged_at: '2026-12-02T00:00:00Z' })],
+      '/repos/o/pub/pulls/3': { state: 'closed', merged_at: '2026-12-02T00:00:00Z', merged_by: human, user: app },
+      '/repos/o/pub/pulls/3/commits': [commit(app)] };
+    // Its first closure, unmerged, is already on the ledger as a rejection.
+    const known = new Set([`cloud:pub#3@${Date.parse('2026-11-20T00:00:00Z') / 1000}`]);
+    const { entries } = await collectCloudOutcomes(fakeGh(reopened), 'o', repos, { known });
+    assert.deepEqual(entries.map(e => [e.id.split('@')[0], e.outcome]), [['cloud:pub#3', 'accepted-unchanged']]);
+    assert.ok(isValidEntry(entries[0]));
   });
 
   it('reports an unreadable repo and keeps going', async () => {

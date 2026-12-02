@@ -17,7 +17,7 @@
       "required": ["id", "ts", "source", "actionClass", "outcome"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "pattern": "^(cloud|local):[A-Za-z0-9._#-]{1,120}$", "description": "cloud:<repo>#<number> for a butler PR; local:<uuid or hash> for a synced approval." },
+        "id": { "type": "string", "pattern": "^(cloud|local):[A-Za-z0-9._#@-]{1,120}$", "description": "cloud:<repo>#<number>@<closed-at epoch seconds> for one closure of a butler PR (a PR closed, reopened and closed again is judged twice); local:<uuid or hash> for a synced approval." },
         "ts": { "type": "string", "format": "date-time" },
         "source": { "type": "string", "enum": ["cloud", "local"] },
         "actionClass": { "type": "string", "description": "A class known to src/factory.js actionClassSpec: a fixed name such as prune-merged-worktree or release-merge, or apply:<tool>." },

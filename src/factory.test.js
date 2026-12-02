@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STATIONS, ROUTES, routeFor, stationFor, actionClassSpec, applyActionClass, UNATTENDED_CLASSES, GRADUATION_STREAK } from './factory.js';
 import { buildRemediationPlan, attachRemediationPlans, detectOpenVulnerabilities } from './governance.js';
+import { selectLockfileUpdateTargets } from './lockfile-update.js';
 
 const schema = JSON.parse(await readFile(new URL('../schemas/v1/governance-finding.v1.schema.json', import.meta.url), 'utf8'));
 
@@ -57,8 +58,13 @@ describe('routing table (ADR-016)', () => {
   });
 
   it('chooses a conditional station only on the finding\'s own evidence', () => {
-    const stalled = a => stationFor({ type: 'stalled-alert', alerts: [a] });
+    const stalled = a => stationFor({ type: 'stalled-alert', alerts: [{ number: 1, package: 'minimatch', manifestPath: 'package-lock.json', ...a }] });
     assert.equal(stalled({ ecosystem: 'npm', classification: 'reachable-by-update' }), 'lockfile-refresh');
+    for (const manifestPath of ['yarn.lock', 'docs/pnpm-lock.yaml', null, '../x/package-lock.json']) {
+      assert.equal(stalled({ ecosystem: 'npm', classification: 'reachable-by-update', manifestPath }), 'report-only', `lockfile-update refuses ${manifestPath}`);
+      const finding = { type: 'stalled-alert', repo: 'r', alerts: [{ number: 1, package: 'minimatch', ecosystem: 'npm', classification: 'reachable-by-update', manifestPath }] };
+      assert.deepEqual(selectLockfileUpdateTargets([finding]), [], 'the selector agrees');
+    }
     assert.equal(stalled({ ecosystem: 'npm', classification: 'disjoint-ranges' }), 'report-only');
     assert.equal(stalled({ ecosystem: 'pip', classification: 'reachable-by-update' }), 'report-only');
 

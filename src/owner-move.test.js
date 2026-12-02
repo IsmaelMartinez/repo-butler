@@ -248,6 +248,13 @@ describe('detectOwnerMoves', () => {
     assert.ok(!findings[0].items.some(i => i.reason === 'ci-approval-needed'));
   });
 
+  it('reads every page of approval runs, and an incomplete listing makes the repo unread', async () => {
+    // total_count says 150 but the fake serves the same 1-run page forever.
+    const partial = { total_count: 150, workflow_runs: [{ head_sha: 'other', workflow_id: 1, status: 'completed', conclusion: 'action_required', created_at: ago(1) }] };
+    const { findings, unread } = await detectOwnerMoves(fakeGh({ ...base, '/repos/IsmaelMartinez/pub/actions/runs': partial }), OWNER, repos, { config: {}, now: NOW });
+    assert.deepEqual([findings, unread], [[], ['pub']]);
+  });
+
   it('a malformed runs answer makes the repo unread', async () => {
     const { unread } = await detectOwnerMoves(fakeGh({ ...base, '/repos/IsmaelMartinez/pub/actions/runs': {} }), OWNER, repos, { config: {}, now: NOW });
     assert.deepEqual(unread, ['pub']);

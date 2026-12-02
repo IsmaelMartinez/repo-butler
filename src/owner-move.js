@@ -183,16 +183,34 @@ async function listCapped(gh, path, params, cap) {
   return rows;
 }
 
+// Every page of a wrapped runs listing, checked against its total_count: a
+// head on an unread page would never be nominated, and its PR would read as
+// waiting on its author. A missing count, a short page or too many pages
+// throws, and the repo is reported unread.
+const MAX_RUN_PAGES = 5;
+async function readAllRuns(gh, path, params) {
+  const runs = [];
+  for (let page = 1; page <= MAX_RUN_PAGES; page++) {
+    const res = await gh.request(path, { params: { ...params, per_page: 100, page } });
+    const batch = res?.workflow_runs;
+    const total = res?.total_count;
+    if (!Array.isArray(batch) || !Number.isInteger(total) || total < 0) throw Object.assign(new Error('malformed runs page'), { code: 'NON_ARRAY_PAGE' });
+    runs.push(...batch);
+    if (runs.length >= total) return runs;
+    if (batch.length === 0) break;
+  }
+  throw Object.assign(new Error('runs listing incomplete'), { code: 'TRUNCATED' });
+}
+
 async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
   const sinceIso = new Date(now - cfg.windowDays * DAY_MS).toISOString();
   const [open, windowComments, prs, runs] = await Promise.all([
     listCapped(gh, `/repos/${owner}/${repo}/issues`, { state: 'open' }, MAX_OPEN_ITEMS),
     listCapped(gh, `/repos/${owner}/${repo}/issues/comments`, { since: sinceIso, sort: 'created', direction: 'asc' }, MAX_WINDOW_COMMENTS),
     listOpenPRs(gh, owner, repo, openPRs),
-    gh.request(`/repos/${owner}/${repo}/actions/runs`, { params: { status: 'action_required', event: 'pull_request', per_page: 100 } }),
+    readAllRuns(gh, `/repos/${owner}/${repo}/actions/runs`, { status: 'action_required', event: 'pull_request' }),
   ]);
-  if (!Array.isArray(runs?.workflow_runs)) throw Object.assign(new Error('no workflow_runs'), { code: 'NON_ARRAY_PAGE' });
-  const approvalShas = new Set(runs.workflow_runs.map(r => r?.head_sha).filter(Boolean));
+  const approvalShas = new Set(runs.map(r => r?.head_sha).filter(Boolean));
   const prByNumber = new Map((Array.isArray(prs) ? prs : []).map(p => [p.number, p]));
 
   const byIssue = new Map();
