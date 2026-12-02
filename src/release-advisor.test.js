@@ -5,6 +5,7 @@ import {
   detectReleaseAdvice, adviceCommands, recheckAdvice, postReleaseNote, NOTE_MARKER,
 } from './release-advisor.js';
 import { buildRemediationPlan } from './governance.js';
+import { validateCrossRefs } from './safety.js';
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 const daysAgo = n => new Date(NOW - n * 86400000).toISOString();
@@ -77,6 +78,16 @@ describe('classifyCommit', () => {
     assert.equal(hostile.summary.startsWith('evil: '), true);
     assert.ok(classifyCommit(`feat: ${'x'.repeat(300)}`).summary.length <= 80);
   });
+
+  it('breaks the GH-123 shorthand, which GitHub autolinks like #123', () => {
+    for (const subject of ['fix: handle GH-123', 'fix(gh-7): handle gh-123 and Gh-9 (#40)']) {
+      const c = classifyCommit(subject);
+      assert.equal(/\bGH-\d/i.test(c.summary), false, c.summary);
+      assert.equal(validateCrossRefs(c.summary).valid, true, c.summary);
+    }
+    assert.equal(classifyCommit('fix: handle GH-123').summary, 'handle GH 123');
+    assert.equal(classifyCommit('feat: GH-actions cache').summary, 'GH-actions cache');
+  });
 });
 
 describe('summariseCommits', () => {
@@ -89,6 +100,25 @@ describe('summariseCommits', () => {
     const s = summariseCommits(['feat: wayland by default (#10)', 'Revert "feat: wayland by default (#10)" (#12)', 'feat: wayland by default (#14)']);
     assert.deepEqual(s.features, ['wayland by default']);
     assert.equal(summariseCommits(['feat!: x', 'Revert "feat!: x"']).breaking, false);
+  });
+
+  it('a reverted revert restores the change, whatever the order or spelling', () => {
+    const chain = ['feat!: remove legacy API (#20)', 'Revert "feat!: remove legacy API (#20)" (#21)', 'Revert "Revert "feat!: remove legacy API (#20)"" (#22)'];
+    for (const list of [chain, [...chain].reverse()]) {
+      const s = summariseCommits(list);
+      assert.equal(s.breaking, true);
+      assert.deepEqual(s.features, ['remove legacy API']);
+      assert.equal(s.noise, 2);
+    }
+    const reapplied = summariseCommits(['feat!: remove legacy API', 'Revert "feat!: remove legacy API"', 'Reapply "feat!: remove legacy API"']);
+    assert.equal(reapplied.breaking, true);
+    assert.deepEqual(reapplied.features, ['remove legacy API']);
+  });
+
+  it('a third revert cancels the change again', () => {
+    const s = summariseCommits(['feat!: x', 'Revert "feat!: x"', 'Revert "Revert "feat!: x""', 'Revert "Revert "Revert "feat!: x"""']);
+    assert.equal(s.breaking, false);
+    assert.deepEqual(s.features, []);
   });
 
   it('tolerates junk', () => {

@@ -62,11 +62,12 @@ export function usualGapDays(publishedDates) {
 // Commit and package text is written by contributors and ends up in a comment
 // posted under the owner's account, so it is reduced to a plain character set
 // and capped. No `@` (a mention notifies someone), no `#` (an issue or
-// cross-repo reference), no `:` (a URL scheme), and `www.` is broken up, so
-// nothing in it can notify, cross-link or autolink.
+// cross-repo reference), no `:` (a URL scheme), `www.` is broken up, and the
+// `GH-123` shorthand (which GitHub autolinks like `#123`, case-insensitively)
+// loses its hyphen, so nothing in it can notify, cross-link or autolink.
 function plain(text, max = 80) {
   return typeof text === 'string'
-    ? text.replace(/[^A-Za-z0-9 .,_()&/'+-]/g, '').replace(/www\./gi, 'www ').replace(/ {2,}/g, ' ').trim().slice(0, max)
+    ? text.replace(/[^A-Za-z0-9 .,_()&/'+-]/g, '').replace(/www\./gi, 'www ').replace(/\bGH-(?=\d)/gi, 'GH ').replace(/ {2,}/g, ' ').trim().slice(0, max)
     : '';
 }
 
@@ -101,25 +102,50 @@ export function classifyCommit(message) {
 }
 
 /**
+ * Canonical subject for revert matching: drops a trailing `(#N)` at every
+ * level and rewrites git's `Reapply "<s>"` (its subject for reverting a
+ * revert) as `Revert "Revert "<s>""`, so both spellings of a chain compare.
+ */
+function revertKey(subject) {
+  const s = subject.replace(PR_SUFFIX, '');
+  const revert = s.match(/^Revert "(.+)"$/);
+  if (revert) return `Revert "${revertKey(revert[1])}"`;
+  const reapply = s.match(/^Reapply "(.+)"$/);
+  if (reapply) return `Revert "Revert "${revertKey(reapply[1])}""`;
+  return s;
+}
+
+/**
  * What is waiting, from the commit messages since the last release (oldest
  * first or newest first, order does not matter). A `Revert "<subject>"` commit
- * cancels the commit with that subject, so a reverted feature is not counted.
+ * cancels one commit with that subject, and a revert that is itself reverted
+ * cancels nothing, so a chain resolves by parity: a reverted feature is not
+ * counted, and a feature whose revert was reverted (or reapplied) is.
  * @returns {{ features: string[], fixes: string[], breaking: boolean, noise: number }}
  */
 export function summariseCommits(messages) {
   const list = (Array.isArray(messages) ? messages : []).filter(m => typeof m === 'string');
-  const firstLine = m => m.split('\n', 1)[0];
-  const reverted = new Map();
-  for (const m of list) {
-    const r = firstLine(m).replace(PR_SUFFIX, '').match(/^Revert "(.+)"$/);
-    if (r) reverted.set(r[1].replace(PR_SUFFIX, ''), (reverted.get(r[1].replace(PR_SUFFIX, '')) || 0) + 1);
-  }
+  const keyOf = m => revertKey(m.split('\n', 1)[0]);
+  const counts = new Map();
+  for (const m of list) counts.set(keyOf(m), (counts.get(keyOf(m)) || 0) + 1);
+  // live(k): how many commits with key k survive. Each surviving
+  // `Revert "k"` cancels one; the recursion ends because every step
+  // lengthens the key, and no key longer than any commit's has a count.
+  const memo = new Map();
+  const live = key => {
+    if (memo.has(key)) return memo.get(key);
+    const n = counts.get(key) || 0;
+    const result = n === 0 ? 0 : Math.max(0, n - live(`Revert "${key}"`));
+    memo.set(key, result);
+    return result;
+  };
+  const remaining = new Map();
   const out = { features: [], fixes: [], breaking: false, noise: 0 };
   for (const m of list) {
-    const subject = firstLine(m).replace(PR_SUFFIX, '');
-    if (/^Revert "/.test(subject)) { out.noise++; continue; }
-    const pending = reverted.get(subject);
-    if (pending) { reverted.set(subject, pending - 1); out.noise++; continue; }
+    const key = keyOf(m);
+    if (!remaining.has(key)) remaining.set(key, live(key));
+    if (/^Revert "/.test(key) || remaining.get(key) === 0) { out.noise++; continue; }
+    remaining.set(key, remaining.get(key) - 1);
     const c = classifyCommit(m);
     if (c.breaking) out.breaking = true;
     if (c.kind === 'feature') out.features.push(c.summary);
