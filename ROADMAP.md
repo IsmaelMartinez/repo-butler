@@ -141,6 +141,10 @@ Roadmap Next Up documentation aligned with active simplification planning 2026-1
 
 Active work. Everything here is unfinished; shipped items move to the log above.
 
+### The factory — soaking (ADR-016)
+
+The "your move" factory is built: the routing table (`src/factory.js`), the shared track record on the data branch (`src/track-record.js`), work orders per cause (`src/work-orders.js`), the release advisor (Phase 2) and the owner-move detector (Phase 3). What remains is evidence, not code. The owner-move detector runs report-only for a week and is compared against a manual sweep before `owner-move: dispatch: true` is set. The track record accrues outcomes for the cloud apply classes, and a class reaching eight unchanged accepts (`get_track_record` shows `ready`) is the evidence ADR-007 asks for before promoting it onto `apply-schedule`. `release-cadence` and `osv-scanner` are the first candidates. Graduation stays the owner's config change.
+
 ### Simplification pass — AGENTS.md restructure remaining (tracking issue #429)
 
 A 2026-09-26 audit of code, docs, tests and CI was turned into three waves of small, independently reviewed PRs, and all three are merged, along with the follow-ups #440, #452/#477 and #481. What remains is the AGENTS.md (formerly CLAUDE.md) restructure, which documents the outcome of three owner decisions still on hold: #424 (reusable Action or own-portfolio tool) and the linked #425 and #426. #423, #427 and the #452 tier rule are settled, and #428 waits only on an App permission grant. Issue #429 is the single source of truth: its "Resume here" block carries the next step and the working rules, and its checklist is ticked as each PR merges.
