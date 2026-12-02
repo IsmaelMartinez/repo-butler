@@ -392,11 +392,13 @@ export async function syncApprovals({ file = approvalsFile(), store, publicRepos
   const after = await readTrackRecord(store);
   if (!after.readable) return { ok: false, synced: 0, pending: outbox.length, reason: after.reason };
   const stored = new Set(after.entries.map(e => e.id));
-  // An entry that can never be published (an unknown class) stays in the
-  // outbox rather than being silently thrown away.
-  const keep = outbox.filter(o => !stored.has(o.entry.id));
+  // Re-read the outbox now: a `record` that appended while this sync was on
+  // the network must keep its line. Only ids the ledger shows are dropped,
+  // and an entry that can never be published (an unknown class) stays.
+  const fresh = readOutbox(file);
+  const keep = fresh.filter(o => !stored.has(o.entry.id));
   writeFileSync(file, keep.map(o => `${o.line}\n`).join(''));
-  return { ok: true, synced: outbox.length - keep.length, pending: keep.length };
+  return { ok: true, synced: fresh.length - keep.length, pending: keep.length };
 }
 
 /**

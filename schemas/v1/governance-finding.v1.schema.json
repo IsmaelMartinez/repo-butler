@@ -298,6 +298,7 @@
       "enum": ["squash", "merge", "rebase", null],
       "description": "release-advice only: the repo's preferred allowed merge method (squash first), or null when unreadable."
     },
+    "autofixPaused": { "const": true, "description": "open-vulnerability, dependabot-sourced only: present when Dependabot automated security fixes are paused. autofixEnabled is false then too, but the dependabot-security apply action skips a paused repo, so the finding routes to report-only rather than settings-write (ADR-016)." },
     "items": {
       "type": "array",
       "description": "owner-move only: open issues and PRs whose next move is the owner's, decided from the comment trail (src/owner-move.js). stale-closing sorts first, then longest waiting. No title or body is stored.",
@@ -308,7 +309,7 @@
         "properties": {
           "kind": { "type": "string", "enum": ["issue", "pr"] },
           "number": { "type": "integer" },
-          "reason": { "type": "string", "enum": ["stale-closing", "ci-approval-needed", "pushed-since-review", "reporter-replied", "no-response"] },
+          "reason": { "type": "string", "enum": ["stale-closing", "ci-approval-needed", "pushed-since-review", "approved-unmerged", "reporter-replied", "no-response"] },
           "waitingDays": { "type": "integer", "minimum": 0, "description": "Days since the event that made it the owner's move. For pushed-since-review and ci-approval-needed it is timed from the PR's updated_at, so it can only understate." },
           "labels": { "type": "array", "items": { "type": "string" } }
         }

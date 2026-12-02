@@ -57,9 +57,13 @@ function memberOf(finding, extra = {}) {
 // A unit's station: its own (a stalled-alert unit covers only some alerts, so
 // its station is recomputed for those), else its finding's.
 const unitStation = u => u.station ?? u.finding.remediation?.station ?? 'report-only';
+// Likewise its priority: G13's rule (high only with a critical alert), applied
+// to the alerts this unit covers, not to the whole finding.
+const unitPriority = u => u.priority ?? u.finding.priority;
+const alertsPriority = alerts => (alerts.some(a => a?.severity === 'critical') ? 'high' : 'medium');
 
 function makeOrder({ key, cause, title, nextAction, units }) {
-  const byPriority = [...units].sort((a, b) => rank(b.finding.priority) - rank(a.finding.priority));
+  const byPriority = [...units].sort((a, b) => rank(unitPriority(b)) - rank(unitPriority(a)));
   // The station comes from the members that are the cause. A tier finding in
   // a repo-security order is a consequence: its agent route would raise the
   // tier by fixing the alert, which the cause's own station already names.
@@ -75,7 +79,7 @@ function makeOrder({ key, cause, title, nextAction, units }) {
     key,
     cause,
     title,
-    priority: units.reduce((best, u) => (rank(u.finding.priority) > rank(best) ? u.finding.priority : best), 'low'),
+    priority: units.reduce((best, u) => (rank(unitPriority(u)) > rank(best) ? unitPriority(u) : best), 'low'),
     station,
     repos,
     members: units.map(u => u.member),
@@ -126,7 +130,7 @@ export function buildWorkOrders(findings) {
         .filter(a => a && typeof a === 'object' && URGENT.has(a.severity) && !takenAlerts.has(a));
       if (urgent.length === 0) continue;
       for (const a of urgent) takenAlerts.add(a);
-      units.push({ finding: stalled, station: stationFor({ type: 'stalled-alert', alerts: urgent }), member: memberOf(stalled, { alerts: urgent.map(a => a.number) }) });
+      units.push({ finding: stalled, station: stationFor({ type: 'stalled-alert', alerts: urgent }), priority: alertsPriority(urgent), member: memberOf(stalled, { alerts: urgent.map(a => a.number) }) });
     }
     const counts = [vuln.critical ? `${vuln.critical} critical` : null, vuln.high ? `${vuln.high} high` : null, vuln.secretScanning ? `${vuln.secretScanning} secret-scanning` : null].filter(Boolean).join(', ') || 'open';
     const tierNote = units.length > 1 ? ` That clears ${plural(units.length - 1, 'other finding')} with it.` : '';
@@ -159,7 +163,7 @@ export function buildWorkOrders(findings) {
       cause: 'dependency',
       title: `${pkg} (${ecosystem}, ${classification}) stalled in ${plural(repos.size, 'repo')}`,
       nextAction: `One decision covers all ${repos.size} repos: ${DEPENDENCY_REMEDY[classification] ?? 'it needs a human decision about the dependency graph.'}`,
-      units: units.map(u => ({ finding: u.finding, station: stationFor({ type: 'stalled-alert', alerts: [u.alert] }), member: memberOf(u.finding, { alerts: [u.alert.number] }) })),
+      units: units.map(u => ({ finding: u.finding, station: stationFor({ type: 'stalled-alert', alerts: [u.alert] }), priority: alertsPriority([u.alert]), member: memberOf(u.finding, { alerts: [u.alert.number] }) })),
     }));
   }
   // What is left of each stalled-alert finding stays together as its own order.
@@ -173,7 +177,7 @@ export function buildWorkOrders(findings) {
       cause: 'single',
       title: f.remediation?.intent ?? `Stalled alerts in ${f.repo}`,
       nextAction: f.remediation?.rationale ?? 'Review the stalled alerts.',
-      units: [{ finding: f, station: stationFor({ type: 'stalled-alert', alerts: rest }), member: memberOf(f, { alerts: rest.map(a => a.number) }) }],
+      units: [{ finding: f, station: stationFor({ type: 'stalled-alert', alerts: rest }), priority: rest.length ? alertsPriority(rest) : undefined, member: memberOf(f, { alerts: rest.map(a => a.number) }) }],
     }));
   }
 

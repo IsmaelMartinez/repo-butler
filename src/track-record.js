@@ -19,8 +19,12 @@ import { REPO_NAME_PATTERN } from './safety.js';
 
 export const TRACK_RECORD_PATH = 'snapshots/track-record.json';
 export const MAX_ENTRIES = 1000;
-// How many newly closed butler PRs one run derives; the rest wait a run.
+// How many new outcomes one run records, and how many PR reads it may spend
+// trying. They are separate so that PRs whose outcome cannot be told yet
+// (merged_by missing, a commit list that will not read) cost reads but never
+// hold the slots that newly closed PRs need.
 const MAX_NEW_CLOUD_PER_RUN = 20;
+const MAX_CLOUD_READS_PER_RUN = 40;
 // Closed PRs read per repo. Butler PRs are rare, so one page of the most
 // recently updated is plenty; an older one already has an entry.
 const CLOSED_PAGE_SIZE = 50;
@@ -160,6 +164,7 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
   const entries = [];
   const unread = [];
   let budget = MAX_NEW_CLOUD_PER_RUN;
+  let reads = MAX_CLOUD_READS_PER_RUN;
   // portfolio.repos only, never privateRepos: these names reach a public branch.
   for (const r of eligibleRepos(repos)) {
     const repo = r.name;
@@ -174,19 +179,19 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
     }
     if (!Array.isArray(closed)) { unread.push(repo); continue; }
     for (const listed of closed) {
-      if (budget <= 0) break;
+      if (budget <= 0 || reads <= 0) break;
       const actionClass = butlerActionClass(listed?.head?.ref);
       if (!actionClass || !Number.isInteger(listed.number)) continue;
       // The branch prefix is forgeable from a fork, so only same-repo heads.
       if (listed.head?.repo?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
       const id = `cloud:${repo}#${listed.number}`;
       if (known.has(id)) continue;
-      budget -= 1;
       try {
         let outcome;
         if (!listed.merged_at) {
           outcome = cloudOutcome(listed, null);
         } else {
+          reads -= 1;
           const pr = await gh.request(`/repos/${owner}/${repo}/pulls/${listed.number}`);
           const commits = pr?.merged_by && !isBot(pr.merged_by)
             ? await gh.request(`/repos/${owner}/${repo}/pulls/${listed.number}/commits`, { params: { per_page: 100 } })
@@ -194,6 +199,7 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
           outcome = cloudOutcome(pr, commits);
         }
         if (!outcome) continue;
+        budget -= 1;
         entries.push({ id, ts: listed.closed_at ?? listed.merged_at ?? new Date().toISOString(), source: 'cloud', actionClass, outcome, repo, item: String(listed.number) });
       } catch (err) {
         console.warn(`Track record: ${repo}#${listed.number} unreadable (${err.status ?? 'no status'}).`);
@@ -205,30 +211,44 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
 
 /**
  * Read the ledger. `readable: false` means it could not be read, which is
- * never the same as empty.
- * @returns {Promise<{ entries: object[], readable: boolean, reason?: string }>}
+ * never the same as empty. `sha` is the version read, when the store can say.
+ * @returns {Promise<{ entries: object[], readable: boolean, sha?: string|null, reason?: string }>}
  */
 export async function readTrackRecord(store) {
-  if (!store?.readJSONChecked) return { entries: [], readable: false, reason: 'no store' };
-  const res = await store.readJSONChecked(TRACK_RECORD_PATH);
+  const read = store?.readJSONForUpdate ?? store?.readJSONChecked;
+  if (!read) return { entries: [], readable: false, reason: 'no store' };
+  const res = await read.call(store, TRACK_RECORD_PATH);
   if (!res.readable) return { entries: [], readable: false, reason: res.reason };
   const entries = Array.isArray(res.data?.entries) ? res.data.entries.filter(isValidEntry) : [];
-  return { entries, readable: true };
+  return { entries, readable: true, sha: res.sha ?? null };
 }
+
+const MAX_WRITE_ATTEMPTS = 3;
 
 /**
  * Merge entries into the ledger and write it back. Skips the write, and says
- * so, when the ledger could not be read.
+ * so, when the ledger could not be read. Where the store supports it, the
+ * write is conditional on the version read, and a conflict (the pipeline and
+ * the owner's machine both write this file) re-reads and merges again, so
+ * neither writer can erase the other's entries.
  * @returns {Promise<{ ok: boolean, added: number, total: number, reason?: string }>}
  */
 export async function appendTrackRecord(store, incoming) {
-  const current = await readTrackRecord(store);
-  if (!current.readable) return { ok: false, added: 0, total: 0, reason: current.reason ?? 'unreadable' };
-  const { entries, added } = mergeEntries(current.entries, incoming);
-  if (added > 0) {
-    await store.writeJSON(TRACK_RECORD_PATH, { schema_version: 'v1', updated_at: new Date().toISOString(), entries });
+  const conditional = typeof store?.writeJSONIfMatch === 'function' && typeof store?.readJSONForUpdate === 'function';
+  for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+    const current = await readTrackRecord(store);
+    if (!current.readable) return { ok: false, added: 0, total: 0, reason: current.reason ?? 'unreadable' };
+    const { entries, added } = mergeEntries(current.entries, incoming);
+    if (added === 0) return { ok: true, added: 0, total: entries.length };
+    const value = { schema_version: 'v1', updated_at: new Date().toISOString(), entries };
+    if (!conditional) {
+      await store.writeJSON(TRACK_RECORD_PATH, value);
+      return { ok: true, added, total: entries.length };
+    }
+    const res = await store.writeJSONIfMatch(TRACK_RECORD_PATH, value, current.sha);
+    if (res.ok) return { ok: true, added, total: entries.length };
   }
-  return { ok: true, added, total: entries.length };
+  return { ok: false, added: 0, total: 0, reason: 'conflict' };
 }
 
 /**

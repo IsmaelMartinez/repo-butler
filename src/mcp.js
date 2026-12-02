@@ -708,7 +708,7 @@ function toolGetWorkOrders(minPriority) {
   }
   const rank = { high: 3, medium: 2, low: 1 };
   const floor = rank[minPriority] ?? 1;
-  const all = Array.isArray(parsed?.orders) ? parsed.orders : [];
+  const all = (Array.isArray(parsed?.orders) ? parsed.orders : []).filter(o => o && typeof o === 'object');
   const orders = all.filter(o => (rank[o?.priority] ?? 0) >= floor);
   return {
     generated_at: parsed?.generated_at ?? null,

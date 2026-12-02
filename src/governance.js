@@ -843,6 +843,10 @@ export function detectOpenVulnerabilities(repos, details, { stuckSecurityPRs = [
       // Only dependabot-sourced findings carry the annotation — for a
       // code-scanning/secret-only finding the field is irrelevant and omitted.
       ...(dependabotSourced ? { autofixEnabled } : {}),
+      // Paused reads as autofixEnabled false, but the dependabot-security
+      // action skips a paused repo by design (a deliberate state), so the
+      // routing table needs to tell the two apart (ADR-016).
+      ...(dependabotSourced && d.autofix?.paused === true ? { autofixPaused: true } : {}),
       ...(fixInFlight !== undefined ? { fixInFlight } : {}),
       // What is missing when the evidence was read and says "not in flight".
       // A stalled alert or stuck fix makes it false even when the evidence was

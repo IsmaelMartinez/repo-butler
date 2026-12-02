@@ -60,7 +60,7 @@ always one of its route's stations. A conditional station is chosen only on the
 finding's own evidence. A stalled alert goes to `lockfile-refresh` only when an
 npm alert is classified `reachable-by-update`; an open-vulnerability finding
 goes to `settings-write` only when Dependabot's automated fixes are known to be
-off, never when unknown; release advice goes to `owner-command` only when the
+off, never when unknown or paused (the apply action skips a paused repo); release advice goes to `owner-command` only when the
 plan carries commands. Anything short of that evidence is `report-only`.
 Routing a finding to a station that would then refuse it is the same false
 signal the conditional rules exist to stop.
@@ -123,9 +123,14 @@ offline sync leaves the entry in the outbox for the next one, so nothing is lost
 and nothing is written twice. The token is the owner's own (`GITHUB_TOKEN`, or
 `gh auth token`).
 
-**Reading fails closed.** The ledger is read with `readJSONChecked`, and an
-unreadable read is never treated as an empty one, because the file is
-accumulated and written back whole. That is the watchlist lesson. `streak`
+**Reading fails closed, and writing is conditional.** An unreadable read is
+never treated as an empty one, because the file is accumulated and written
+back whole. Two writers share the file, the pipeline and the owner's machine,
+so a write is made only against the version that was read
+(`store.writeJSONIfMatch`, a strict `putFile` that throws on a stale sha rather
+than re-reading it), and a conflict re-reads, merges and tries again, up to
+three times. Without that, one writer's entries could be erased by the other
+after the outbox had already been emptied. That is the watchlist lesson. `streak`
 reads the shared ledger plus any unsynced outbox entries. If the ledger cannot
 be read, the class reports `graduated: false`, so an outage can only make the
 factory ask more, never less.
@@ -170,7 +175,8 @@ order is the unit the owner reads.
 
 Phase 3 of the factory design (`src/owner-move.js`, finding type `owner-move`)
 is routed to `worker-skill`, but `stationFor` chooses that station only when the
-finding says `soak: false`. That happens only once the owner sets
+finding says `soak: false`. While soaking, its priority is capped at medium, so
+a report-only list cannot turn the dashboard to "attention". That happens only once the owner sets
 `owner-move: dispatch: true` in `.github/roadmap.yml`. Until then its findings
 are report-only: they reach the dashboard and MCP, and the owner compares a week
 of them against a manual sweep, as the factory design requires.

@@ -104,6 +104,7 @@ describe('buildWorkOrders', () => {
     const dep = orders.find(o => o.cause === 'dependency');
     assert.deepEqual(dep.members.map(m => [m.repo, m.alerts]), [['sound3fy', [6]], ['other', [9]]]);
     assert.equal(dep.station, 'report-only', 'disjoint-ranges has nowhere to go');
+    assert.equal(dep.priority, 'medium', 'the high finding\'s critical alert went elsewhere');
     assert.deepEqual(orderUnits(orders).sort(), units(findings).sort());
   });
 

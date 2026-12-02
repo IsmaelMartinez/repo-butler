@@ -28,7 +28,7 @@ const MAX_ITEM_COMMENTS = 300;
 const MAX_QUIET_READS = 60;
 const SAFE_LABEL = /^[A-Za-z0-9 _.:/()-]{1,50}$/;
 
-export const OWNER_MOVE_REASONS = Object.freeze(['stale-closing', 'ci-approval-needed', 'pushed-since-review', 'reporter-replied', 'no-response']);
+export const OWNER_MOVE_REASONS = Object.freeze(['stale-closing', 'ci-approval-needed', 'pushed-since-review', 'approved-unmerged', 'reporter-replied', 'no-response']);
 
 /** Thresholds and lists from `owner-move:` in .github/roadmap.yml. */
 export function ownerMoveConfig(config) {
@@ -119,13 +119,25 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
     // Pushed since the owner's latest review, and the owner has not said
     // anything since. updated_at is at or after the push, so this understates.
     move = { reason: 'pushed-since-review', since: pr.updated_at ?? item.updated_at };
+  } else if (isPR && !ownerAuthored && lastOwnerReview?.state === 'APPROVED' && lastOwnerReview.commit === head
+    && lastOwner === lastOwnerReview && days(lastOwnerReview.at, now) > cfg.graceDays) {
+    // Approved on the current head and never merged: the merge is the owner's.
+    move = { reason: 'approved-unmerged', since: lastOwnerReview.at };
   } else if (isPR && lastOwnerReview?.state === 'CHANGES_REQUESTED' && lastOwnerReview.commit === head && lastOwner === lastOwnerReview) {
     move = null; // the author's move
   } else if (last && !isOwner(last.login)) {
     if (ownerEvents.length === 0 && !ownerAuthored) {
       if (days(item.created_at, now) > cfg.graceDays) move = { reason: 'no-response', since: item.created_at };
-    } else if (last.kind !== 'open') {
-      move = { reason: 'reporter-replied', since: last.at };
+    } else if (lastOwner) {
+      // Who answered since the owner's last word? On someone else's item only
+      // its author can hand the move back: a drive-by "+1" after the owner
+      // asked the reporter for logs does not. On the owner's own item, any
+      // other person's reply is the owner's to answer.
+      const after = events.filter(e => e.kind !== 'open' && Date.parse(e.at) > Date.parse(lastOwner.at) && !isOwner(e.login));
+      const answer = ownerAuthored ? after[0] : after.find(e => lower(e.login) === lower(item.user.login));
+      if (answer) move = { reason: 'reporter-replied', since: answer.at };
+    } else if (ownerAuthored && last.kind !== 'open') {
+      move = { reason: 'reporter-replied', since: events.find(e => !isOwner(e.login))?.at ?? last.at };
     }
   }
 
@@ -134,8 +146,9 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
     return { ownerMove: move };
   }
   // The author owes a move. Worth a nudge only on someone else's PR, after a
-  // long silence since the owner's last word.
-  if (isPR && !ownerAuthored && lastOwner && days(lastOwner.at, now) > cfg.authorStaleDays
+  // long silence since the owner's last word, and never after an approval:
+  // an approved PR waits on the owner, whatever its age.
+  if (isPR && !ownerAuthored && lastOwner && lastOwner.state !== 'APPROVED' && days(lastOwner.at, now) > cfg.authorStaleDays
     && !events.some(e => !isOwner(e.login) && Date.parse(e.at) > Date.parse(lastOwner.at))) {
     return { authorStale: { since: lastOwner.at } };
   }
@@ -241,8 +254,12 @@ export async function detectOwnerMoves(gh, owner, repos, { openPRs = null, confi
     if (!REPO_NAME_PATTERN.test(repo)) continue;
     try {
       const { items, authorStale, unreadItems } = await scanRepo(gh, owner, repo, { openPRs, cfg, now });
-      const priority = ownerMovePriority(items, authorStale, cfg);
-      if (!priority) continue;
+      const raw = ownerMovePriority(items, authorStale, cfg);
+      if (!raw) continue;
+      // While soaking, a report-only list must not flip the dashboard to
+      // "attention" (a high finding does), so it is capped at medium, as G12
+      // caps the butler's own stale PRs.
+      const priority = !cfg.dispatch && raw === 'high' ? 'medium' : raw;
       findings.push({
         type: 'owner-move',
         repo,

@@ -421,6 +421,7 @@ export function buildGovernanceSection(findings) {
       'stale-closing': 'stale bot about to close',
       'ci-approval-needed': 'CI waits for your approval',
       'pushed-since-review': 'pushed since your review',
+      'approved-unmerged': 'approved, not merged',
       'reporter-replied': 'replied to you',
       'no-response': 'no response yet',
     };

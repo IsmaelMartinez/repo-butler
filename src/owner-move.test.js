@@ -73,7 +73,19 @@ describe('classifyItem: whose move', () => {
     const warned = run({ item: issue(), comments: [comment('stale[bot]', 1, 'This issue has been automatically marked as stale.')] });
     assert.equal(warned.ownerMove.reason, 'stale-closing');
     // A stale item that is the author's move stays out: letting it close is fine.
-    assert.equal(run({ item: issue({ labels: [{ name: 'stale' }] }), comments: [comment(OWNER, 20)] }), null);
+    assert.equal(run({ item: issue({ labels: [{ name: 'stale' }], created_at: ago(30) }), comments: [comment(OWNER, 20)] }), null);
+  });
+
+  it('a drive-by comment after the owner asked the reporter is not a reply', () => {
+    assert.equal(run({ item: issue(), comments: [comment('reporter', 9), comment(OWNER, 6), comment('bystander', 2, '+1')] }), null);
+    // The reporter answering is.
+    assert.deepEqual(run({ item: issue(), comments: [comment(OWNER, 6), comment('bystander', 4), comment('reporter', 2)] }), { ownerMove: { reason: 'reporter-replied', since: ago(2) } });
+  });
+
+  it('approved-unmerged: an approval on the current head is the owner\'s move, never waiting on the author', () => {
+    const r = run({ item: prItem({ created_at: ago(40) }), prRec: pr('h'), reviews: [review(OWNER, 20, 'APPROVED', 'h')] });
+    assert.deepEqual(r, { ownerMove: { reason: 'approved-unmerged', since: ago(20) } });
+    assert.equal(run({ item: prItem({ created_at: ago(3) }), prRec: pr('h'), reviews: [review(OWNER, 1, 'APPROVED', 'h')] }), null, 'inside the grace period');
   });
 
   it('author-stale: someone else\'s PR silent past the threshold since the owner\'s last word', () => {
@@ -152,7 +164,7 @@ describe('detectOwnerMoves', () => {
     assert.equal(f.soak, true);
     assert.equal(f.worker, 'pr-maintainer');
     assert.deepEqual(f.items.map(i => [i.number, i.kind, i.reason]), [[13, 'issue', 'reporter-replied'], [12, 'pr', 'ci-approval-needed']]);
-    assert.equal(f.priority, 'high', '#13 has waited 80 days');
+    assert.equal(f.priority, 'medium', '#13 has waited 80 days, but a soaking finding is capped at medium');
     assert.ok(!gh.calls.some(c => c.includes('secret')), 'a private repo is never read');
     assert.ok(!JSON.stringify(f).includes('title'), 'no titles are stored');
     // Its plan carries the worker, and a soaking finding is report-only.
@@ -162,8 +174,9 @@ describe('detectOwnerMoves', () => {
     assert.match(planned.remediation.rationale, /Soaking/);
   });
 
-  it('a dispatching config routes to the worker skill', async () => {
+  it('a dispatching config routes to the worker skill, at full priority', async () => {
     const { findings } = await detectOwnerMoves(fakeGh(base), OWNER, repos, { config: { 'owner-move': { dispatch: true }, 'factory-workers': { pub: 'pub-review' } }, now: NOW });
+    assert.equal(findings[0].priority, 'high');
     const [planned] = attachRemediationPlans(findings);
     assert.equal(planned.soak, false);
     assert.equal(planned.remediation.station, 'worker-skill');

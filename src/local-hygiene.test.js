@@ -427,6 +427,17 @@ describe('approvals record', () => {
     assert.equal(store.files.get('snapshots/track-record.json').entries.length, 4);
   });
 
+  it('keeps a line recorded while a sync was on the network', async () => {
+    const store = memoryStore();
+    rec('prune-merged-worktree', 'accepted-unchanged');
+    const writeJSON = store.writeJSON.bind(store);
+    // The upload is in flight when the owner records another approval.
+    store.writeJSON = async (path, value) => { rec('release-reopen-for-ci', 'skipped'); return writeJSON(path, value); };
+    const res = await syncApprovals({ file, store });
+    assert.deepEqual([res.synced, res.pending], [1, 1]);
+    assert.equal(outbox()[0].actionClass, 'release-reopen-for-ci');
+  });
+
   it('keeps the outbox when the shared record cannot be read, and uploads legacy lines once', async () => {
     mkdirSync(join(dir, 'nested'), { recursive: true });
     writeFileSync(file, `${JSON.stringify({ ts: '2026-11-07T00:00:00.000Z', findingType: 'local-hygiene', actionClass: 'prune-merged-worktree', repo: 'r', item: '/p', outcome: 'accepted-unchanged' })}\n`);

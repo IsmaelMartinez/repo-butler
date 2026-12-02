@@ -209,13 +209,17 @@ export function createClient(token, options = {}) {
   // Create or update a file via the Contents API. Auto-discovers the existing
   // sha (on the target branch) when not supplied. Retries once on 409 conflict
   // — typical when overlapping runs race on the same path.
-  async function putFile(owner, repo, filePath, content, { branch, message, sha } = {}) {
+  // `strict: true` makes the write conditional on `sha` (undefined = the file
+  // must not exist yet): a 409 or 422 is thrown with code 'CONFLICT' instead
+  // of retried against a fresh sha, so a read-merge-write caller can re-read
+  // rather than overwrite a concurrent writer's change.
+  async function putFile(owner, repo, filePath, content, { branch, message, sha, strict = false } = {}) {
     const apiPath = `/repos/${owner}/${repo}/contents/${filePath}`;
     const encoded = Buffer.from(content).toString('base64');
 
     for (let attempt = 0; attempt < 2; attempt++) {
       let resolvedSha = sha;
-      if (resolvedSha === undefined) {
+      if (resolvedSha === undefined && !strict) {
         try {
           const existing = await request(apiPath, branch ? { params: { ref: branch } } : undefined);
           resolvedSha = existing.sha;
@@ -244,6 +248,9 @@ export function createClient(token, options = {}) {
         // On 409 conflict, retry once with a fresh sha lookup. If the caller
         // passed an explicit sha, the retry must also re-discover (a stale
         // explicit sha is exactly the conflict case worth retrying).
+        if (strict && (err.status === 409 || err.status === 422)) {
+          throw Object.assign(err, { code: 'CONFLICT' });
+        }
         if (attempt === 0 && err.status === 409) {
           sha = undefined;
           continue;

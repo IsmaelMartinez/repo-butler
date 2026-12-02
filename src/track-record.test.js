@@ -141,6 +141,16 @@ describe('cloud outcomes', () => {
     assert.ok(!gh.calls.some(c => c.includes('secret')), 'a private repo is never read');
   });
 
+  it('undecidable PRs cost reads, never the slots a newly closed PR needs', async () => {
+    // 25 merged PRs whose merger cannot be read come first; a rejection after
+    // them must still be recorded.
+    const listed = Array.from({ length: 25 }, (_, i) => pr(100 + i, { merged_at: '2026-12-01T00:00:00Z' }));
+    const data = { '/repos/o/pub/pulls': [...listed, pr(7)] };
+    for (const p of listed) data[`/repos/o/pub/pulls/${p.number}`] = { state: 'closed', merged_at: p.merged_at, merged_by: null };
+    const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos);
+    assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['cloud:pub#7', 'rejected']]);
+  });
+
   it('reports an unreadable repo and keeps going', async () => {
     const gh = fakeGh({ '/repos/o/pub/pulls': Object.assign(new Error('boom'), { status: 500 }) });
     const res = await collectCloudOutcomes(gh, 'o', repos);
@@ -150,7 +160,7 @@ describe('cloud outcomes', () => {
 
 describe('ledger on the data branch', () => {
   it('reads absent as empty and unreadable as unreadable', async () => {
-    assert.deepEqual(await readTrackRecord(memoryStore()), { entries: [], readable: true });
+    assert.deepEqual(await readTrackRecord(memoryStore()), { entries: [], readable: true, sha: null });
     assert.equal((await readTrackRecord(memoryStore(undefined, { mode: 'unreadable' }))).readable, false);
     assert.equal((await readTrackRecord(null)).readable, false);
   });
@@ -169,6 +179,39 @@ describe('ledger on the data branch', () => {
     const res = await appendTrackRecord(store, [entry({ id: 'local:b', ts: '2026-12-02T00:00:00Z' })]);
     assert.deepEqual(res, { ok: true, added: 1, total: 2 });
     assert.equal(store.files.get(TRACK_RECORD_PATH).schema_version, 'v1');
+  });
+
+  it('a conditional write that loses a race re-reads and keeps both writers\' entries', async () => {
+    // A versioned store: each write bumps the sha, and a write against a stale
+    // sha is refused. The first attempt is raced by another writer.
+    let version = 0;
+    let doc = { entries: [entry({ id: 'local:base' })] };
+    let raced = false;
+    const store = {
+      async readJSONForUpdate() { return { data: structuredClone(doc), sha: `v${version}`, readable: true }; },
+      async writeJSONIfMatch(_path, value, sha) {
+        if (!raced) {
+          raced = true;
+          doc = { entries: [...doc.entries, entry({ id: 'cloud:pub#9', source: 'cloud', ts: '2026-12-01T01:00:00Z' })] };
+          version += 1;
+        }
+        if (sha !== `v${version}`) return { ok: false, conflict: true };
+        doc = structuredClone(value);
+        version += 1;
+        return { ok: true };
+      },
+    };
+    const res = await appendTrackRecord(store, [entry({ id: 'local:mine', ts: '2026-12-01T02:00:00Z' })]);
+    assert.equal(res.ok, true);
+    assert.deepEqual(doc.entries.map(e => e.id).sort(), ['cloud:pub#9', 'local:base', 'local:mine']);
+  });
+
+  it('gives up after repeated conflicts rather than overwriting', async () => {
+    const store = {
+      async readJSONForUpdate() { return { data: { entries: [] }, sha: 'v0', readable: true }; },
+      async writeJSONIfMatch() { return { ok: false, conflict: true }; },
+    };
+    assert.deepEqual(await appendTrackRecord(store, [entry()]), { ok: false, added: 0, total: 0, reason: 'conflict' });
   });
 
   it('the pipeline step never throws and skips everything on an unreadable ledger', async () => {

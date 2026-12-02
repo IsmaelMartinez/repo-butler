@@ -164,8 +164,9 @@ export function stationFor(finding, plan = {}) {
       station = { template: 'template-pr', settings: 'settings-write', agent: 'agent-pr' }[plan.executor];
       break;
     case 'open-vulnerability':
-      // The dependabot-security action only enables a setting that is off.
-      station = finding.autofixEnabled === false && (finding.sources || []).includes('dependabot') ? 'settings-write' : undefined;
+      // The dependabot-security action only enables a setting that is off,
+      // and skips one that is paused, so paused is report-only.
+      station = finding.autofixEnabled === false && finding.autofixPaused !== true && (finding.sources || []).includes('dependabot') ? 'settings-write' : undefined;
       break;
     case 'stalled-alert':
       // lockfile-update takes npm alerts G13 classified reachable-by-update.

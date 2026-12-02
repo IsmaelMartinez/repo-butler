@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STATIONS, ROUTES, routeFor, stationFor, actionClassSpec, applyActionClass, UNATTENDED_CLASSES, GRADUATION_STREAK } from './factory.js';
-import { buildRemediationPlan, attachRemediationPlans } from './governance.js';
+import { buildRemediationPlan, attachRemediationPlans, detectOpenVulnerabilities } from './governance.js';
 
 const schema = JSON.parse(await readFile(new URL('../schemas/v1/governance-finding.v1.schema.json', import.meta.url), 'utf8'));
 
@@ -65,6 +65,7 @@ describe('routing table (ADR-016)', () => {
     const vuln = f => stationFor({ type: 'open-vulnerability', sources: ['dependabot'], ...f });
     assert.equal(vuln({ autofixEnabled: false }), 'settings-write');
     assert.equal(vuln({ autofixEnabled: null }), 'report-only', 'unknown is not off');
+    assert.equal(vuln({ autofixEnabled: false, autofixPaused: true }), 'report-only', 'apply skips a paused repo');
     assert.equal(vuln({ autofixEnabled: true }), 'report-only');
     assert.equal(stationFor({ type: 'open-vulnerability', sources: ['code-scanning'], autofixEnabled: false }), 'report-only');
 
@@ -78,6 +79,22 @@ describe('routing table (ADR-016)', () => {
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'template' }), 'template-pr');
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'manual' }), 'report-only');
     assert.equal(stationFor({ type: 'no-such-type' }), 'report-only');
+  });
+});
+
+describe('paused Dependabot security fixes', () => {
+  it('are flagged on the finding and routed to report-only, while off routes to the settings write', () => {
+    const repos = [{ name: 'r', archived: false, fork: false, private: false }];
+    const vulns = { count: 1, critical: 1, high: 0, max_severity: 'critical' };
+    const at = autofix => attachRemediationPlans(detectOpenVulnerabilities(repos, { r: { vulns, autofix } }))[0];
+    const paused = at({ enabled: true, paused: true });
+    assert.equal(paused.autofixEnabled, false);
+    assert.equal(paused.autofixPaused, true);
+    assert.ok('autofixPaused' in schema.properties, 'declared in the schema');
+    assert.equal(paused.remediation.station, 'report-only');
+    const off = at({ enabled: false, paused: false });
+    assert.equal(off.autofixPaused, undefined);
+    assert.equal(off.remediation.station, 'settings-write');
   });
 });
 
