@@ -13,7 +13,7 @@ For every open release PR it gives one of five verdicts, with a one-sentence rea
 
 `release-now` means a critical or high Dependabot alert was fixed since the last release in code that ships, or a confirmed fix is merged for a bug filed since the last release. `breaking` means a breaking change is queued; it beats every other verdict, names any waiting security fix, and leaves the timing to the owner. `good-moment` means features or fixes have waited at least the repo's usual gap between releases. `wait` means they have not, and says in how many days they will have. `quiet` means only docs, chores, CI changes or dependency bumps are waiting, and is never shown as a nudge.
 
-The verdict appears in the briefing, on the dashboard's Release Readiness table and, for the first three verdicts, as a note drafted for the release PR. It also reports two facts about the last release that nothing fails on when they are forgotten: a latest release still marked pre-release, and open issues labelled `release ready`.
+The verdict appears in the briefing, on the dashboard's Release Readiness table and, for the first three verdicts, as a note drafted for the release PR. It also reports two facts about the last release that nothing fails on when they are forgotten: a latest release still marked pre-release, and open issues labelled `release ready` that were filed before it (one filed since is waiting for the pending release, which is the confirmed-fix case, not a lapse).
 
 ## Goals, non-goals, anti-goals
 
@@ -27,7 +27,7 @@ It never merges. It never posts without the owner's yes on the exact text. It ne
 
 All of this is deterministic code.
 
-The source of what is waiting is the commits between the last published release's tag and the release PR's base branch, not the release PR body, which goes stale when a bot merges without triggering release-please. A `feat` commit is a feature. A `fix`, `perf` or `security` commit is a fix. Anything else, and anything scoped `deps`, `docs`, `ci` or `test`, is noise. A `Revert "…"` commit cancels the commit it names, and a revert that is itself reverted (or reapplied) cancels nothing, so a chain resolves by parity. A `!` or a `BREAKING CHANGE:` footer makes the release breaking; the version number cannot be used for that, because both repos set `bump-minor-pre-major`.
+The source of what is waiting is the commits between the last published release's tag and the release PR's base branch, not the release PR body, which goes stale when a bot merges without triggering release-please. A `feat` commit is a feature. A `fix`, `perf` or `security` commit is a fix. Anything else, and anything scoped `deps`, `docs`, `ci` or `test`, is noise. A `Revert "…"` commit, or a conventional `revert: <subject>`, cancels the commit it names, and a revert that is itself reverted (or reapplied) cancels nothing, so a chain resolves by parity. A `!` or a `BREAKING CHANGE:` footer makes the release breaking; the version number cannot be used for that, because both repos set `bump-minor-pre-major`.
 
 The usual gap is the median number of days between release days over the last thirty published releases, with several releases on one day counted once, clamped to between 3 and 30 days. A repo with fewer than five release days gets 7. Counting days rather than releases matters: delegate-local once shipped four times in a day.
 

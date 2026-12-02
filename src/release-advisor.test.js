@@ -115,6 +115,12 @@ describe('summariseCommits', () => {
     assert.deepEqual(reapplied.features, ['remove legacy API']);
   });
 
+  it('a conventional revert: commit cancels the subject it names', () => {
+    assert.deepEqual(summariseCommits(['feat: a (#1)', 'revert: feat: a']).features, []);
+    assert.deepEqual(summariseCommits(['feat: a (#1)', 'revert(app): "feat: a" (#2)']).features, []);
+    assert.deepEqual(summariseCommits(['feat: a', 'revert: something older']).features, ['a'], 'a revert of work outside the range cancels nothing here');
+  });
+
   it('a third revert cancels the change again', () => {
     const s = summariseCommits(['feat!: x', 'Revert "feat!: x"', 'Revert "Revert "feat!: x""', 'Revert "Revert "Revert "feat!: x"""']);
     assert.equal(s.breaking, false);
@@ -173,7 +179,7 @@ describe('advise', () => {
     assert.match(w.reason, /2 features queued; a good moment arrives in 4 days/);
     const g = advise({ ...base, daysSinceRelease: 7, features: 2, fixes: 1 });
     assert.equal(g.verdict, 'good-moment');
-    assert.match(g.reason, /^2 features and 1 fix have waited 7 days; this repo usually ships every 7\.$/);
+    assert.match(g.reason, /^2 features and 1 fix are queued and the last release was 7 days ago; this repo usually ships every 7\.$/);
     assert.match(advise({ ...base, daysSinceRelease: 6, fixes: 1 }).reason, /in 1 day /);
   });
 
@@ -256,6 +262,7 @@ function makeGh({
     request: async (path, opts = {}) => {
       if (opts.method === 'POST' || opts.method === 'PATCH') { writes.push({ path, ...opts }); return { html_url: 'https://github.com/o/app/pull/7#issuecomment-1' }; }
       if (path === '/user') return { login: me };
+      if (path.endsWith('/dependabot/alerts')) return alerts;
       if (path.includes('/compare/')) {
         if (compareThrows) throw Object.assign(new Error('boom'), { status: 500 });
         return { commits: commits.map(message => ({ commit: { message } })) };
@@ -298,6 +305,14 @@ describe('detectReleaseAdvice', () => {
     assert.equal(live.noteHash, noteHash(live.note));
     assert.match(live.note, /Features: a\n\nFixes: b\n\nMergeable as it stands: yes, CI is green$/);
     assert.deepEqual(buildRemediationPlan(f).commands, [`gh pr merge 7 -R o/app --squash --delete-branch --match-head-commit ${SHA}`]);
+  });
+
+  it('does not call a release-ready issue filed since the last release forgotten', async () => {
+    // It is waiting for this very release: the regression case, not a lapse.
+    const issues = [{ number: 3172, labels: [{ name: 'bug' }, { name: 'release ready' }], created_at: daysAgo(2) }];
+    const [f] = await detectReleaseAdvice(makeGh({ issues }), 'o', repos, { now: NOW });
+    assert.equal(f.verdict, 'release-now');
+    assert.equal(f.lifecycle?.releaseReadyOpen, undefined);
   });
 
   it('is quiet for docs and bumps alone, and says what is left after the last release', async () => {
