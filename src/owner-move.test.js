@@ -86,6 +86,9 @@ describe('classifyItem: whose move', () => {
     const r = run({ item: prItem({ created_at: ago(40) }), prRec: pr('h'), reviews: [review(OWNER, 20, 'APPROVED', 'h')] });
     assert.deepEqual(r, { ownerMove: { reason: 'approved-unmerged', since: ago(20) } });
     assert.equal(run({ item: prItem({ created_at: ago(3) }), prRec: pr('h'), reviews: [review(OWNER, 1, 'APPROVED', 'h')] }), null, 'inside the grace period');
+    // An owner comment after the approval does not make it the author's move.
+    const later = run({ item: prItem({ created_at: ago(40) }), prRec: pr('h'), reviews: [review(OWNER, 25, 'APPROVED', 'h')], comments: [comment(OWNER, 20, 'merging after the release')] });
+    assert.deepEqual(later, { ownerMove: { reason: 'approved-unmerged', since: ago(25) } });
   });
 
   it('author-stale: someone else\'s PR silent past the threshold since the owner\'s last word', () => {

@@ -103,6 +103,7 @@ describe('buildWorkOrders', () => {
     const sec = orders.find(o => o.key === 'repo-security:sound3fy');
     assert.deepEqual(sec.members.map(m => [m.type, m.alerts]), [['open-vulnerability', undefined], ['tier-uplift', undefined], ['stalled-alert', [5]]]);
     assert.equal(sec.station, 'lockfile-refresh');
+    assert.match(sec.nextAction, /clears 1 other finding and covers 1 stalled alert of a finding that has others/);
     // The medium minimatch alert is a different cause, shared with another repo.
     const dep = orders.find(o => o.cause === 'dependency');
     assert.deepEqual(dep.members.map(m => [m.repo, m.alerts]), [['sound3fy', [6]], ['other', [9]]]);

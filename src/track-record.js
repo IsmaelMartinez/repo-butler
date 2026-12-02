@@ -162,7 +162,7 @@ export function cloudOutcome(pr, commits) {
  * reported in `unread` and simply contributes nothing this run.
  * @returns {Promise<{ entries: object[], unread: string[] }>}
  */
-export async function collectCloudOutcomes(gh, owner, repos, { known = new Set() } = {}) {
+export async function collectCloudOutcomes(gh, owner, repos, { known = new Set(), notBefore = null } = {}) {
   const entries = [];
   const unread = [];
   let budget = MAX_NEW_CLOUD_PER_RUN;
@@ -188,6 +188,10 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
       if (listed.head?.repo?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
       const id = `cloud:${repo}#${listed.number}`;
       if (known.has(id)) continue;
+      // Once the ledger is full, anything closed before its oldest entry was
+      // recorded and evicted: re-deriving it would spend the budget on an
+      // entry the write trims straight back out, every run.
+      if (notBefore !== null && !(Date.parse(listed.closed_at ?? listed.merged_at) > notBefore)) continue;
       try {
         let outcome;
         if (!listed.merged_at) {
@@ -264,7 +268,9 @@ export async function runTrackRecord({ gh, owner, repos, store }) {
       console.warn(`Track record: ledger unreadable (${current.reason}); not deriving or writing this run.`);
       return { ok: false };
     }
-    const { entries, unread } = await collectCloudOutcomes(gh, owner, repos, { known: new Set(current.entries.map(e => e.id)) });
+    const full = current.entries.length >= MAX_ENTRIES;
+    const notBefore = full ? Math.min(...current.entries.map(e => Date.parse(e.ts))) : null;
+    const { entries, unread } = await collectCloudOutcomes(gh, owner, repos, { known: new Set(current.entries.map(e => e.id)), notBefore });
     const res = entries.length ? await appendTrackRecord(store, entries) : { ok: true, added: 0, total: current.entries.length };
     console.log(`Track record: ${res.added} new outcome(s), ${res.total} total${unread.length ? `, ${unread.length} repo(s) unread` : ''}.`);
     return res;

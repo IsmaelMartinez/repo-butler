@@ -121,7 +121,9 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
     // anything since. updated_at is at or after the push, so this understates.
     move = { reason: 'pushed-since-review', since: pr.updated_at ?? item.updated_at };
   } else if (isPR && !ownerAuthored && lastOwnerReview?.state === 'APPROVED' && lastOwnerReview.commit === head
-    && lastOwner === lastOwnerReview && days(lastOwnerReview.at, now) > cfg.graceDays) {
+    && days(lastOwnerReview.at, now) > cfg.graceDays) {
+    // The owner's latest review approved the current head; a comment since
+    // ("merging after the release") does not hand anything back.
     // Approved on the current head and never merged: the merge is the owner's.
     move = { reason: 'approved-unmerged', since: lastOwnerReview.at };
   } else if (isPR && lastOwnerReview?.state === 'CHANGES_REQUESTED' && lastOwnerReview.commit === head && lastOwner === lastOwnerReview
@@ -150,7 +152,8 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
   // The author owes a move. Worth a nudge only on someone else's PR, after a
   // long silence since the owner's last word, and never after an approval:
   // an approved PR waits on the owner, whatever its age.
-  if (isPR && !ownerAuthored && lastOwner && lastOwner.state !== 'APPROVED' && days(lastOwner.at, now) > cfg.authorStaleDays
+  const approvedHead = lastOwnerReview?.state === 'APPROVED' && lastOwnerReview.commit === head;
+  if (isPR && !ownerAuthored && lastOwner && !approvedHead && days(lastOwner.at, now) > cfg.authorStaleDays
     && !events.some(e => !isOwner(e.login) && Date.parse(e.at) > Date.parse(lastOwner.at))) {
     return { authorStale: { since: lastOwner.at } };
   }

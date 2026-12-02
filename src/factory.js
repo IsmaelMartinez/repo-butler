@@ -133,8 +133,11 @@ export function actionClassSpec(name) {
 
 /** Normalise an apply tool name into its action class. */
 export function applyActionClass(tool) {
-  if (typeof tool !== 'string' || !TOOL_PATTERN.test(tool)) return null;
-  return tool.startsWith('lockfile-update') ? 'apply:lockfile-update' : `apply:${tool}`;
+  if (typeof tool !== 'string') return null;
+  // A lockfile-update tool carries the directory's slug, which keeps its case
+  // (lockfile-update.js toolNameFor), so it is checked on its own pattern.
+  if (/^lockfile-update(?:-[A-Za-z0-9-]{1,80})?$/.test(tool)) return 'apply:lockfile-update';
+  return TOOL_PATTERN.test(tool) ? `apply:${tool}` : null;
 }
 
 /** The classes that may ever run without a per-item yes. */

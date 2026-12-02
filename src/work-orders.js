@@ -131,10 +131,18 @@ export function buildWorkOrders(findings) {
         .filter(a => a && typeof a === 'object' && URGENT.has(a.severity) && !takenAlerts.has(a));
       if (urgent.length === 0) continue;
       for (const a of urgent) takenAlerts.add(a);
-      units.push({ finding: stalled, station: stationFor({ type: 'stalled-alert', alerts: urgent }), priority: alertsPriority(urgent), member: memberOf(stalled, { alerts: urgent.map(a => a.number) }) });
+      const whole = urgent.length === stalled.alerts.filter(a => a && typeof a === 'object').length;
+      units.push({ finding: stalled, whole, station: stationFor({ type: 'stalled-alert', alerts: urgent }), priority: alertsPriority(urgent), member: memberOf(stalled, { alerts: urgent.map(a => a.number) }) });
     }
     const counts = [vuln.critical ? `${vuln.critical} critical` : null, vuln.high ? `${vuln.high} high` : null, vuln.secretScanning ? `${vuln.secretScanning} secret-scanning` : null].filter(Boolean).join(', ') || 'open';
-    const tierNote = units.length > 1 ? ` That clears ${plural(units.length - 1, 'other finding')} with it.` : '';
+    // Only a finding this order covers whole is cleared by it; a stalled-alert
+    // finding with a medium alert elsewhere is not, so its share is named as
+    // alerts instead.
+    const others = units.slice(1);
+    const cleared = others.filter(u => u.whole !== false).length;
+    const partial = others.filter(u => u.whole === false).reduce((n, u) => n + (u.member.alerts?.length ?? 0), 0);
+    const notes = [cleared ? `clears ${plural(cleared, 'other finding')}` : null, partial ? `covers ${plural(partial, 'stalled alert')} of a finding that has others` : null].filter(Boolean);
+    const tierNote = notes.length ? ` That ${notes.join(' and ')} with it.` : '';
     orders.push(makeOrder({
       key: `repo-security:${repo}`,
       cause: 'repo-security',

@@ -154,6 +154,12 @@ describe('cloud outcomes', () => {
     assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['cloud:pub#7', 'rejected']]);
   });
 
+  it('once the ledger is full, does not re-derive outcomes older than its oldest entry', async () => {
+    const data = { '/repos/o/pub/pulls': [pr(1, { closed_at: '2026-01-01T00:00:00Z' }), pr(2, { closed_at: '2026-12-01T00:00:00Z' })] };
+    const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos, { notBefore: Date.parse('2026-06-01T00:00:00Z') });
+    assert.deepEqual(entries.map(e => e.id), ['cloud:pub#2']);
+  });
+
   it('reports an unreadable repo and keeps going', async () => {
     const gh = fakeGh({ '/repos/o/pub/pulls': Object.assign(new Error('boom'), { status: 500 }) });
     const res = await collectCloudOutcomes(gh, 'o', repos);

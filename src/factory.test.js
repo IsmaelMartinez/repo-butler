@@ -114,6 +114,7 @@ describe('action classes', () => {
     assert.deepEqual(actionClassSpec('apply:codeowners'), { name: 'apply:codeowners', station: 'template-pr', graduation: 'schedule' });
     assert.equal(actionClassSpec('apply:lockfile-update').station, 'lockfile-refresh');
     assert.equal(applyActionClass('lockfile-update-docs-site-1a2b3c4d'), 'apply:lockfile-update');
+    assert.equal(applyActionClass('lockfile-update-Docs-Site-55e0d001'), 'apply:lockfile-update', 'directory slugs keep their case');
     assert.equal(applyActionClass('dependabot-actions'), 'apply:dependabot-actions');
     for (const bad of [null, '', 'apply:', 'apply:Bad Tool', 'apply:../x', 'merge-everything']) {
       assert.equal(actionClassSpec(bad), null, String(bad));
