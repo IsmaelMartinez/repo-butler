@@ -16,6 +16,7 @@ import { PERSONAS } from './council.js';
 import { runGit, readCommitsBehindMain } from './staleness.js';
 import { TRACK_RECORD_PATH, isValidEntry, summarise as summariseTrackRecord } from './track-record.js';
 import { WORK_ORDERS_PATH } from './work-orders.js';
+import { ACTIONABLE } from './release-advisor.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL_VERSION = '2024-11-05';
@@ -592,7 +593,7 @@ function toolGetGovernanceFindings() {
         // Factory Phase 2: release advice. One finding per open release PR;
         // releasesToConsider counts the verdicts worth acting on (release-now,
         // good-moment, breaking), so wait and quiet never read as a nudge.
-        releasesToConsider: findings.filter(f => f.type === 'release-advice' && ['release-now', 'good-moment', 'breaking'].includes(f.verdict)).length,
+        releasesToConsider: findings.filter(f => f.type === 'release-advice' && ACTIONABLE.has(f.verdict)).length,
         // Factory Phase 3 (ADR-016): items whose next move is the owner's,
         // summed across repos. Soaking findings count too; soak only changes
         // where they route, not whether they are true.

@@ -78,7 +78,7 @@ const NOISE_SCOPES = new Set(['deps', 'deps-dev', 'docs', 'ci', 'test', 'tests',
 
 /**
  * Classify one conventional commit. `kind` is 'feature', 'fix' (fix, perf,
- * revert, security) or 'noise'; dependency, docs and CI scopes are noise
+ * security) or 'noise'; dependency, docs and CI scopes are noise
  * whatever the type. A non-conventional subject is noise, but a BREAKING
  * CHANGE footer under it still makes the release breaking.
  * @returns {{ kind: 'feature'|'fix'|'noise', breaking: boolean, summary: string }}
@@ -112,6 +112,10 @@ function revertKey(subject) {
   if (revert) return `Revert "${revertKey(revert[1])}"`;
   const reapply = s.match(/^Reapply "(.+)"$/);
   if (reapply) return `Revert "Revert "${revertKey(reapply[1])}""`;
+  // The conventional spelling, `revert: <subject>`, names its target the
+  // same way.
+  const conventional = s.match(/^revert(?:\([^()]*\))?!?:[ \t]*(.+)$/i);
+  if (conventional) return `Revert "${revertKey(conventional[1].replace(/^"(.+)"$/, '$1'))}"`;
   return s;
 }
 
@@ -226,11 +230,13 @@ export function advise({ daysSinceRelease, gapDays, features = 0, fixes = 0, sec
   if (features + fixes === 0) {
     return { verdict: 'quiet', reason: 'Only docs, chores or dependency bumps are waiting.', goodMomentInDays: null };
   }
-  const plural = features + fixes === 1 ? 'has' : 'have';
+  const verb = features + fixes === 1 ? 'is' : 'are';
   if (daysSinceRelease >= gapDays) {
+    // Days since the release, not how long each item waited: a feature merged
+    // yesterday has not waited twenty days, and this text can be posted.
     return {
       verdict: 'good-moment',
-      reason: `${queued} ${plural} waited ${count(daysSinceRelease, 'day', 'days')}; this repo usually ships every ${gapDays}.`,
+      reason: `${queued} ${verb} queued and the last release was ${count(daysSinceRelease, 'day', 'days')} ago; this repo usually ships every ${gapDays}.`,
       goodMomentInDays: 0,
     };
   }
@@ -323,12 +329,16 @@ async function readShippedDirs(gh, owner, repo, ref) {
 }
 
 // Unreadable alerts or issues read as none: both can only raise a verdict, so
-// each needs positive evidence.
+// each needs positive evidence. Each failure is logged with its status, so a
+// verdict missing its security evidence is visible in the run log.
+// One page of the most recently updated fixed alerts: the endpoint pages by
+// cursor and is closing down `page`, as every other alerts reader here assumes.
 async function readFixedAlerts(gh, owner, repo) {
   try {
-    const alerts = await gh.paginate(`/repos/${owner}/${repo}/dependabot/alerts`, { params: { state: 'fixed', per_page: 100, sort: 'updated', direction: 'desc' }, max: 200 });
+    const alerts = await gh.request(`/repos/${owner}/${repo}/dependabot/alerts`, { params: { state: 'fixed', per_page: 100, sort: 'updated', direction: 'desc' } });
     return Array.isArray(alerts) ? alerts : [];
-  } catch {
+  } catch (err) {
+    console.warn(`Release advice: fixed alerts unreadable for ${repo} (${err?.status ?? 'no status'}); no security evidence this run.`);
     return [];
   }
 }
@@ -337,7 +347,8 @@ async function readReleaseReady(gh, owner, repo) {
   try {
     const issues = await gh.paginate(`/repos/${owner}/${repo}/issues`, { params: { state: 'open', labels: RELEASE_READY_LABEL, per_page: 100 }, max: 200 });
     return (Array.isArray(issues) ? issues : []).filter(i => i && !i.pull_request);
-  } catch {
+  } catch (err) {
+    console.warn(`Release advice: release-ready issues unreadable for ${repo} (${err?.status ?? 'no status'}).`);
     return [];
   }
 }
@@ -384,7 +395,10 @@ export async function adviseReleasePR(gh, owner, repo, pr, { now = Date.now() } 
   // After the merge: the steps nothing fails on when they are skipped.
   const lifecycle = {};
   if (latest.prerelease) lifecycle.prerelease = { tag: plain(latest.tag_name, 40), days: daysSinceRelease };
-  if (ready.length > 0) lifecycle.releaseReadyOpen = ready.length;
+  // Only issues that predate the last release: one filed since is waiting for
+  // the pending release to ship, which is the regression case, not a lapse.
+  const forgotten = ready.filter(i => Date.parse(i.created_at) <= since).length;
+  if (forgotten > 0) lifecycle.releaseReadyOpen = forgotten;
   return {
     number: pr.number,
     version,
