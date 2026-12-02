@@ -202,6 +202,7 @@ export function buildGovernanceSection(findings) {
   const stuckSecurity = findings.filter(f => f.type === 'security-pr-stuck');
   const unguarded = findings.filter(f => f.type === 'automerge-unguarded');
   const releases = findings.filter(f => f.type === 'release-advice');
+  const ownerMoves = findings.filter(f => f.type === 'owner-move');
 
   const parts = [];
 
@@ -409,6 +410,42 @@ export function buildGovernanceSection(findings) {
 <p class="muted">One row per open release PR: whether what has accumulated since the last release is worth shipping, judged against the repo's own usual gap between releases. A release PR is meant to stay open, so its age alone is never a finding.</p>
 <div class="chart-container">
 <table><thead><tr><th>Repo</th><th>PR</th><th>Verdict</th><th>Why</th><th>Since release</th><th>CI</th></tr></thead>
+<tbody>${rows}</tbody></table>
+</div>`);
+  }
+
+  // Factory Phase 3: items whose next move is the owner's. Numbers, reasons
+  // and waiting times only; no title or body reaches this page.
+  if (ownerMoves.length > 0) {
+    const reasonLabel = {
+      'stale-closing': 'stale bot about to close',
+      'ci-approval-needed': 'CI waits for your approval',
+      'pushed-since-review': 'pushed since your review',
+      'reporter-replied': 'replied to you',
+      'no-response': 'no response yet',
+    };
+    const rows = ownerMoves
+      .slice()
+      .sort((a, b) => a.repo.localeCompare(b.repo))
+      .map(f => {
+        const items = Array.isArray(f.items) ? f.items : [];
+        const list = items.slice(0, 8)
+          .map(i => `#${escHtml(String(i.number))} <span class="muted">${escHtml(reasonLabel[i.reason] || String(i.reason))}, ${escHtml(String(i.waitingDays))}d</span>`)
+          .join('<br>');
+        const more = items.length > 8 ? `<br><span class="muted">and ${items.length - 8} more</span>` : '';
+        const stale = Array.isArray(f.authorStale) && f.authorStale.length ? `${f.authorStale.length}` : '';
+        return `<tr>
+  <td><a href="${escHtml(f.repo)}.html">${escHtml(f.repo)}</a>${f.soak !== false ? ' <span class="muted">(soak)</span>' : ''}</td>
+  <td>${list || '<span class="muted">none</span>'}${more}</td>
+  <td>${escHtml(stale)}</td>
+  <td>${escHtml(String(f.worker ?? ''))}</td>
+</tr>`;
+      })
+      .join('');
+    parts.push(`<h3>Your Move</h3>
+<p class="muted">Open issues and PRs where the next move is yours, read from the comment trail rather than labels. "Waiting on author" counts other people's PRs silent since your last word. While soaking, this list is for comparison against a manual sweep and nothing is dispatched.</p>
+<div class="chart-container">
+<table><thead><tr><th>Repo</th><th>Waiting on you</th><th>Waiting on author</th><th>Worker</th></tr></thead>
 <tbody>${rows}</tbody></table>
 </div>`);
   }

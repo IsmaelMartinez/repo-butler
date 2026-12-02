@@ -22,6 +22,7 @@ import { buildPortfolioSnapshot, isoWeekKey } from './store.js';
 import { stationFor } from './factory.js';
 import { runTrackRecord } from './track-record.js';
 import { buildWorkOrders, WORK_ORDERS_PATH } from './work-orders.js';
+import { detectOwnerMoves } from './owner-move.js';
 
 // Thin orchestration wrapper: enriches portfolio details, runs all detectors,
 // runs the dependabot audit, and persists findings to the data branch.
@@ -158,6 +159,18 @@ export async function runGovernance(context) {
   if (releases.length > 0) {
     context.governanceFindings.push(...releases);
     console.log(`Release advice: ${releases.map(f => `${f.repo} ${f.verdict}`).join(', ')}.`);
+  }
+
+  // Factory Phase 3 (ADR-016): items whose next move is the owner's. Ships in
+  // soak, so its findings are report-only until owner-move.dispatch is true.
+  // Wrapped like the audits above, for the same reason.
+  // portfolio.repos only, never privateRepos (see the private-repo section of
+  // AGENTS.md and the guard in governance.test.js).
+  const ownerMoves = await detectOwnerMoves(gh, owner, portfolio.repos, { openPRs, config })
+    .catch(err => { console.error(`Owner-move detection failed: ${err.message}`); return { findings: [], unread: [] }; });
+  if (ownerMoves.findings.length > 0) {
+    context.governanceFindings.push(...ownerMoves.findings);
+    console.log(`Owner move: ${ownerMoves.findings.reduce((n, f) => n + f.items.length, 0)} item(s) across ${ownerMoves.findings.length} repo(s)${ownerMoves.unread.length ? `; ${ownerMoves.unread.length} repo(s) unread` : ''}.`);
   }
 
   // Attach the portable remediation-plan contract (ADR-007) to every finding
@@ -1167,6 +1180,27 @@ export function buildRemediationPlan(finding) {
         rationale: !actionable ? `${finding.reason}${after.length ? ` After the last release: ${after.join('; ')}.` : ''}` : `${finding.reason} Release PR #${finding.number}: ${remedy}${finding.failingWorkflows?.length ? ` Failing workflow run(s): ${finding.failingWorkflows.join(', ')} (a run that fails before any job starts leaves no check on the PR page, so look in the Actions tab).` : ''}${after.length ? ` After the last release: ${after.join('; ')}.` : ''}`,
         acceptanceCriteria: [`The owner has decided on release PR #${finding.number}`],
         commands: adviceCommands(finding),
+      };
+    }
+    case 'owner-move': {
+      const items = finding.items || [];
+      const stale = finding.authorStale || [];
+      const reasons = {};
+      for (const i of items) reasons[i.reason] = (reasons[i.reason] || 0) + 1;
+      const oldest = items.reduce((max, i) => Math.max(max, i.waitingDays || 0), 0);
+      const breakdown = Object.entries(reasons).map(([r, n]) => `${n} ${r}`).join(', ');
+      // executor 'manual': the worker skill drafts, the owner sends. Every
+      // reply, review, label and nudge stays a per-item yes (factory design
+      // anti-goals); the station is report-only while the detector soaks.
+      return {
+        executor: 'manual',
+        targetFiles: [],
+        intent: items.length
+          ? `Answer ${items.length} item(s) waiting on the owner in ${finding.repo}`
+          : `Consider nudging ${stale.length} quiet PR author(s) in ${finding.repo}`,
+        rationale: `${items.length ? `${items.length} open item(s) where the next move is the owner's (${breakdown}; oldest ${oldest} days).` : 'Nothing waits on the owner.'}${stale.length ? ` ${stale.length} PR(s) wait on their author, silent for over the author-stale threshold.` : ''}${finding.unreadItems ? ` ${finding.unreadItems} item(s) could not be read and are not listed.` : ''}${finding.soak !== false ? ' Soaking: report-only until owner-move.dispatch is true.' : ''}`,
+        acceptanceCriteria: ['Each listed item has a reply, review or decision from the owner'],
+        ...(typeof finding.worker === 'string' ? { worker: finding.worker } : {}),
       };
     }
     default:

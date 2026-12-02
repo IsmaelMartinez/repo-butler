@@ -87,6 +87,7 @@ export const ROUTES = Object.freeze({
   'security-pr-stuck': { executor: 'manual', stations: ['report-only'], lane: 'state' },
   'automerge-unguarded': { executor: 'manual', stations: ['report-only'], lane: 'state' },
   'release-advice': { executor: 'manual', stations: ['owner-command', 'report-only'], lane: 'state' },
+  'owner-move': { executor: 'manual', stations: ['worker-skill', 'report-only'], lane: 'state', note: 'report-only while owner-move.dispatch is off (the Phase 3 soak)' },
 });
 
 /**

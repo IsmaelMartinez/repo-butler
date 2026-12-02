@@ -77,6 +77,22 @@ export const DEFAULTS = deepFreeze({
   // reviewed config change. Empty by default (default-closed).
   'propose-classes': {},
   release_exempt: '',
+  // Factory Phase 3 (ADR-016): the owner-move detector. It ships in soak:
+  // findings are report-only until `dispatch: true` lets the apply skill hand
+  // them to a worker skill. ignore_actors is a comma-separated list of logins
+  // to treat as bots (a stale bot that comments as a user, say).
+  'owner-move': {
+    dispatch: false,
+    grace_days: 2,
+    high_after_days: 7,
+    author_stale_days: 14,
+    comment_window_days: 60,
+    ignore_actors: '',
+    stale_label: 'stale',
+  },
+  // Factory worker routing (ADR-016): repo short-name -> the skill that drafts
+  // its owner-move replies. A repo absent here falls back to pr-maintainer.
+  'factory-workers': {},
 });
 
 function deepFreeze(obj) {

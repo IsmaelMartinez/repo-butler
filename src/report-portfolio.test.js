@@ -698,6 +698,20 @@ describe('dashboard inspiration polish', () => {
 });
 
 describe('buildGovernanceSection', () => {
+  it('renders owner-move findings as numbers and reasons, escaping labels and never a title', () => {
+    const html = buildGovernanceSection([{
+      type: 'owner-move', repo: 'teams-for-linux', soak: true, worker: 'teams-for-linux-issue-review', priority: 'high',
+      items: [{ kind: 'issue', number: 3172, reason: 'reporter-replied', waitingDays: 3, labels: ['bug'] }],
+      authorStale: [{ kind: 'pr', number: 3095, waitingDays: 20, labels: [] }],
+      title: '<script>alert(1)</script>',
+    }]);
+    assert.match(html, /Your Move/);
+    assert.match(html, /#3172/);
+    assert.match(html, /replied to you, 3d/);
+    assert.match(html, /\(soak\)/);
+    assert.ok(!html.includes('<script>'));
+  });
+
   it('returns empty string for null or empty findings', () => {
     assert.equal(buildGovernanceSection(null), '');
     assert.equal(buildGovernanceSection([]), '');

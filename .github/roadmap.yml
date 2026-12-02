@@ -231,3 +231,16 @@ propose-targets:
   # 2026-07-13) had its gap remediated on 2026-07-15, closing its candidacy,
   # so the allow-list follows the live evidence.
   github-issue-triage-bot: true
+
+# Factory Phase 3 (ADR-016): the owner-move detector lists the open issues and
+# PRs whose next move is the owner's. It ships in soak: dispatch stays false,
+# so findings are report-only until a week of them has been compared against
+# a manual sweep. Flipping dispatch to true lets the apply skill hand each
+# repo's items to its worker skill below (drafts only; every reply is approved).
+owner-move:
+  dispatch: false
+
+# Owner-move worker routing: repo short-name -> the skill that drafts replies.
+# Repos absent here fall back to pr-maintainer.
+factory-workers:
+  teams-for-linux: teams-for-linux-issue-review

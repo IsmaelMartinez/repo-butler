@@ -19,6 +19,7 @@ const SAMPLES = {
   'security-pr-stuck': { type: 'security-pr-stuck', repo: 'r', stuckPRs: [] },
   'automerge-unguarded': { type: 'automerge-unguarded', repo: 'r' },
   'release-advice': { type: 'release-advice', repo: 'r', owner: 'o', number: 1, verdict: 'quiet', reason: 'x', state: 'unknown' },
+  'owner-move': { type: 'owner-move', repo: 'r', items: [], authorStale: [], soak: true },
 };
 
 describe('routing table (ADR-016)', () => {
@@ -70,6 +71,9 @@ describe('routing table (ADR-016)', () => {
     assert.equal(stationFor({ type: 'release-advice' }, { commands: ['gh pr reopen 1 -R o/r'] }), 'owner-command');
     assert.equal(stationFor({ type: 'release-advice' }, { commands: [] }), 'report-only');
 
+    assert.equal(stationFor({ type: 'owner-move', soak: true }), 'report-only');
+    assert.equal(stationFor({ type: 'owner-move' }), 'report-only', 'dispatch needs an explicit false');
+    assert.equal(stationFor({ type: 'owner-move', soak: false }), 'worker-skill');
 
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'template' }), 'template-pr');
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'manual' }), 'report-only');
