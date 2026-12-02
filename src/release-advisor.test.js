@@ -149,6 +149,15 @@ describe('summariseCommits', () => {
     assert.deepEqual(summariseCommits(['feat: x (#10)', 'Revert "feat: x"']).features, []);
   });
 
+  it('exact revert matches are made before fallbacks, in any order', () => {
+    // Copilot on #514: #16 names #10 exactly; #15 names only the title.
+    const list = ['feat: update API (#10)', 'feat: update API (#14)\n\nBREAKING CHANGE: gone', 'revert: feat: update API (#15)', 'Revert "feat: update API (#10)" (#16)'];
+    for (const order of [list, [...list].reverse()]) {
+      const s = summariseCommits(order);
+      assert.deepEqual([s.features, s.breaking], [[], false]);
+    }
+  });
+
   it('a surviving revert still carries its own breaking footer', () => {
     // It reverts something shipped before the tag, so it cancels nothing here.
     const s = summariseCommits(['Revert "feat: old API"\n\nBREAKING CHANGE: the API is removed']);

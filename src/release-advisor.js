@@ -160,24 +160,28 @@ export function summariseCommits(messages) {
   });
   const prOf = text => text.match(PR_SUFFIX)?.[0] ?? null;
   const revertsOf = new Map(); // commit index -> the reverts paired with it
-  for (const r of commits.filter(x => x.target !== null)) {
-    const wanted = prOf(r.target);
-    // A named PR is an identity: a fallback may drop a missing suffix, never
-    // swap one PR number for another.
-    const samePR = x => !wanted || !prOf(x.full) || prOf(x.full) === wanted;
-    const tiers = [
-      x => x.full === r.target,
-      x => samePR(x) && x.bare === r.target.replace(PR_SUFFIX, ''),
-      x => samePR(x) && x.key === revertKey(r.target),
-    ];
-    for (const match of tiers) {
-      const candidates = commits.filter(x => x !== r && match(x));
-      if (candidates.length === 0) continue;
+  // A named PR is an identity: a fallback may drop a missing suffix, never
+  // swap one PR number for another.
+  const samePR = (r, x) => !prOf(r.target) || !prOf(x.full) || prOf(x.full) === prOf(r.target);
+  const tiers = [
+    (r, x) => x.full === r.target,
+    (r, x) => samePR(r, x) && x.bare === r.target.replace(PR_SUFFIX, ''),
+    (r, x) => samePR(r, x) && x.key === revertKey(r.target),
+  ];
+  // Tier by tier across the whole history, so every exact match is made
+  // before any fallback: otherwise a fallback seen first could take the
+  // commit an exact revert names, and the result would depend on order.
+  let pending = commits.filter(x => x.target !== null);
+  for (const match of tiers) {
+    const unmatched = [];
+    for (const r of pending) {
+      const candidates = commits.filter(x => x !== r && match(r, x));
+      if (candidates.length === 0) { unmatched.push(r); continue; }
       const load = x => (revertsOf.get(x.i) ?? []).length;
       const pick = [...candidates].sort((a, b) => load(a) - load(b) || Number(a.c.breaking) - Number(b.c.breaking) || a.i - b.i)[0];
       revertsOf.set(pick.i, [...(revertsOf.get(pick.i) ?? []), r]);
-      break;
     }
+    pending = unmatched;
   }
   // live(c): c survives when an even number of its reverts survive. Marked
   // live before recursing, so a malformed cycle of reverts ends.
