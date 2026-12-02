@@ -181,7 +181,7 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
     }
     if (!Array.isArray(closed)) { unread.push(repo); continue; }
     for (const listed of closed) {
-      if (budget <= 0 || reads <= 0) break;
+      if (budget <= 0) break;
       const actionClass = butlerActionClass(listed?.head?.ref);
       if (!actionClass || !Number.isInteger(listed.number)) continue;
       // The branch prefix is forgeable from a fork, so only same-repo heads.
@@ -197,6 +197,9 @@ export async function collectCloudOutcomes(gh, owner, repos, { known = new Set()
         if (!listed.merged_at) {
           outcome = cloudOutcome(listed, null);
         } else {
+          // Out of detail reads: skip merged PRs this run, but keep recording
+          // closures, which need none (a rejection resets a streak).
+          if (reads <= 0) continue;
           reads -= 1;
           const pr = await gh.request(`/repos/${owner}/${repo}/pulls/${listed.number}`);
           const commits = pr?.merged_by && !isBot(pr.merged_by)

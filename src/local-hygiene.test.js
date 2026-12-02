@@ -399,6 +399,18 @@ describe('approvals record', () => {
     assert.throws(() => recordApproval({ findingType: 'x', actionClass: '', repo: 'r', item: 'i', outcome: 'skipped' }, { file }), /actionClass/);
   });
 
+  it('an outbox that exists but cannot be read never graduates', async () => {
+    for (let i = 0; i < 8; i++) rec('prune-merged-worktree', 'accepted-unchanged');
+    const store = memoryStore();
+    await syncApprovals({ file, store });
+    // The outbox is now a directory: reading it fails with EISDIR, not ENOENT.
+    rmSync(file, { force: true });
+    mkdirSync(file);
+    const res = await approvalStreak('prune-merged-worktree', { file, store });
+    assert.equal(res.graduated, false);
+    assert.equal(res.outbox, 'unreadable');
+  });
+
   it('reports a zero streak when there is no record yet', async () => {
     assert.deepEqual(await approvalStreak('prune-merged-worktree', { file: join(dir, 'missing.jsonl'), store: memoryStore() }), { streak: 0, eligible: true, graduated: false, shared: true });
   });

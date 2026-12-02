@@ -91,6 +91,20 @@ describe('classifyItem: whose move', () => {
     assert.deepEqual(later, { ownerMove: { reason: 'approved-unmerged', since: ago(25) } });
   });
 
+  it('a later COMMENTED review does not revoke an approval', () => {
+    const r = run({ item: prItem({ created_at: ago(40) }), prRec: pr('h'), reviews: [review(OWNER, 25, 'APPROVED', 'h'), review(OWNER, 20, 'COMMENTED', 'h')] });
+    assert.deepEqual(r, { ownerMove: { reason: 'approved-unmerged', since: ago(25) } });
+  });
+
+  it('the owner\'s own push after their own review is not their move', () => {
+    assert.equal(run({ item: prItem({ user: user(OWNER), created_at: ago(10) }), prRec: pr('new'), reviews: [review(OWNER, 5, 'COMMENTED', 'old')] }), null);
+  });
+
+  it('a bystander does not hide a silent author from author-stale', () => {
+    const r = run({ item: prItem({ created_at: ago(30) }), prRec: pr('h'), reviews: [review(OWNER, 20, 'CHANGES_REQUESTED', 'h')], comments: [comment('bystander', 1, '+1')] });
+    assert.deepEqual(r, { authorStale: { since: ago(20) } });
+  });
+
   it('author-stale: someone else\'s PR silent past the threshold since the owner\'s last word', () => {
     const r = run({ item: prItem({ created_at: ago(30) }), prRec: pr('h'), reviews: [review(OWNER, 20, 'CHANGES_REQUESTED', 'h')] });
     assert.deepEqual(r, { authorStale: { since: ago(20) } });
@@ -195,6 +209,12 @@ describe('detectOwnerMoves', () => {
     const { findings } = await detectOwnerMoves(gh, OWNER, repos, { config: {}, now: NOW });
     assert.deepEqual(findings[0].items.map(i => i.number), [12]);
     assert.equal(findings[0].unreadItems, 1);
+  });
+
+  it('a repo with nothing listed but unread items is reported unread, never clean', async () => {
+    const data = { ...base, '/repos/IsmaelMartinez/pub/issues': [issue({ number: 13, comments: 2, created_at: ago(100) })], '/repos/IsmaelMartinez/pub/issues/13/comments': Object.assign(new Error('x'), { status: 500 }) };
+    const { findings, unread } = await detectOwnerMoves(fakeGh(data), OWNER, repos, { config: {}, now: NOW });
+    assert.deepEqual([findings, unread], [[], ['pub']]);
   });
 
   it('a repo whose listing may be truncated is unread, with no partial finding', async () => {

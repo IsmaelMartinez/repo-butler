@@ -160,6 +160,14 @@ describe('cloud outcomes', () => {
     assert.deepEqual(entries.map(e => e.id), ['cloud:pub#2']);
   });
 
+  it('out of detail reads, still records rejections, which need none', async () => {
+    const listed = Array.from({ length: 45 }, (_, i) => pr(200 + i, { merged_at: '2026-12-01T00:00:00Z' }));
+    const data = { '/repos/o/pub/pulls': [...listed, pr(8)] };
+    for (const p of listed) data[`/repos/o/pub/pulls/${p.number}`] = { state: 'closed', merged_at: p.merged_at, merged_by: null };
+    const { entries } = await collectCloudOutcomes(fakeGh(data), 'o', repos);
+    assert.deepEqual(entries.map(e => [e.id, e.outcome]), [['cloud:pub#8', 'rejected']]);
+  });
+
   it('reports an unreadable repo and keeps going', async () => {
     const gh = fakeGh({ '/repos/o/pub/pulls': Object.assign(new Error('boom'), { status: 500 }) });
     const res = await collectCloudOutcomes(gh, 'o', repos);

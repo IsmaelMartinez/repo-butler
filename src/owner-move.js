@@ -102,7 +102,12 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
   const ownerEvents = events.filter(e => isOwner(e.login));
   const lastOwner = ownerEvents.at(-1);
   const lastOwnerReview = humanReviews.filter(r => isOwner(r.login)).at(-1);
+  // The owner's standing decision: a later COMMENTED review does not revoke
+  // an approval or a change request, so it is tracked apart from the latest
+  // review of any kind.
+  const decision = humanReviews.filter(r => isOwner(r.login) && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)).at(-1);
   const head = pr?.head?.sha;
+  const authorSpokeAfter = at => events.some(e => e.kind !== 'open' && lower(e.login) === lower(item.user.login) && Date.parse(e.at) > Date.parse(at));
 
   // The stale bot has warned when the newest comment of all is a bot's and
   // says so, or when the item carries the stale label.
@@ -115,19 +120,20 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
   let move = null;
   if (isPR && !ownerAuthored && head && approvalShas.has(head)) {
     move = { reason: 'ci-approval-needed', since: pr.updated_at ?? item.updated_at };
-  } else if (isPR && lastOwnerReview && lastOwnerReview.commit && head && lastOwnerReview.commit !== head
+  } else if (isPR && !ownerAuthored && lastOwnerReview && lastOwnerReview.commit && head && lastOwnerReview.commit !== head
     && lastOwner === lastOwnerReview) {
     // Pushed since the owner's latest review, and the owner has not said
     // anything since. updated_at is at or after the push, so this understates.
+    // Never on the owner's own PR: their own push hands nothing to them.
     move = { reason: 'pushed-since-review', since: pr.updated_at ?? item.updated_at };
-  } else if (isPR && !ownerAuthored && lastOwnerReview?.state === 'APPROVED' && lastOwnerReview.commit === head
-    && days(lastOwnerReview.at, now) > cfg.graceDays) {
+  } else if (isPR && !ownerAuthored && decision?.state === 'APPROVED' && decision.commit === head
+    && days(decision.at, now) > cfg.graceDays) {
     // The owner's latest review approved the current head; a comment since
     // ("merging after the release") does not hand anything back.
     // Approved on the current head and never merged: the merge is the owner's.
-    move = { reason: 'approved-unmerged', since: lastOwnerReview.at };
-  } else if (isPR && lastOwnerReview?.state === 'CHANGES_REQUESTED' && lastOwnerReview.commit === head && lastOwner === lastOwnerReview
-    && !events.some(e => e.kind !== 'open' && lower(e.login) === lower(item.user.login) && Date.parse(e.at) > Date.parse(lastOwnerReview.at))) {
+    move = { reason: 'approved-unmerged', since: decision.at };
+  } else if (isPR && decision?.state === 'CHANGES_REQUESTED' && decision.commit === head && lastOwner.kind === 'review'
+    && !authorSpokeAfter(decision.at)) {
     move = null; // the author's move, until the author answers
   } else if (last && !isOwner(last.login)) {
     if (ownerEvents.length === 0 && !ownerAuthored) {
@@ -152,9 +158,11 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
   // The author owes a move. Worth a nudge only on someone else's PR, after a
   // long silence since the owner's last word, and never after an approval:
   // an approved PR waits on the owner, whatever its age.
-  const approvedHead = lastOwnerReview?.state === 'APPROVED' && lastOwnerReview.commit === head;
+  // Only the author's own silence counts: a bystander's "+1" does not hand
+  // the move back, so it must not hide the PR from this list either.
+  const approvedHead = decision?.state === 'APPROVED' && decision.commit === head;
   if (isPR && !ownerAuthored && lastOwner && !approvedHead && days(lastOwner.at, now) > cfg.authorStaleDays
-    && !events.some(e => !isOwner(e.login) && Date.parse(e.at) > Date.parse(lastOwner.at))) {
+    && !authorSpokeAfter(lastOwner.at)) {
     return { authorStale: { since: lastOwner.at } };
   }
   return null;
@@ -273,7 +281,15 @@ export async function detectOwnerMoves(gh, owner, repos, { openPRs = null, confi
     try {
       const { items, authorStale, unreadItems } = await scanRepo(gh, owner, repo, { openPRs, cfg, now });
       const raw = ownerMovePriority(items, authorStale, cfg);
-      if (!raw) continue;
+      if (!raw) {
+        // Nothing to list, but items went unread: say so, or a partial scan
+        // would look the same as a clean, empty queue.
+        if (unreadItems > 0) {
+          console.warn(`Owner-move: ${repo} has ${unreadItems} unread item(s) and nothing listed.`);
+          unread.push(repo);
+        }
+        continue;
+      }
       // While soaking, a report-only list must not flip the dashboard to
       // "attention" (a high finding does), so it is capped at medium, as G12
       // caps the butler's own stale PRs.

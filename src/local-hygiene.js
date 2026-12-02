@@ -369,8 +369,10 @@ function readOutbox(file) {
   let lines = [];
   try {
     lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
-  } catch {
-    // No outbox yet.
+  } catch (err) {
+    // Only a missing file is an empty outbox. Anything else could hide a
+    // streak-resetting rejection, so it propagates and graduation fails closed.
+    if (err.code !== 'ENOENT') throw err;
   }
   const out = [];
   for (const line of lines) {
@@ -439,7 +441,12 @@ export async function syncApprovals({ file = approvalsFile(), store, publicRepos
  * the local count says: an outage may make the factory ask more, never less.
  */
 export async function approvalStreak(actionClass, { file = approvalsFile(), store = null } = {}) {
-  const local = readOutbox(file).map(o => o.entry);
+  let local;
+  try {
+    local = readOutbox(file).map(o => o.entry);
+  } catch {
+    return { streak: 0, eligible: ELIGIBLE_CLASSES.has(actionClass), graduated: false, shared: false, outbox: 'unreadable' };
+  }
   const shared = store ? await readTrackRecord(store) : { entries: [], readable: false };
   const ids = new Set(shared.entries.map(e => e.id));
   const all = [...shared.entries, ...local.filter(e => !ids.has(e.id))];
