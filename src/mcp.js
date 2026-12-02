@@ -15,6 +15,7 @@ import { loadConfigSync } from './config.js';
 import { PERSONAS } from './council.js';
 import { runGit, readCommitsBehindMain } from './staleness.js';
 import { TRACK_RECORD_PATH, isValidEntry, summarise as summariseTrackRecord } from './track-record.js';
+import { WORK_ORDERS_PATH } from './work-orders.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL_VERSION = '2024-11-05';
@@ -405,6 +406,17 @@ const TOOLS = [
     handler: () => toolGetOpenGovernancePrs(),
   },
   {
+    name: 'get_work_orders',
+    description: 'Get the factory work orders (ADR-016) from the latest pipeline run: the governance findings partitioned by cause, so one decision appears once. Causes are repo-security (one repo\'s critical/high alerts plus the tier findings and stuck security PRs that exist because of them), dependency (the same stalled package and classification across repos), release-ci (release PRs in several repos blocked in the same CI state) and single. Each order has a priority (its most urgent member\'s), the station that acts on it, the repos, its members (finding type and repo, plus alert numbers for stalled alerts) and a next action. Every finding is in exactly one order; get_governance_findings has the evidence behind each.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        min_priority: { type: 'string', enum: ['high', 'medium', 'low'], default: 'low', description: 'Only orders at or above this priority.' },
+      },
+    },
+    handler: (args) => toolGetWorkOrders(args?.min_priority || 'low'),
+  },
+  {
     name: 'get_track_record',
     description: 'Get the factory track record (ADR-016): for each action class, how the owner judged the actions the butler took or drafted — accepted-unchanged, edited, rejected, skipped or auto-merged — with the current streak of unchanged accepts, the graduation mode (unattended / schedule / never), the streak target and whether the class is ready to graduate. Graduation is always the owner\'s config change; ready only says the evidence is there. Cloud entries are derived from closed repo-butler PRs; local entries are synced from the owner\'s machine.',
     inputSchema: {
@@ -678,6 +690,28 @@ function toolGetMonitorEvents(minSeverity) {
   } catch {
     return { events: [], error: 'Failed to parse monitor data.' };
   }
+}
+
+function toolGetWorkOrders(minPriority) {
+  const raw = loadFromDataBranch(WORK_ORDERS_PATH);
+  if (!raw) return { orders: [], message: 'No work orders available — either no pipeline run has written them yet, or snapshots/work-orders.json could not be read from the data branch.' };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: 'snapshots/work-orders.json is not valid JSON' };
+  }
+  const rank = { high: 3, medium: 2, low: 1 };
+  const floor = rank[minPriority] ?? 1;
+  const all = Array.isArray(parsed?.orders) ? parsed.orders : [];
+  const orders = all.filter(o => (rank[o?.priority] ?? 0) >= floor);
+  return {
+    generated_at: parsed?.generated_at ?? null,
+    total: all.length,
+    shown: orders.length,
+    byCause: all.reduce((acc, o) => ({ ...acc, [o.cause]: (acc[o.cause] ?? 0) + 1 }), {}),
+    orders,
+  };
 }
 
 function toolGetTrackRecord(actionClass) {

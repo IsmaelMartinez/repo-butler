@@ -343,7 +343,7 @@ describe('MCP server', async () => {
       assert.equal(responses.length, 1);
       const tools = responses[0].result.tools;
       assert.ok(Array.isArray(tools));
-      assert.equal(tools.length, 13);
+      assert.equal(tools.length, 14);
 
       const names = tools.map(t => t.name);
       assert.ok(names.includes('get_health_tier'));
@@ -359,6 +359,7 @@ describe('MCP server', async () => {
       assert.ok(names.includes('get_open_governance_prs'));
       assert.ok(names.includes('list_stale_dependabot_prs'));
       assert.ok(names.includes('get_track_record'));
+      assert.ok(names.includes('get_work_orders'));
 
       // Every tool must have an inputSchema.
       for (const tool of tools) {
@@ -529,6 +530,21 @@ describe('MCP server', async () => {
       assert.equal(result.known_prs, 1);
       assert.equal(result.known_security_alerts, 3);
       assert.equal(result.filter, 'high');
+    });
+
+    it('get_work_orders filters by priority and counts causes', async () => {
+      const orders = [
+        { id: 'wo-1', key: 'repo-security:alpha', cause: 'repo-security', title: 't', priority: 'high', station: 'report-only', repos: ['alpha'], members: [{ type: 'open-vulnerability', repo: 'alpha' }], nextAction: 'x' },
+        { id: 'wo-2', key: 'single:policy-drift:beta', cause: 'single', title: 't', priority: 'medium', station: 'report-only', repos: ['beta'], members: [{ type: 'policy-drift', repo: 'beta' }], nextAction: 'y' },
+      ];
+      const files = { ...FIXTURE.files, 'snapshots/work-orders.json': { schema_version: 'v1', generated_at: '2026-09-26T07:00:00Z', orders } };
+      const high = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_work_orders', { min_priority: 'high' }));
+      assert.equal(high.total, 2);
+      assert.equal(high.shown, 1);
+      assert.deepEqual(high.byCause, { 'repo-security': 1, single: 1 });
+      assert.ok(high.staleness);
+      const none = await withIo({ git: fixtureGit() }, () => callTool('get_work_orders', {}));
+      assert.match(none.message, /could not be read/);
     });
 
     it('get_track_record summarises each class and refuses to call a failed read empty', async () => {

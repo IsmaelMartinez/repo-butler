@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IsmaelMartinez/repo-butler/schemas/v1/track-record.v1.schema.json",
+  "title": "TrackRecord",
+  "description": "The factory's shared track record (ADR-016 section 3) at snapshots/track-record.json on the public repo-butler-data branch. Cloud entries are derived by GOVERNANCE from the butler's closed PRs; local entries are synced from the owner's machine by scripts/local-hygiene.js. Capped at 1,000 entries, oldest dropped first. Never holds a filesystem path or a private repo name. Served by the MCP get_track_record tool.",
+  "type": "object",
+  "required": ["schema_version", "updated_at", "entries"],
+  "properties": {
+    "schema_version": { "const": "v1" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "entries": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/Entry" } }
+  },
+  "$defs": {
+    "Entry": {
+      "title": "TrackRecordEntry",
+      "type": "object",
+      "required": ["id", "ts", "source", "actionClass", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^(cloud|local):[A-Za-z0-9._#-]{1,120}$", "description": "cloud:<repo>#<number> for a butler PR; local:<uuid or hash> for a synced approval." },
+        "ts": { "type": "string", "format": "date-time" },
+        "source": { "type": "string", "enum": ["cloud", "local"] },
+        "actionClass": { "type": "string", "description": "A class known to src/factory.js actionClassSpec: a fixed name such as prune-merged-worktree or release-merge, or apply:<tool>." },
+        "outcome": { "type": "string", "enum": ["accepted-unchanged", "edited", "rejected", "skipped", "auto-merged"], "description": "skipped and auto-merged neither extend nor reset a streak." },
+        "findingType": { "type": "string" },
+        "repo": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$", "description": "Present only for a public portfolio repo." },
+        "item": { "type": "string", "pattern": "^[0-9]{1,9}$", "description": "A PR or issue number; never a path." }
+      }
+    }
+  }
+}

@@ -21,6 +21,7 @@ import { detectTierChanges } from './tier-change.js';
 import { buildPortfolioSnapshot, isoWeekKey } from './store.js';
 import { stationFor } from './factory.js';
 import { runTrackRecord } from './track-record.js';
+import { buildWorkOrders, WORK_ORDERS_PATH } from './work-orders.js';
 
 // Thin orchestration wrapper: enriches portfolio details, runs all detectors,
 // runs the dependabot audit, and persists findings to the data branch.
@@ -164,6 +165,11 @@ export async function runGovernance(context) {
   // executor hint and change spec.
   context.governanceFindings = attachRemediationPlans(context.governanceFindings);
 
+  // ADR-016: the owner reads causes, not rows. A partition of the findings,
+  // so grouping can never hide one.
+  context.workOrders = buildWorkOrders(context.governanceFindings);
+  console.log(`Work orders: ${context.workOrders.length} from ${context.governanceFindings.length} findings.`);
+
   if (store) {
     // Read the prior weekly governance snapshot BEFORE writeGovernanceWeekly
     // (below) overwrites this week's file — mirrors store.readLatestPortfolioWeekly's
@@ -184,6 +190,13 @@ export async function runGovernance(context) {
     // the current portfolio state. Otherwise stale findings linger after
     // remediation and the dashboard/MCP/apply read out-of-date data.
     await store.writeGovernanceFindings(context.governanceFindings);
+
+    // Written whole every run, even empty, like the findings. A failure is
+    // logged and costs only this file: the findings are already written.
+    if (store.writeJSON) {
+      await store.writeJSON(WORK_ORDERS_PATH, { schema_version: 'v1', generated_at: new Date().toISOString(), orders: context.workOrders })
+        .catch(err => console.error(`Work orders not written (${err.status ?? err.name}).`));
+    }
 
     // ADR-016: record how the owner judged the butler's own PRs. After the
     // findings write, and never throwing, so it cannot cost the phase its
