@@ -17,6 +17,7 @@
 
 import { createHash } from 'node:crypto';
 import { stationFor } from './factory.js';
+import { ACTIONABLE } from './release-advisor.js';
 
 export const WORK_ORDERS_PATH = 'snapshots/work-orders.json';
 
@@ -172,18 +173,27 @@ export function buildWorkOrders(findings) {
     const all = (Array.isArray(f.alerts) ? f.alerts : []).filter(a => a && typeof a === 'object');
     const rest = all.filter(a => !takenAlerts.has(a));
     if (rest.length === 0 && all.length > 0) continue;
+    // Described from the alerts this order still holds, not the whole finding:
+    // a refresh advised for an alert that went to another order would be
+    // advice for work that is not here.
+    const partial = all.length > 0 && rest.length < all.length;
+    const classes = [...new Set(rest.map(a => a.classification ?? 'unknown'))].sort();
     orders.push(makeOrder({
       key: `single:stalled-alert:${f.repo}`,
       cause: 'single',
-      title: f.remediation?.intent ?? `Stalled alerts in ${f.repo}`,
-      nextAction: f.remediation?.rationale ?? 'Review the stalled alerts.',
+      title: partial ? `Unblock ${plural(rest.length, 'stalled Dependabot alert')} in ${f.repo}` : (f.remediation?.intent ?? `Stalled alerts in ${f.repo}`),
+      nextAction: partial
+        ? `${plural(rest.length, 'alert')} (${[...new Set(rest.map(a => a.package).filter(Boolean))].join(', ') || 'unnamed'}; classified ${classes.join(', ')}): ${classes.map(c => DEPENDENCY_REMEDY[c] ?? 'it needs a human decision about the dependency graph.').join(' ')}`
+        : (f.remediation?.rationale ?? 'Review the stalled alerts.'),
       units: [{ finding: f, station: stationFor({ type: 'stalled-alert', alerts: rest }), priority: rest.length ? alertsPriority(rest) : undefined, member: memberOf(f, { alerts: rest.map(a => a.number) }) }],
     }));
   }
 
   // 3. release-ci: release PRs blocked the same way in several repos.
   const releaseByState = new Map();
-  for (const f of list.filter(x => x.type === 'release-advice' && BLOCKING_RELEASE_STATES.has(x.state) && !claimed.has(x))) {
+  // Only verdicts worth acting on: a wait or quiet PR's own plan offers no CI
+  // action, and a group's instructions must not lend it one.
+  for (const f of list.filter(x => x.type === 'release-advice' && ACTIONABLE.has(x.verdict) && BLOCKING_RELEASE_STATES.has(x.state) && !claimed.has(x))) {
     releaseByState.set(f.state, [...(releaseByState.get(f.state) ?? []), f]);
   }
   for (const [state, group] of [...releaseByState.entries()].sort(([a], [b]) => a.localeCompare(b))) {

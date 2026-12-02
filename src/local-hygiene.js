@@ -14,7 +14,7 @@
 // ref with a compare-and-delete, so a commit added after the audit survives.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { GIT_NONINTERACTIVE_ENV } from './staleness.js';
 import { UNATTENDED_CLASSES, GRADUATION_STREAK, actionClassSpec } from './factory.js';
@@ -317,6 +317,36 @@ export function pruneWorktree({ repoDir, worktreePath, expectTip, listPRs = defa
 export const ELIGIBLE_CLASSES = UNATTENDED_CLASSES;
 const OUTCOMES = new Set(['accepted-unchanged', 'edited', 'rejected', 'skipped']);
 
+// A lock beside the outbox, held only for the few milliseconds of an append or
+// a compaction, so two sessions recording and syncing at once cannot drop
+// each other's lines. A lock older than LOCK_STALE_MS was left by a crashed
+// process and is taken over.
+const LOCK_STALE_MS = 30_000;
+const LOCK_WAIT_MS = 5_000;
+function withOutboxLock(file, fn) {
+  const lock = `${file}.lock`;
+  mkdirSync(dirname(file), { recursive: true });
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx'));
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) { rmSync(lock, { force: true }); continue; }
+      } catch { continue; }
+      if (Date.now() > deadline) throw new Error('the approvals outbox is locked by another session; try again');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
 export function approvalsFile(env = process.env) {
   const base = env.XDG_STATE_HOME || join(env.HOME || '', '.local', 'state');
   return join(base, 'repo-butler', 'approvals.jsonl');
@@ -329,8 +359,7 @@ export function recordApproval({ findingType, actionClass, repo, item, outcome }
   }
   if (!actionClassSpec(actionClass)) throw new Error(`unknown action class: ${actionClass}`);
   const id = `local:${randomUUID()}`;
-  mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, `${JSON.stringify({ id, ts: now.toISOString(), source: 'local', findingType, actionClass, repo, item, outcome })}\n`);
+  withOutboxLock(file, () => appendFileSync(file, `${JSON.stringify({ id, ts: now.toISOString(), source: 'local', findingType, actionClass, repo, item, outcome })}\n`));
   return id;
 }
 
@@ -395,10 +424,13 @@ export async function syncApprovals({ file = approvalsFile(), store, publicRepos
   // Re-read the outbox now: a `record` that appended while this sync was on
   // the network must keep its line. Only ids the ledger shows are dropped,
   // and an entry that can never be published (an unknown class) stays.
-  const fresh = readOutbox(file);
-  const keep = fresh.filter(o => !stored.has(o.entry.id));
-  writeFileSync(file, keep.map(o => `${o.line}\n`).join(''));
-  return { ok: true, synced: fresh.length - keep.length, pending: keep.length };
+  // Under the lock, so no append lands between this read and the rewrite.
+  return withOutboxLock(file, () => {
+    const fresh = readOutbox(file);
+    const keep = fresh.filter(o => !stored.has(o.entry.id));
+    writeFileSync(file, keep.map(o => `${o.line}\n`).join(''));
+    return { ok: true, synced: fresh.length - keep.length, pending: keep.length };
+  });
 }
 
 /**

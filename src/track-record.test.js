@@ -93,13 +93,16 @@ describe('cloud outcomes', () => {
   const commit = (author, parents = 1) => ({ author, parents: Array.from({ length: parents }, () => ({})), commit: { author: { name: author?.login ?? 'someone' } } });
 
   it('judges a closed butler PR', () => {
-    const merged = { state: 'closed', merged_at: '2026-12-01T00:00:00Z', merged_by: human };
+    const merged = { state: 'closed', merged_at: '2026-12-01T00:00:00Z', merged_by: human, user: app };
     assert.equal(cloudOutcome({ state: 'closed', merged_at: null }, null), 'rejected');
     assert.equal(cloudOutcome({ ...merged, merged_by: app }, null), 'auto-merged');
     assert.equal(cloudOutcome(merged, [commit(app)]), 'accepted-unchanged');
     assert.equal(cloudOutcome(merged, [commit(app), commit(human, 2)]), 'accepted-unchanged', 'an update-branch merge is not an edit');
     assert.equal(cloudOutcome(merged, [commit(app), commit(human)]), 'edited');
     assert.equal(cloudOutcome(merged, [commit(app), commit(null)]), 'edited', 'an unidentified author resets, the asking direction');
+    assert.equal(cloudOutcome(merged, [commit(app), commit({ login: 'other-automation[bot]', type: 'Bot' })]), 'edited', 'another bot is not the butler');
+    assert.equal(cloudOutcome(merged, [{ author: null, parents: [{}], commit: { author: { name: 'repo-butler-app[bot]' } } }]), 'edited', 'a self-declared bot name proves nothing');
+    assert.equal(cloudOutcome({ ...merged, user: human }, [commit(human)]), 'edited', 'a PR a person opened is not the butler\'s');
     assert.equal(cloudOutcome(merged, null), null, 'no commits read: no verdict yet');
     assert.equal(cloudOutcome({ ...merged, merged_by: null }, [commit(app)]), null);
     assert.equal(cloudOutcome({ state: 'open' }, null), null);
@@ -131,7 +134,7 @@ describe('cloud outcomes', () => {
         pr(4, { head: { ref: 'feature/x', repo: { full_name: 'o/pub' } } }),
         pr(5),
       ],
-      '/repos/o/pub/pulls/2': { state: 'closed', merged_at: '2026-12-01T00:00:00Z', merged_by: human },
+      '/repos/o/pub/pulls/2': { state: 'closed', merged_at: '2026-12-01T00:00:00Z', merged_by: human, user: app },
       '/repos/o/pub/pulls/2/commits': [commit(app)],
       '/repos/o/secret/pulls': [pr(9)],
     });

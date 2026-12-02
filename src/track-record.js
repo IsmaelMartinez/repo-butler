@@ -147,10 +147,12 @@ export function cloudOutcome(pr, commits) {
   if (!Array.isArray(commits) || commits.length === 0 || commits.length >= 100) return null;
   // A merge commit ("Update branch") is not an edit of what the butler wrote.
   const authored = commits.filter(c => !(Array.isArray(c?.parents) && c.parents.length > 1));
-  // A commit whose author cannot be identified counts as someone else's: an
-  // edit resets the streak, which is the direction that makes the factory ask
-  // more, never less.
-  const edited = authored.some(c => !(isBot(c?.author) || (c?.author == null && /\[bot\]$/.test(c?.commit?.author?.name ?? ''))));
+  // Unchanged means every commit is the butler's own: authored by the bot
+  // that opened the PR. Another automation's commit is an edit, and so is a
+  // commit whose author cannot be identified (a self-declared "[bot]" name
+  // proves nothing): an edit resets the streak, the asking direction.
+  const butler = isBot(pr.user) ? pr.user.login : null;
+  const edited = !butler || authored.some(c => c?.author?.login !== butler);
   return edited ? 'edited' : 'accepted-unchanged';
 }
 

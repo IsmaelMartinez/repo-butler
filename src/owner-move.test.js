@@ -148,8 +148,12 @@ describe('detectOwnerMoves', () => {
     ],
     '/repos/IsmaelMartinez/pub/issues/comments': [{ ...comment(OWNER, 3), issue_url: 'https://api.github.com/repos/IsmaelMartinez/pub/issues/10' }],
     '/repos/IsmaelMartinez/pub/pulls': [pr('h12', { number: 12 })],
-    '/repos/IsmaelMartinez/pub/actions/runs': { workflow_runs: [{ head_sha: 'h12' }] },
+    // The action_required listing and, unfiltered, the head's own runs: the
+    // latest run of the workflow still waits for approval.
+    '/repos/IsmaelMartinez/pub/actions/runs': { total_count: 1, workflow_runs: [{ head_sha: 'h12', workflow_id: 1, status: 'completed', conclusion: 'action_required', created_at: ago(1) }] },
+    '/repos/IsmaelMartinez/pub/commits/h12/check-runs': { total_count: 0, check_runs: [] },
     '/repos/IsmaelMartinez/pub/pulls/12/reviews': [],
+    '/repos/IsmaelMartinez/pub/pulls/12/comments': [],
     // #13 has comments outside the window: its full history is read.
     '/repos/IsmaelMartinez/pub/issues/13/comments': [comment(OWNER, 90), comment('reporter', 80)],
   };
@@ -195,6 +199,30 @@ describe('detectOwnerMoves', () => {
     const { findings, unread } = await detectOwnerMoves(fakeGh({ ...base, '/repos/IsmaelMartinez/pub/issues': many }), OWNER, repos, { config: {}, now: NOW });
     assert.deepEqual(findings, []);
     assert.deepEqual(unread, ['pub']);
+  });
+
+  it('a contributor\'s reply in an inline review thread is a reply', async () => {
+    // The owner asked on a review; the author answered inline, not in the conversation.
+    const data = {
+      ...base,
+      '/repos/IsmaelMartinez/pub/issues': [prItem({ number: 20, created_at: ago(30) })],
+      '/repos/IsmaelMartinez/pub/pulls': [pr('h20', { number: 20 })],
+      '/repos/IsmaelMartinez/pub/actions/runs': { total_count: 0, workflow_runs: [] },
+      '/repos/IsmaelMartinez/pub/pulls/20/reviews': [review(OWNER, 20, 'CHANGES_REQUESTED', 'h20')],
+      '/repos/IsmaelMartinez/pub/pulls/20/comments': [comment('contributor', 3)],
+    };
+    const { findings } = await detectOwnerMoves(fakeGh(data), OWNER, repos, { config: {}, now: NOW });
+    assert.deepEqual(findings[0].items.map(i => [i.number, i.reason]), [[20, 'reporter-replied']]);
+    assert.deepEqual(findings[0].authorStale, []);
+  });
+
+  it('an approval a later run superseded is not ci-approval-needed', async () => {
+    const runs = { total_count: 2, workflow_runs: [
+      { head_sha: 'h12', workflow_id: 1, status: 'completed', conclusion: 'action_required', created_at: ago(3) },
+      { head_sha: 'h12', workflow_id: 1, status: 'completed', conclusion: 'success', created_at: ago(1) },
+    ] };
+    const { findings } = await detectOwnerMoves(fakeGh({ ...base, '/repos/IsmaelMartinez/pub/actions/runs': runs }), OWNER, repos, { config: {}, now: NOW });
+    assert.ok(!findings[0].items.some(i => i.reason === 'ci-approval-needed'));
   });
 
   it('a malformed runs answer makes the repo unread', async () => {

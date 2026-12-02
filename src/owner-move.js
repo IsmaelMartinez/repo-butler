@@ -17,6 +17,7 @@
 
 import { eligibleRepos, listOpenPRs } from './governance-repos.js';
 import { REPO_NAME_PATTERN } from './safety.js';
+import { actionsStateOn } from './release-pending.js';
 
 const DAY_MS = 86_400_000;
 // Above this, a listing may be truncated, and a truncated listing could hide
@@ -123,8 +124,9 @@ export function classifyItem({ item, pr, comments, reviews, owner, approvalShas,
     && lastOwner === lastOwnerReview && days(lastOwnerReview.at, now) > cfg.graceDays) {
     // Approved on the current head and never merged: the merge is the owner's.
     move = { reason: 'approved-unmerged', since: lastOwnerReview.at };
-  } else if (isPR && lastOwnerReview?.state === 'CHANGES_REQUESTED' && lastOwnerReview.commit === head && lastOwner === lastOwnerReview) {
-    move = null; // the author's move
+  } else if (isPR && lastOwnerReview?.state === 'CHANGES_REQUESTED' && lastOwnerReview.commit === head && lastOwner === lastOwnerReview
+    && !events.some(e => e.kind !== 'open' && lower(e.login) === lower(item.user.login) && Date.parse(e.at) > Date.parse(lastOwnerReview.at))) {
+    move = null; // the author's move, until the author answers
   } else if (last && !isOwner(last.login)) {
     if (ownerEvents.length === 0 && !ownerAuthored) {
       if (days(item.created_at, now) > cfg.graceDays) move = { reason: 'no-response', since: item.created_at };
@@ -215,15 +217,28 @@ async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
       }
     }
     let reviews = [];
+    let confirmedShas = new Set();
     if (isPR) {
       try {
         reviews = await listCapped(gh, `/repos/${owner}/${repo}/pulls/${item.number}/reviews`, {}, MAX_ITEM_COMMENTS);
+        // Replies in inline review threads are part of the trail too: a
+        // contributor who answers there has answered.
+        const inline = await listCapped(gh, `/repos/${owner}/${repo}/pulls/${item.number}/comments`, {}, MAX_ITEM_COMMENTS);
+        comments = [...comments, ...inline];
       } catch {
         unreadItems += 1;
         continue;
       }
+      // The action_required listing keeps runs a later close-and-reopen or
+      // approval superseded, so a candidate is confirmed on the latest run of
+      // each workflow on that head, the rule release-pending uses.
+      if (pr.head?.sha && approvalShas.has(pr.head.sha)) {
+        const actions = await actionsStateOn(gh, owner, repo, pr.head.sha);
+        if (!actions) { unreadItems += 1; continue; }
+        if (actions.state === 'awaiting-approval') confirmedShas = new Set([pr.head.sha]);
+      }
     }
-    const verdict = classifyItem({ item, pr, comments, reviews, owner, approvalShas, cfg, now });
+    const verdict = classifyItem({ item, pr, comments, reviews, owner, approvalShas: confirmedShas, cfg, now });
     const labels = labelNames(item).filter(n => SAFE_LABEL.test(n)).slice(0, 10);
     if (verdict?.ownerMove) {
       items.push({ kind: isPR ? 'pr' : 'issue', number: item.number, reason: verdict.ownerMove.reason, waitingDays: days(verdict.ownerMove.since, now), labels });

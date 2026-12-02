@@ -83,6 +83,9 @@ describe('buildWorkOrders', () => {
     const rest = orders.find(o => o.cause === 'single');
     assert.deepEqual(rest.members, [{ type: 'stalled-alert', repo: 'a', alerts: [2] }]);
     assert.equal(rest.station, 'lockfile-refresh', 'the leftover order keeps its finding\'s station');
+    assert.match(rest.title, /1 stalled Dependabot alert in a/);
+    assert.match(rest.nextAction, /lodash/);
+    assert.doesNotMatch(rest.nextAction, /minimatch/, 'the grouped alert is not described here');
   });
 
   it('a critical stalled alert joins its repo-security order, which then routes to the lockfile refresh', () => {
@@ -106,6 +109,15 @@ describe('buildWorkOrders', () => {
     assert.equal(dep.station, 'report-only', 'disjoint-ranges has nowhere to go');
     assert.equal(dep.priority, 'medium', 'the high finding\'s critical alert went elsewhere');
     assert.deepEqual(orderUnits(orders).sort(), units(findings).sort());
+  });
+
+  it('groups only release verdicts worth acting on', () => {
+    const findings = attachRemediationPlans([
+      { type: 'release-advice', repo: 'a', number: 1, verdict: 'good-moment', reason: 'r', state: 'ci-awaiting-approval', priority: 'medium' },
+      { type: 'release-advice', repo: 'b', number: 2, verdict: 'wait', reason: 'r', state: 'ci-awaiting-approval', priority: 'medium' },
+      { type: 'release-advice', repo: 'c', number: 3, verdict: 'quiet', reason: 'r', state: 'ci-awaiting-approval', priority: 'medium' },
+    ]);
+    assert.ok(buildWorkOrders(findings).every(o => o.cause === 'single'), 'one actionable PR is not a shared cause');
   });
 
   it('does not group one release PR, or release PRs in different states', () => {

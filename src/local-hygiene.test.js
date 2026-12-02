@@ -438,6 +438,17 @@ describe('approvals record', () => {
     assert.equal(outbox()[0].actionClass, 'release-reopen-for-ci');
   });
 
+  it('waits for the outbox lock, and takes over one a crashed process left', () => {
+    mkdirSync(join(dir, 'nested'), { recursive: true });
+    const lock = `${file}.lock`;
+    writeFileSync(lock, '');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    rec('prune-merged-worktree', 'accepted-unchanged');
+    assert.equal(outbox().length, 1);
+    assert.equal(existsSync(lock), false, 'released after the append');
+  });
+
   it('keeps the outbox when the shared record cannot be read, and uploads legacy lines once', async () => {
     mkdirSync(join(dir, 'nested'), { recursive: true });
     writeFileSync(file, `${JSON.stringify({ ts: '2026-11-07T00:00:00.000Z', findingType: 'local-hygiene', actionClass: 'prune-merged-worktree', repo: 'r', item: '/p', outcome: 'accepted-unchanged' })}\n`);
