@@ -140,11 +140,15 @@ function revertTarget(subject) {
  * first or newest first, order does not matter). Each revert is paired with
  * the one commit it names: its full subject first, so `(#10)` cancels #10 and
  * not a later #14 with the same title, then the subject without the PR
- * suffix, then the canonical form. Where several commits match equally, a
- * non-breaking one is cancelled first, so a surviving breaking change is
- * never hidden. A revert that is itself reverted cancels nothing, so a chain
- * resolves by parity. A surviving revert is noise, but its own BREAKING
- * CHANGE footer still makes the release breaking.
+ * suffix, then the canonical form. A revert that names a PR number only ever
+ * matches that PR (or a commit with no number), so a revert of work from
+ * before the tag cancels nothing here. Where several commits match equally,
+ * the least-reverted, then a non-breaking one, is chosen, so duplicates pair
+ * one to one and a surviving breaking change is never hidden. A commit can be
+ * reverted more than once (reverted, restored, reverted again), so it
+ * survives when an even number of its reverts survive, and a revert survives
+ * by the same rule. A surviving revert is noise, but its own BREAKING CHANGE
+ * footer still makes the release breaking.
  * @returns {{ features: string[], fixes: string[], breaking: boolean, noise: number }}
  */
 export function summariseCommits(messages) {
@@ -154,29 +158,34 @@ export function summariseCommits(messages) {
     const c = classifyCommit(m);
     return { i, c, full, bare: full.replace(PR_SUFFIX, ''), key: revertKey(full), target: revertTarget(full) };
   });
-  const revertedBy = new Map(); // commit index -> the revert paired with it
+  const prOf = text => text.match(PR_SUFFIX)?.[0] ?? null;
+  const revertsOf = new Map(); // commit index -> the reverts paired with it
   for (const r of commits.filter(x => x.target !== null)) {
-    const free = x => x !== r && !revertedBy.has(x.i);
+    const wanted = prOf(r.target);
+    // A named PR is an identity: a fallback may drop a missing suffix, never
+    // swap one PR number for another.
+    const samePR = x => !wanted || !prOf(x.full) || prOf(x.full) === wanted;
     const tiers = [
       x => x.full === r.target,
-      x => x.bare === r.target.replace(PR_SUFFIX, ''),
-      x => x.key === revertKey(r.target),
+      x => samePR(x) && x.bare === r.target.replace(PR_SUFFIX, ''),
+      x => samePR(x) && x.key === revertKey(r.target),
     ];
     for (const match of tiers) {
-      const candidates = commits.filter(x => free(x) && match(x));
+      const candidates = commits.filter(x => x !== r && match(x));
       if (candidates.length === 0) continue;
-      revertedBy.set((candidates.find(x => !x.c.breaking) ?? candidates[0]).i, r);
+      const load = x => (revertsOf.get(x.i) ?? []).length;
+      const pick = [...candidates].sort((a, b) => load(a) - load(b) || Number(a.c.breaking) - Number(b.c.breaking) || a.i - b.i)[0];
+      revertsOf.set(pick.i, [...(revertsOf.get(pick.i) ?? []), r]);
       break;
     }
   }
-  // live(c): c survives unless a surviving revert cancels it. Marked live
-  // before recursing, so a malformed cycle of reverts ends rather than loops.
+  // live(c): c survives when an even number of its reverts survive. Marked
+  // live before recursing, so a malformed cycle of reverts ends.
   const memo = new Map();
   const live = x => {
     if (memo.has(x.i)) return memo.get(x.i);
     memo.set(x.i, true);
-    const r = revertedBy.get(x.i);
-    const result = !(r && live(r));
+    const result = (revertsOf.get(x.i) ?? []).filter(live).length % 2 === 0;
     memo.set(x.i, result);
     return result;
   };
@@ -364,16 +373,29 @@ async function readShippedDirs(gh, owner, repo, ref) {
 // Unreadable alerts or issues read as none: both can only raise a verdict, so
 // each needs positive evidence. Each failure is logged with its status, so a
 // verdict missing its security evidence is visible in the run log.
-// One page of the most recently updated fixed alerts: the endpoint pages by
-// cursor and is closing down `page`, as every other alerts reader here assumes.
-async function readFixedAlerts(gh, owner, repo) {
+// Only the alerts that can count: fixed, critical or high, runtime scope,
+// filtered by the API itself, most recently updated first. The endpoint pages
+// by cursor and is closing down `page`, so this reads one page of 100. A full
+// page that still reaches back past the last release may have left a shipped
+// fix unread, so that read is reported incomplete and the caller withholds its
+// advice, as it does for a commit history past the compare cap.
+const ALERT_PAGE = 100;
+async function readFixedAlerts(gh, owner, repo, since) {
+  let alerts;
   try {
-    const alerts = await gh.request(`/repos/${owner}/${repo}/dependabot/alerts`, { params: { state: 'fixed', per_page: 100, sort: 'updated', direction: 'desc' } });
-    return Array.isArray(alerts) ? alerts : [];
+    alerts = await gh.request(`/repos/${owner}/${repo}/dependabot/alerts`, {
+      params: { state: 'fixed', severity: 'critical,high', scope: 'runtime', per_page: ALERT_PAGE, sort: 'updated', direction: 'desc' },
+    });
   } catch (err) {
     console.warn(`Release advice: fixed alerts unreadable for ${repo} (${err?.status ?? 'no status'}); no security evidence this run.`);
     return [];
   }
+  if (!Array.isArray(alerts)) return [];
+  const oldest = alerts.at(-1);
+  if (alerts.length >= ALERT_PAGE && !(Date.parse(oldest?.updated_at) < since)) {
+    throw new Error('too many fixed alerts since the last release to judge');
+  }
+  return alerts;
 }
 
 async function readReleaseReady(gh, owner, repo) {
@@ -401,7 +423,7 @@ export async function adviseReleasePR(gh, owner, repo, pr, { now = Date.now() } 
   const [messages, shippedDirs, alerts, ready, ci, mergeMethod] = await Promise.all([
     readCommitMessages(gh, owner, repo, latest.tag_name, base),
     readShippedDirs(gh, owner, repo, base),
-    readFixedAlerts(gh, owner, repo),
+    readFixedAlerts(gh, owner, repo, since),
     readReleaseReady(gh, owner, repo),
     classifyReleasePR(gh, owner, repo, pr, { now }),
     preferredMergeMethod(gh, owner, repo),

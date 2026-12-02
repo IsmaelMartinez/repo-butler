@@ -128,6 +128,27 @@ describe('summariseCommits', () => {
     for (const order of [bare, [...bare].reverse()]) assert.equal(summariseCommits(order).breaking, true);
   });
 
+  it('a commit reverted, restored and reverted again is gone', () => {
+    // Copilot on #514: #13 reverts #10 a second time, after #12 restored it.
+    const list = ['feat!: update API (#10)', 'Revert "feat!: update API (#10)" (#11)', 'Revert "Revert "feat!: update API (#10)" (#11)" (#12)', 'Revert "feat!: update API (#10)" (#13)'];
+    for (const order of [list, [...list].reverse()]) {
+      const s = summariseCommits(order);
+      assert.deepEqual([s.features, s.breaking], [[], false]);
+    }
+    // Without #13 it is back.
+    assert.equal(summariseCommits(list.slice(0, 3)).breaking, true);
+    // Two identical commits and two reverts pair one to one.
+    assert.deepEqual(summariseCommits(['feat: x', 'feat: x', 'Revert "feat: x"', 'Revert "feat: x"']).features, []);
+  });
+
+  it('a revert naming a PR from before the tag never cancels a different PR with the same title', () => {
+    // Copilot on #514: #10 shipped already; #14 is new and breaking.
+    const s = summariseCommits(['Revert "feat!: update API (#10)" (#11)', 'feat!: update API (#14)']);
+    assert.deepEqual([s.features, s.breaking], [['update API'], true]);
+    // A revert that names no PR may still match a numbered commit.
+    assert.deepEqual(summariseCommits(['feat: x (#10)', 'Revert "feat: x"']).features, []);
+  });
+
   it('a surviving revert still carries its own breaking footer', () => {
     // It reverts something shipped before the tag, so it cancels nothing here.
     const s = summariseCommits(['Revert "feat: old API"\n\nBREAKING CHANGE: the API is removed']);
@@ -331,6 +352,24 @@ describe('detectReleaseAdvice', () => {
     assert.equal(live.noteHash, noteHash(live.note));
     assert.match(live.note, /Features: a\n\nFixes: b\n\nMergeable as it stands: yes, CI is green$/);
     assert.deepEqual(buildRemediationPlan(f).commands, [`gh pr merge 7 -R o/app --squash --delete-branch --match-head-commit ${SHA}`]);
+  });
+
+  it('reads only critical and high runtime fixes, and withholds advice when a full page may hide one', async () => {
+    const seen = [];
+    const gh = makeGh();
+    const request = gh.request;
+    gh.request = async (path, opts = {}) => {
+      if (path.endsWith('/dependabot/alerts')) seen.push(opts.params);
+      return request(path, opts);
+    };
+    await detectReleaseAdvice(gh, 'o', repos, { now: NOW });
+    assert.deepEqual([seen[0].state, seen[0].severity, seen[0].scope], ['fixed', 'critical,high', 'runtime']);
+    // 100 fixed alerts all updated since the last release: the 101st could be a shipped fix.
+    const recent = Array.from({ length: 100 }, (_, i) => ({ number: i, state: 'fixed', updated_at: daysAgo(1), fixed_at: daysAgo(1) }));
+    assert.deepEqual(await detectReleaseAdvice(makeGh({ alerts: recent }), 'o', repos, { now: NOW }), []);
+    // A full page that reaches back past the release is complete for our purpose.
+    const reaching = recent.map((a, i) => (i === 99 ? { ...a, updated_at: daysAgo(400) } : a));
+    assert.equal((await detectReleaseAdvice(makeGh({ alerts: reaching }), 'o', repos, { now: NOW })).length, 1);
   });
 
   it('does not call a release-ready issue filed since the last release forgotten', async () => {
