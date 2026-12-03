@@ -170,6 +170,25 @@
       "description": "Comma-separated repo names exempt from the release-recency health-tier check (report-shared.js isReleaseExempt), applied by the dashboard, governance and the MCP server alike.",
       "examples": ["sound3fy,generator-atlassian-compass-event-catalog"]
     },
+    "owner-move": {
+      "type": "object",
+      "description": "Factory Phase 3 owner-move detector (src/owner-move.js, ADR-016). Ships in soak: findings stay report-only until dispatch is true.",
+      "properties": {
+        "dispatch": { "type": "boolean", "default": false, "description": "When true, owner-move findings route to their worker skill (factory.js stationFor); when false they are report-only (the soak)." },
+        "grace_days": { "type": "integer", "default": 2, "description": "Days an item opened by someone else may wait for a first owner response before it is listed." },
+        "high_after_days": { "type": "integer", "default": 7, "description": "An item waiting longer than this makes the finding high priority." },
+        "author_stale_days": { "type": "integer", "default": 14, "description": "Days of author silence after the owner's last word before a PR is listed under authorStale." },
+        "comment_window_days": { "type": "integer", "default": 60, "description": "Comments are listed per repo for this window; an item with older comments gets its full history read." },
+        "ignore_actors": { "type": "string", "default": "", "description": "Comma-separated logins treated as bots, in addition to [bot]-suffixed and Bot-typed users." },
+        "stale_label": { "type": "string", "default": "stale", "description": "The label the repo's stale bot applies; an owner-move item carrying it becomes stale-closing." }
+      }
+    },
+    "factory-workers": {
+      "type": "object",
+      "description": "Repo short-name to the skill that drafts its owner-move replies (ADR-016). A repo absent here falls back to pr-maintainer.",
+      "additionalProperties": { "type": "string" },
+      "examples": [{ "teams-for-linux": "teams-for-linux-issue-review" }]
+    },
     "council": {
       "type": "object",
       "description": "Agent-council deliberation settings. Not in src/config.js DEFAULTS; each reader supplies its own fallback.",

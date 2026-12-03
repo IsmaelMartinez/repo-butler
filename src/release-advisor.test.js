@@ -381,6 +381,14 @@ describe('detectReleaseAdvice', () => {
     assert.equal((await detectReleaseAdvice(makeGh({ alerts: reaching }), 'o', repos, { now: NOW })).length, 1);
   });
 
+  it('reads labels case-insensitively, and a main-scoped feature is a feature', async () => {
+    const issues = [{ number: 3172, labels: [{ name: 'Bug' }, { name: 'Release Ready' }], created_at: daysAgo(2) }];
+    const [f] = await detectReleaseAdvice(makeGh({ issues }), 'o', repos, { now: NOW });
+    assert.equal(f.verdict, 'release-now');
+    assert.equal(classifyCommit('feat(main): add tray menu').kind, 'feature');
+    assert.equal(classifyCommit('chore(main): release 2.34.0').kind, 'noise', 'release-please stays noise by type');
+  });
+
   it('does not call a release-ready issue filed since the last release forgotten', async () => {
     // It is waiting for this very release: the regression case, not a lapse.
     const issues = [{ number: 3172, labels: [{ name: 'bug' }, { name: 'release ready' }], created_at: daysAgo(2) }];

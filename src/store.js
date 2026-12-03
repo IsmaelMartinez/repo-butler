@@ -424,6 +424,49 @@ export function createStore(context) {
     await writeFile(path, JSON.stringify(value, null, 2));
   }
 
+  // readJSONChecked plus the blob sha the data was read at, for a
+  // read-merge-write caller that must not overwrite a concurrent writer
+  // (ADR-016's track record has two: the pipeline and the owner's machine).
+  // Absence is proven the same way: only a non-empty listing that lacks the
+  // file. Content the Contents API will not inline (over 1 MB) is unreadable.
+  async function readJSONForUpdate(path) {
+    let res;
+    try {
+      res = await gh.request(`/repos/${owner}/${repo}/contents/${path}`, { params: { ref: DATA_BRANCH } });
+    } catch (err) {
+      if (err.status !== 404) return { data: null, sha: null, readable: false, reason: 'unreadable' };
+      const slash = path.lastIndexOf('/');
+      const listing = await listBranchDir(slash === -1 ? '' : path.slice(0, slash));
+      const name = slash === -1 ? path : path.slice(slash + 1);
+      return listing.length > 0 && !listing.includes(name)
+        ? { data: null, sha: null, readable: true, reason: 'absent' }
+        : { data: null, sha: null, readable: false, reason: 'unreadable' };
+    }
+    if (res?.encoding !== 'base64' || typeof res.content !== 'string' || typeof res.sha !== 'string') {
+      return { data: null, sha: null, readable: false, reason: 'unreadable' };
+    }
+    try {
+      return { data: JSON.parse(Buffer.from(res.content, 'base64').toString('utf8')), sha: res.sha, readable: true };
+    } catch {
+      return { data: null, sha: null, readable: false, reason: 'unparseable' };
+    }
+  }
+
+  // Write only if the file is still at `sha` (null: still absent). Returns
+  // { ok: false, conflict: true } when another writer got there first.
+  async function writeJSONIfMatch(path, value, sha) {
+    await ensureDataBranch();
+    try {
+      await gh.putFile(owner, repo, path, JSON.stringify(value, null, 2), {
+        branch: DATA_BRANCH, message: `chore: update ${path}`, sha: sha ?? undefined, strict: true,
+      });
+      return { ok: true };
+    } catch (err) {
+      if (err.code === 'CONFLICT') return { ok: false, conflict: true };
+      throw err;
+    }
+  }
+
   return {
     readSnapshot, readPreviousSnapshot, writeSnapshot,
     readWeeklyHistory, writePortfolioWeekly, readRepoWeeklyHistory, readLatestPortfolioWeekly,
@@ -431,7 +474,7 @@ export function createStore(context) {
     writeGovernanceFindings, readGovernanceFindings,
     writeGovernanceWeekly, readLatestGovernanceWeekly,
     readRepoCache, writeRepoCache,
-    readJSON, readJSONChecked, writeJSON,
+    readJSON, readJSONChecked, writeJSON, readJSONForUpdate, writeJSONIfMatch,
   };
 }
 

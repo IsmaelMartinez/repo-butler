@@ -6,12 +6,12 @@
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   classifyWorktree, summariseRepo, readRepo, auditDirs, pruneWorktree,
-  recordApproval, approvalStreak, approvalsFile, shellQuote,
+  recordApproval, approvalStreak, approvalsFile, shellQuote, syncApprovals,
 } from './local-hygiene.js';
 
 const CLI = join(import.meta.dirname, '..', 'scripts', 'local-hygiene.js');
@@ -355,34 +355,132 @@ describe('approvals record', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const rec = (actionClass, outcome) => recordApproval({ findingType: 'local-hygiene', actionClass, repo: 'r', item: 'w', outcome }, { file });
+  // An in-memory data branch with the two read results that matter.
+  const memoryStore = ({ readable = true } = {}) => {
+    const files = new Map();
+    return {
+      files,
+      async readJSONChecked(path) {
+        if (!readable) return { data: null, readable: false, reason: 'unreadable' };
+        return files.has(path) ? { data: structuredClone(files.get(path)), readable: true } : { data: null, readable: true, reason: 'absent' };
+      },
+      async writeJSON(path, value) { files.set(path, structuredClone(value)); },
+    };
+  };
+  let n = 0;
+  const rec = (actionClass, outcome, repo = 'r', item = 'w') =>
+    recordApproval({ findingType: 'local-hygiene', actionClass, repo, item, outcome }, { file, now: new Date(Date.UTC(2026, 11, 1, 0, 0, n++)) });
+  const outbox = () => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
 
-  it('counts the trailing run of accepted-unchanged; edited resets it, skipped does not', () => {
+  it('counts the trailing run of accepted-unchanged; edited resets it, skipped does not', async () => {
     rec('prune-merged-worktree', 'accepted-unchanged');
     rec('prune-merged-worktree', 'edited');
     rec('prune-merged-worktree', 'accepted-unchanged');
     rec('prune-merged-worktree', 'skipped');
     rec('prune-merged-worktree', 'accepted-unchanged');
     rec('release-reopen-for-ci', 'rejected');
-    assert.deepEqual(approvalStreak('prune-merged-worktree', { file }), { streak: 2, eligible: true, graduated: false });
+    assert.deepEqual(await approvalStreak('prune-merged-worktree', { file, store: memoryStore() }), { streak: 2, eligible: true, graduated: false, shared: true });
   });
 
-  it('graduates an eligible class at 8, never an ineligible one', () => {
+  it('graduates an eligible class at 8, never an ineligible one, and never on an unreadable shared record', async () => {
     for (let i = 0; i < 8; i++) {
       rec('prune-merged-worktree', 'accepted-unchanged');
       rec('owner-move-reply', 'accepted-unchanged');
     }
-    assert.equal(approvalStreak('prune-merged-worktree', { file }).graduated, true);
-    assert.deepEqual(approvalStreak('owner-move-reply', { file }), { streak: 8, eligible: false, graduated: false });
+    assert.equal((await approvalStreak('prune-merged-worktree', { file, store: memoryStore() })).graduated, true);
+    assert.deepEqual(await approvalStreak('owner-move-reply', { file, store: memoryStore() }), { streak: 8, eligible: false, graduated: false, shared: true });
+    assert.deepEqual(await approvalStreak('prune-merged-worktree', { file, store: memoryStore({ readable: false }) }), { streak: 8, eligible: true, graduated: false, shared: false });
+    assert.equal((await approvalStreak('prune-merged-worktree', { file })).graduated, false, 'no store, no graduation');
   });
 
-  it('rejects an unknown outcome and a missing field', () => {
+  it('rejects an unknown outcome, an unknown class and a missing field', () => {
     assert.throws(() => rec('prune-merged-worktree', 'approved'), /unknown outcome/);
+    assert.throws(() => rec('merge-everything', 'accepted-unchanged'), /unknown action class/);
     assert.throws(() => recordApproval({ findingType: 'x', actionClass: '', repo: 'r', item: 'i', outcome: 'skipped' }, { file }), /actionClass/);
   });
 
-  it('reports a zero streak when there is no record yet', () => {
-    assert.deepEqual(approvalStreak('prune-merged-worktree', { file: join(dir, 'missing.jsonl') }), { streak: 0, eligible: true, graduated: false });
+  it('an outbox that exists but cannot be read never graduates', async () => {
+    for (let i = 0; i < 8; i++) rec('prune-merged-worktree', 'accepted-unchanged');
+    const store = memoryStore();
+    await syncApprovals({ file, store });
+    // The outbox is now a directory: reading it fails with EISDIR, not ENOENT.
+    rmSync(file, { force: true });
+    mkdirSync(file);
+    const res = await approvalStreak('prune-merged-worktree', { file, store });
+    assert.equal(res.graduated, false);
+    assert.equal(res.outbox, 'unreadable');
+  });
+
+  it('a malformed outbox line blocks graduation and is never compacted away', async () => {
+    for (let i = 0; i < 8; i++) rec('prune-merged-worktree', 'accepted-unchanged');
+    const store = memoryStore();
+    await syncApprovals({ file, store });
+    writeFileSync(file, '{"id":"local:x","actionClass":"prune-merged-worktree","outcome":"rej\n');
+    assert.equal((await approvalStreak('prune-merged-worktree', { file, store })).graduated, false);
+    const res = await syncApprovals({ file, store });
+    assert.equal(res.ok, false);
+    assert.match(readFileSync(file, 'utf8'), /"rej/, 'the line is kept for repair');
+  });
+
+  it('reports a zero streak when there is no record yet', async () => {
+    assert.deepEqual(await approvalStreak('prune-merged-worktree', { file: join(dir, 'missing.jsonl'), store: memoryStore() }), { streak: 0, eligible: true, graduated: false, shared: true });
+  });
+
+  it('syncs the outbox to the shared record and empties it', async () => {
+    const store = memoryStore();
+    rec('prune-merged-worktree', 'accepted-unchanged', 'secret-checkout', '/home/u/projects/secret-checkout/.worktrees/x');
+    rec('release-reopen-for-ci', 'accepted-unchanged', 'IsmaelMartinez/teams-for-linux', '3270');
+    rec('release-reopen-for-ci', 'skipped', 'private-thing', '12');
+    const res = await syncApprovals({ file, store, publicRepos: new Set(['teams-for-linux']) });
+    assert.deepEqual(res, { ok: true, synced: 3, pending: 0 });
+    assert.deepEqual(outbox(), []);
+    const stored = store.files.get('snapshots/track-record.json').entries;
+    assert.equal(stored.length, 3);
+    // A local-guarded class keeps neither repo nor path; a release keeps a
+    // public repo and its PR number; a repo not proven public is dropped.
+    assert.deepEqual(stored.map(e => [e.actionClass, e.repo, e.item]), [
+      ['prune-merged-worktree', undefined, undefined],
+      ['release-reopen-for-ci', 'teams-for-linux', '3270'],
+      ['release-reopen-for-ci', undefined, undefined],
+    ]);
+    assert.ok(!JSON.stringify(stored).includes('secret') && !JSON.stringify(stored).includes('private'));
+    // A second sync of the same entries adds nothing.
+    rec('prune-merged-worktree', 'accepted-unchanged');
+    assert.equal((await syncApprovals({ file, store, publicRepos: new Set() })).synced, 1);
+    assert.equal(store.files.get('snapshots/track-record.json').entries.length, 4);
+  });
+
+  it('keeps a line recorded while a sync was on the network', async () => {
+    const store = memoryStore();
+    rec('prune-merged-worktree', 'accepted-unchanged');
+    const writeJSON = store.writeJSON.bind(store);
+    // The upload is in flight when the owner records another approval.
+    store.writeJSON = async (path, value) => { rec('release-reopen-for-ci', 'skipped'); return writeJSON(path, value); };
+    const res = await syncApprovals({ file, store });
+    assert.deepEqual([res.synced, res.pending], [1, 1]);
+    assert.equal(outbox()[0].actionClass, 'release-reopen-for-ci');
+  });
+
+  it('waits for the outbox lock, and takes over one a crashed process left', () => {
+    mkdirSync(join(dir, 'nested'), { recursive: true });
+    const lock = `${file}.lock`;
+    writeFileSync(lock, '');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    rec('prune-merged-worktree', 'accepted-unchanged');
+    assert.equal(outbox().length, 1);
+    assert.equal(existsSync(lock), false, 'released after the append');
+  });
+
+  it('keeps the outbox when the shared record cannot be read, and uploads legacy lines once', async () => {
+    mkdirSync(join(dir, 'nested'), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ ts: '2026-11-07T00:00:00.000Z', findingType: 'local-hygiene', actionClass: 'prune-merged-worktree', repo: 'r', item: '/p', outcome: 'accepted-unchanged' })}\n`);
+    assert.deepEqual(await syncApprovals({ file, store: memoryStore({ readable: false }) }), { ok: false, synced: 0, pending: 1, reason: 'unreadable' });
+    assert.equal(outbox().length, 1);
+    const store = memoryStore();
+    assert.equal((await syncApprovals({ file, store })).synced, 1);
+    const [only] = store.files.get('snapshots/track-record.json').entries;
+    assert.match(only.id, /^local:[0-9a-f]{32}$/);
   });
 
   it('honours XDG_STATE_HOME, else ~/.local/state', () => {

@@ -172,6 +172,20 @@ function isPlainDirectory(directory) {
  *
  * @returns {Array<{repo: string, directory: string, alerts: Array<{number: number, package: string}>}>}
  */
+/**
+ * Whether this tool can act on one stalled alert at all: npm, classified
+ * reachable-by-update, numbered, a valid npm package name, and an npm
+ * manifest or lockfile at a plain repo-relative path (never yarn, pnpm or a
+ * missing path). Pure, with no logging, so the routing table (factory.js
+ * stationFor) can ask the same question the selector below answers.
+ */
+export function isLockfileUpdateEligible(a) {
+  if (!a || a.ecosystem !== CLASSIFIABLE_ECOSYSTEM || a.classification !== ACTIONABLE_CLASSIFICATION) return false;
+  if (!Number.isInteger(a.number) || typeof a.package !== 'string' || !NPM_NAME_PATTERN.test(a.package)) return false;
+  if (!isNpmManifestPath(a.manifestPath)) return false;
+  return isPlainDirectory(alertDirectory(a.manifestPath));
+}
+
 export function selectLockfileUpdateTargets(findings) {
   const targets = [];
   for (const f of Array.isArray(findings) ? findings : []) {

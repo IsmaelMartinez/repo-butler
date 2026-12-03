@@ -343,7 +343,7 @@ describe('MCP server', async () => {
       assert.equal(responses.length, 1);
       const tools = responses[0].result.tools;
       assert.ok(Array.isArray(tools));
-      assert.equal(tools.length, 12);
+      assert.equal(tools.length, 14);
 
       const names = tools.map(t => t.name);
       assert.ok(names.includes('get_health_tier'));
@@ -358,6 +358,8 @@ describe('MCP server', async () => {
       assert.ok(names.includes('get_weekly_trend'));
       assert.ok(names.includes('get_open_governance_prs'));
       assert.ok(names.includes('list_stale_dependabot_prs'));
+      assert.ok(names.includes('get_track_record'));
+      assert.ok(names.includes('get_work_orders'));
 
       // Every tool must have an inputSchema.
       for (const tool of tools) {
@@ -528,6 +530,40 @@ describe('MCP server', async () => {
       assert.equal(result.known_prs, 1);
       assert.equal(result.known_security_alerts, 3);
       assert.equal(result.filter, 'high');
+    });
+
+    it('get_work_orders filters by priority and counts causes', async () => {
+      const orders = [
+        { id: 'wo-1', key: 'repo-security:alpha', cause: 'repo-security', title: 't', priority: 'high', station: 'report-only', repos: ['alpha'], members: [{ type: 'open-vulnerability', repo: 'alpha' }], nextAction: 'x' },
+        { id: 'wo-2', key: 'single:policy-drift:beta', cause: 'single', title: 't', priority: 'medium', station: 'report-only', repos: ['beta'], members: [{ type: 'policy-drift', repo: 'beta' }], nextAction: 'y' },
+      ];
+      const files = { ...FIXTURE.files, 'snapshots/work-orders.json': { schema_version: 'v1', generated_at: '2026-09-26T07:00:00Z', orders } };
+      const high = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_work_orders', { min_priority: 'high' }));
+      assert.equal(high.total, 2);
+      assert.equal(high.shown, 1);
+      assert.deepEqual(high.byCause, { 'repo-security': 1, single: 1 });
+      assert.ok(high.staleness);
+      const none = await withIo({ git: fixtureGit() }, () => callTool('get_work_orders', {}));
+      assert.match(none.message, /could not be read/);
+    });
+
+    it('get_track_record summarises each class and refuses to call a failed read empty', async () => {
+      const entries = [];
+      for (let i = 0; i < 8; i++) entries.push({ id: `cloud:alpha#${i}`, ts: `2026-09-0${(i % 9) + 1}T00:00:00Z`, source: 'cloud', actionClass: 'apply:codeowners', outcome: 'accepted-unchanged', repo: 'alpha', item: String(i) });
+      entries.push({ id: 'local:x', ts: '2026-09-10T00:00:00Z', source: 'local', actionClass: 'release-merge', outcome: 'accepted-unchanged' });
+      entries.push({ id: 'bogus', ts: 'never', source: 'x', actionClass: 'nope', outcome: 'maybe' });
+      const files = { ...FIXTURE.files, 'snapshots/track-record.json': { schema_version: 'v1', entries } };
+      const all = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_track_record', {}));
+      assert.equal(all.total, 9, 'an invalid entry is not counted');
+      assert.equal(all.classes['apply:codeowners'].ready, true);
+      assert.equal(all.classes['release-merge'].ready, false);
+      assert.ok(all.staleness, 'reads the data branch, so it carries the envelope');
+      const one = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_track_record', { action_class: 'apply:codeowners' }));
+      assert.equal(one.recent.length, 8);
+      const missing = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_track_record', { action_class: 'apply:none' }));
+      assert.match(missing.error, /no entries/);
+      const none = await withIo({ git: fixtureGit() }, () => callTool('get_track_record', {}));
+      assert.match(none.message, /could not be read/);
     });
 
     it('get_watchlist projects each item including its target and hold-back reason', () => {

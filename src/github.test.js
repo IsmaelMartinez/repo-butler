@@ -125,6 +125,26 @@ describe('createClient — putFile', () => {
   beforeEach(() => { originalFetch = globalThis.fetch; });
   afterEach(() => { globalThis.fetch = originalFetch; });
 
+  it('strict: writes against the given sha only, never looks one up, and reports a conflict', async () => {
+    const requests = [];
+    globalThis.fetch = mock.fn(async (url, init) => {
+      const method = init?.method ?? 'GET';
+      requests.push({ method, body: init?.body ? JSON.parse(init.body) : null });
+      return method === 'PUT' ? errorResponse(409, 'does not match') : jsonResponse({ sha: 'fresh' });
+    });
+    const gh = createClient('tok');
+    await assert.rejects(
+      () => gh.putFile('o', 'r', 'ledger.json', 'x', { branch: 'data', sha: 'read-sha', strict: true }),
+      err => err.code === 'CONFLICT',
+    );
+    assert.deepEqual(requests.map(r => r.method), ['PUT'], 'one PUT, no sha lookup, no retry');
+    assert.equal(requests[0].body.sha, 'read-sha');
+    // Creating a file that must not exist yet sends no sha at all.
+    requests.length = 0;
+    await assert.rejects(() => gh.putFile('o', 'r', 'new.json', 'x', { branch: 'data', strict: true }), err => err.code === 'CONFLICT');
+    assert.deepEqual(requests.map(r => [r.method, r.body?.sha]), [['PUT', undefined]]);
+  });
+
   it('omits sha when the file does not exist (404 on read)', async () => {
     const requests = [];
     globalThis.fetch = mock.fn(async (url, init) => {

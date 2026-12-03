@@ -19,6 +19,10 @@ export { releaseCommands };
 import { eligibleRepos, listOpenPRs } from './governance-repos.js';
 import { detectTierChanges } from './tier-change.js';
 import { buildPortfolioSnapshot, isoWeekKey } from './store.js';
+import { stationFor } from './factory.js';
+import { runTrackRecord } from './track-record.js';
+import { buildWorkOrders, WORK_ORDERS_PATH } from './work-orders.js';
+import { detectOwnerMoves } from './owner-move.js';
 
 // Thin orchestration wrapper: enriches portfolio details, runs all detectors,
 // runs the dependabot audit, and persists findings to the data branch.
@@ -157,10 +161,27 @@ export async function runGovernance(context) {
     console.log(`Release advice: ${releases.map(f => `${f.repo} ${f.verdict}`).join(', ')}.`);
   }
 
+  // Factory Phase 3 (ADR-016): items whose next move is the owner's. Ships in
+  // soak, so its findings are report-only until owner-move.dispatch is true.
+  // Wrapped like the audits above, for the same reason.
+  // portfolio.repos only, never privateRepos (see the private-repo section of
+  // AGENTS.md and the guard in governance.test.js).
+  const ownerMoves = await detectOwnerMoves(gh, owner, portfolio.repos, { openPRs, config })
+    .catch(err => { console.error(`Owner-move detection failed: ${err.message}`); return { findings: [], unread: [] }; });
+  if (ownerMoves.findings.length > 0) {
+    context.governanceFindings.push(...ownerMoves.findings);
+    console.log(`Owner move: ${ownerMoves.findings.reduce((n, f) => n + f.items.length, 0)} item(s) across ${ownerMoves.findings.length} repo(s)${ownerMoves.unread.length ? `; ${ownerMoves.unread.length} repo(s) unread` : ''}.`);
+  }
+
   // Attach the portable remediation-plan contract (ADR-007) to every finding
   // before persisting, so the MCP tool, dashboard, and apply phase all read the
   // executor hint and change spec.
   context.governanceFindings = attachRemediationPlans(context.governanceFindings);
+
+  // ADR-016: the owner reads causes, not rows. A partition of the findings,
+  // so grouping can never hide one.
+  context.workOrders = buildWorkOrders(context.governanceFindings);
+  console.log(`Work orders: ${context.workOrders.length} from ${context.governanceFindings.length} findings.`);
 
   if (store) {
     // Read the prior weekly governance snapshot BEFORE writeGovernanceWeekly
@@ -182,6 +203,18 @@ export async function runGovernance(context) {
     // the current portfolio state. Otherwise stale findings linger after
     // remediation and the dashboard/MCP/apply read out-of-date data.
     await store.writeGovernanceFindings(context.governanceFindings);
+
+    // Written whole every run, even empty, like the findings. A failure is
+    // logged and costs only this file: the findings are already written.
+    if (store.writeJSON) {
+      await store.writeJSON(WORK_ORDERS_PATH, { schema_version: 'v1', generated_at: new Date().toISOString(), orders: context.workOrders })
+        .catch(err => console.error(`Work orders not written (${err.status ?? err.name}).`));
+    }
+
+    // ADR-016: record how the owner judged the butler's own PRs. After the
+    // findings write, and never throwing, so it cannot cost the phase its
+    // findings. portfolio.repos only: these names reach a public branch.
+    await runTrackRecord({ gh, owner, repos: portfolio.repos, store });
   }
 }
 
@@ -810,6 +843,10 @@ export function detectOpenVulnerabilities(repos, details, { stuckSecurityPRs = [
       // Only dependabot-sourced findings carry the annotation — for a
       // code-scanning/secret-only finding the field is irrelevant and omitted.
       ...(dependabotSourced ? { autofixEnabled } : {}),
+      // Paused reads as autofixEnabled false, but the dependabot-security
+      // action skips a paused repo by design (a deliberate state), so the
+      // routing table needs to tell the two apart (ADR-016).
+      ...(dependabotSourced && d.autofix?.paused === true ? { autofixPaused: true } : {}),
       ...(fixInFlight !== undefined ? { fixInFlight } : {}),
       // What is missing when the evidence was read and says "not in flight".
       // A stalled alert or stuck fix makes it false even when the evidence was
@@ -1149,6 +1186,27 @@ export function buildRemediationPlan(finding) {
         commands: adviceCommands(finding),
       };
     }
+    case 'owner-move': {
+      const items = finding.items || [];
+      const stale = finding.authorStale || [];
+      const reasons = {};
+      for (const i of items) reasons[i.reason] = (reasons[i.reason] || 0) + 1;
+      const oldest = items.reduce((max, i) => Math.max(max, i.waitingDays || 0), 0);
+      const breakdown = Object.entries(reasons).map(([r, n]) => `${n} ${r}`).join(', ');
+      // executor 'manual': the worker skill drafts, the owner sends. Every
+      // reply, review, label and nudge stays a per-item yes (factory design
+      // anti-goals); the station is report-only while the detector soaks.
+      return {
+        executor: 'manual',
+        targetFiles: [],
+        intent: items.length
+          ? `Answer ${items.length} item(s) waiting on the owner in ${finding.repo}`
+          : `Consider nudging ${stale.length} quiet PR author(s) in ${finding.repo}`,
+        rationale: `${items.length ? `${items.length} open item(s) where the next move is the owner's (${breakdown}; oldest ${oldest} days).` : 'Nothing waits on the owner.'}${stale.length ? ` ${stale.length} PR(s) wait on their author, silent for over the author-stale threshold.` : ''}${finding.unreadItems ? ` ${finding.unreadItems} item(s) could not be read and are not listed.` : ''}${finding.soak !== false ? ' Soaking: report-only until owner-move.dispatch is true.' : ''}`,
+        acceptanceCriteria: ['Each listed item has a reply, review or decision from the owner'],
+        ...(typeof finding.worker === 'string' ? { worker: finding.worker } : {}),
+      };
+    }
     default:
       return {
         executor: 'manual',
@@ -1168,5 +1226,9 @@ export function buildRemediationPlan(finding) {
  */
 export function attachRemediationPlans(findings) {
   if (!Array.isArray(findings)) return [];
-  return findings.map(f => ({ ...f, remediation: buildRemediationPlan(f) }));
+  return findings.map(f => {
+    const plan = buildRemediationPlan(f);
+    // ADR-016: the station is read from the routing table, never decided here.
+    return { ...f, remediation: { ...plan, station: stationFor(f, plan) } };
+  });
 }

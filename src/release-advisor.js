@@ -74,7 +74,10 @@ function plain(text, max = 80) {
 const SUBJECT = /^([A-Za-z]+)(?:\(([^()]*)\))?(!)?:[ \t]*(.+)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE:/m;
 const PR_SUFFIX = / \(#\d+\)$/;
-const NOISE_SCOPES = new Set(['deps', 'deps-dev', 'docs', 'ci', 'test', 'tests', 'release', 'main']);
+// release-please's own `chore(main): release x` is noise by its type already,
+// so `main` is not a noise scope: `feat(main): ...` in a repo that scopes by
+// package is a real feature.
+const NOISE_SCOPES = new Set(['deps', 'deps-dev', 'docs', 'ci', 'test', 'tests', 'release']);
 
 /**
  * Classify one conventional commit. `kind` is 'feature', 'fix' (fix, perf,
@@ -412,7 +415,9 @@ async function readReleaseReady(gh, owner, repo) {
   }
 }
 
-const labelNames = issue => (Array.isArray(issue?.labels) ? issue.labels.map(l => (typeof l === 'string' ? l : l?.name)) : []);
+// Lowercased: GitHub label names are case-insensitive (`Bug` and `bug` are
+// one label), so a repo that capitalises its labels is read the same way.
+const labelNames = issue => (Array.isArray(issue?.labels) ? issue.labels.map(l => (typeof l === 'string' ? l : l?.name)).filter(n => typeof n === 'string').map(n => n.toLowerCase()) : []);
 
 /**
  * Everything the advisor says about one open release PR, read live. Null when

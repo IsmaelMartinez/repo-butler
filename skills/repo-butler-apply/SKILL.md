@@ -111,7 +111,7 @@ The single glyph between the cuffs `( | X | )` is the tray's content slot: `o` f
 +================================================================+
 ```
 
-7. After rendering, ask the user which tray to action. Lowercase the reply and trim whitespace. `template` actions the template tray (Section A). `agent` actions the agent tray (Section B). `local` goes straight to Section D: local cleanup only, with no governance write and no `gh` identity check, because it touches nothing on GitHub. `release` goes to the release-advice part of Section C, after the step 8 identity check, and touches no other manual finding. Anything else — including `none`, `manual`, `no` — means abort: Reginald replies "Very good, sir. The tray remains on the sideboard." and stops. The governance manual tray is never actioned; it is presented for the owner's own attention. Local hygiene (Section D) is the one exception: its commands may be run item by item, each on its own yes. After Section A or B finishes, offer Section D too, if step 1b found anything.
+7. After rendering, ask the user which tray to action. Lowercase the reply and trim whitespace. `template` actions the template tray (Section A). `agent` actions the agent tray (Section B). `local` goes straight to Section D: local cleanup only, with no governance write and no `gh` identity check, because it touches nothing on GitHub. `release` goes to the release-advice part of Section C, after the step 8 identity check, and touches no other manual finding. `owner` goes to the owner-move part of Section C, after the same identity check, and only for findings whose `soak` is `false`; while every owner-move finding is still soaking, Reginald says so and stops. Anything else — including `none`, `manual`, `no` — means abort: Reginald replies "Very good, sir. The tray remains on the sideboard." and stops. The governance manual tray is never actioned; it is presented for the owner's own attention. Local hygiene (Section D) is the one exception: its commands may be run item by item, each on its own yes. After Section A or B finishes, offer Section D too, if step 1b found anything.
 
 8. Before any write, verify the active `gh` identity matches `$OWNER`. If `gh` is signed in as someone else, render the abort comic below and stop without dispatching or drafting:
 
@@ -252,11 +252,17 @@ B4. Render one closing panel summarising the PRs opened (and any that failed), w
 
 ## Section C — Manual tray (for your own hand)
 
-If the overview showed manual findings, list them plainly after the actioned tray's closing panel so the owner knows what awaits their judgement — the finding `type`, the affected `repo`, and the `intent`. Do not automate them and do not prompt to action them, except for the note and commands a `release-advice` finding carries (below); they are licence choices, policy drift, stale-Dependabot queues, and open-vulnerability states that Reginald will not presume to settle.
+If the overview showed manual findings, list them plainly after the actioned tray's closing panel so the owner knows what awaits their judgement — the finding `type`, the affected `repo`, and the `intent`. Do not automate them and do not prompt to action them, except for the note and commands a `release-advice` finding carries, and the worker dispatch of an `owner-move` finding that is no longer soaking (both below); they are licence choices, policy drift, stale-Dependabot queues, and open-vulnerability states that Reginald will not presume to settle.
 
 One manual finding has a settings-write remediation the owner may run deliberately, but Reginald never triggers it from this skill. For an `open-vulnerability` finding whose `sources` includes `dependabot`, GitHub can open the fix PRs itself once **automated security updates** are enabled. That is the ADR-012 settings write — manual-dispatch only, off every scheduled/auto path by construction, and dry-run by default. Mention it as an option ("this one can be remediated by enabling Dependabot security updates: dispatch Governance Apply with `tools=dependabot-security dry-run=false`"), but leave the decision — and the dispatch — to the owner. Code-scanning and secret-scanning open-vulnerability findings have no such switch (they need a code change or a secret rotation) and stay purely manual.
 
 Such a finding now carries an `autofixEnabled` field (ADR-012 Phase 3, dependabot-sourced only): `true` means GitHub's automated security fixes are already opening the bump PRs — the remediation is **in flight**, so there is nothing to dispatch; `false` means they are **not driven** and the `dependabot-security` dispatch above is the lever; `null` means the state was unreadable. When it is already `true`, say so and do not offer the enable dispatch. The reversal is `tools=dependabot-security-off dry-run=false` — it issues the ADR-012 `DELETE`, disabling the setting on the same dependabot-sourced targets. Reversal is **partial**: it reverts the *setting only*, never closing any bump PR GitHub already opened, and it leaves vulnerability-alerts on. Like the enable path it is manual-dispatch only, off every scheduled/auto path by construction, and dry-run by default — offer it only if the owner asks to turn autofix back off, and leave the dispatch to them.
+
+### Work orders and owner moves (ADR-016)
+
+Every finding carries `remediation.station`, read from the factory routing table, and the MCP `get_work_orders` tool groups the findings by cause. When listing this tray, prefer the work orders: one line per order, with its `nextAction`, rather than one line per finding. Several findings with one cause are one decision for the owner.
+
+An `owner-move` finding lists the open issues and PRs whose next move is the owner's, by number, reason and days waiting, plus `authorStale` PRs that wait on their author. While its `soak` is `true` (the default, until `owner-move: dispatch: true` in `.github/roadmap.yml`), list it and stop: the soak exists so the owner can compare a week of it against a manual sweep before anything is dispatched. When `soak` is `false` and the station is `worker-skill`, offer to run the skill named in `remediation.worker` on that repo's item numbers, one repo at a time. The worker drafts. Every reply, review, label and nudge is shown to the owner and sent only on their yes for that item; none of them ever graduates. Record each one with `node "$HYGIENE" record owner-move owner-move-reply <repo> <number> <outcome>`.
 
 ### Release advice (`release-advice`)
 
@@ -303,7 +309,7 @@ node "$HYGIENE" record release-advice release-reopen-for-ci <repo> <number> <out
 
 ## Section D — Local hygiene (worktrees and stashes)
 
-The pipeline cannot see this machine, so the worktrees and stashes that agent sessions leave behind are audited locally and never reach the data branch (factory design, `docs/superpowers/specs/2026-11-06-agentic-factory-design.md`, sections 4 to 6). Run this at step 1b, before any governance exit, so local cleanup never waits on the ledger:
+The pipeline cannot see this machine, so the worktrees and stashes that agent sessions leave behind are audited locally and never reach the data branch (factory design, `docs/superpowers/specs/2026-11-06-agentic-factory-design.md`, sections 4 to 6). Only the approvals record leaves this machine, without paths or private repo names (ADR-016). Run this at step 1b, before any governance exit, so local cleanup never waits on the ledger:
 
 ```bash
 [ -f "$HOME/.config/repo-butler/config.sh" ] && . "$HOME/.config/repo-butler/config.sh"
@@ -347,7 +353,9 @@ Only `prune-merged-worktree` can ever graduate, and its streak must be earned by
 - `rejected`, when the owner said no;
 - `skipped`, when the item was passed over.
 
-Graduation. `node "$HYGIENE" streak prune-merged-worktree` prints `{ streak, eligible, graduated }`. Prune commands may run without a per-item yes only when both conditions hold:
+`record` appends to a local outbox and then syncs it to the shared track record on the data branch (ADR-016), which is where the streak is read from. It prints a one-line sync status on stderr. A failed sync keeps the entry in the outbox, and `node "$HYGIENE" sync` retries it; say so if it failed, but do not block on it. The shared record keeps no worktree path and no private repo name: a local-guarded class keeps neither, and any other class keeps a repo only when it is in the public portfolio. `get_track_record` over MCP shows every class, the cloud apply classes included.
+
+Graduation. `node "$HYGIENE" streak prune-merged-worktree` prints `{ streak, eligible, graduated, shared }`. `graduated` is never true when `shared` is false, because the shared record could not be read. Prune commands may run without a per-item yes only when both conditions hold:
 
 - `graduated` is true (8 consecutive unchanged accepts);
 - the owner has listed the class in `REPO_BUTLER_GRADUATED` in `~/.config/repo-butler/config.sh`.

@@ -15,10 +15,10 @@ async function loadSchema(filename) {
 // --- Test 1: Schema files are valid JSON with required meta-fields ---
 
 describe('Schema files are valid JSON', () => {
-  it('all six schema files parse and have required top-level fields', async () => {
+  it('all schema files parse and have required top-level fields', async () => {
     const files = await readdir(SCHEMA_DIR);
     const jsonFiles = files.filter(f => f.endsWith('.json'));
-    assert.equal(jsonFiles.length, 7, `expected 7 schema files, found ${jsonFiles.length}`);
+    assert.equal(jsonFiles.length, 9, `expected 9 schema files, found ${jsonFiles.length}`);
 
     for (const file of jsonFiles) {
       const schema = await loadSchema(file);
@@ -301,6 +301,7 @@ describe('governance-finding schema matches buildRemediationPlan output', () => 
       { type: 'security-pr-stuck', repo: 'repo-j', stuckPRs: [{ number: 12, age: 9, package: 'lodash', alerts: [4], severity: 'high', state: 'ci-red', majorBump: false, draft: false }] },
       { type: 'release-advice', repo: 'repo-k', owner: 'o', number: 3189, version: '2.31.0', verdict: 'good-moment', reason: '2 features have waited 7 days; this repo usually ships every 7.', since: '2026-11-20', daysSinceRelease: 7, gapDays: 7, state: 'ci-not-triggered', headSha: 'a'.repeat(40), mergeMethod: 'squash', priority: 'medium' },
       { type: 'stalled-alert', repo: 'repo-h', alerts: [{ number: 153, package: 'http-proxy-middleware', ecosystem: 'npm', manifestPath: 'docs-site/package-lock.json', severity: 'medium', ageDays: 35, classification: 'reachable-by-update', detail: 'refresh the lockfile instead' }] },
+      { type: 'owner-move', repo: 'repo-l', items: [{ kind: 'issue', number: 3172, reason: 'reporter-replied', waitingDays: 3, labels: ['bug'] }], authorStale: [], worker: 'pr-maintainer', soak: true, priority: 'high' },
     ];
 
     // Every type the schema admits must appear above, or its remediation plan
@@ -398,5 +399,39 @@ describe('governance-finding schema matches buildRemediationPlan output', () => 
     const unguarded = buildRemediationPlan({ type: 'automerge-unguarded', repo: 'r' });
     assert.equal(unguarded.executor, 'manual');
     assert.deepEqual(unguarded.targetFiles, []);
+  });
+});
+
+// --- ADR-016: the factory's data-branch files match what the code writes ---
+
+describe('factory schemas match their writers', () => {
+  it('every work-order and member field is declared', async () => {
+    const { buildWorkOrders } = await import('./work-orders.js');
+    const { attachRemediationPlans } = await import('./governance.js');
+    const schema = await loadSchema('work-orders.v1.schema.json');
+    const order = schema.$defs.WorkOrder;
+    const orders = buildWorkOrders(attachRemediationPlans([
+      { type: 'open-vulnerability', repo: 'a', critical: 1, sources: ['dependabot'], priority: 'high' },
+      { type: 'stalled-alert', repo: 'a', alerts: [{ number: 1, package: 'p', ecosystem: 'npm', classification: 'disjoint-ranges' }], priority: 'medium' },
+      { type: 'stalled-alert', repo: 'b', alerts: [{ number: 2, package: 'p', ecosystem: 'npm', classification: 'disjoint-ranges' }], priority: 'medium' },
+      { type: 'standards-gap', tool: 'license', nonCompliant: ['a'], adoptionRate: 0.5, priority: 'low' },
+      { type: 'release-advice', repo: 'a', number: 3, verdict: 'wait', reason: 'r', state: 'unknown', priority: 'medium' },
+    ]));
+    for (const o of orders) {
+      for (const k of order.required) assert.ok(k in o, `missing ${k}`);
+      for (const k of Object.keys(o)) assert.ok(k in order.properties, `undeclared ${k}`);
+      assert.ok(order.properties.cause.enum.includes(o.cause));
+      assert.match(o.id, new RegExp(order.properties.id.pattern));
+      for (const m of o.members) for (const k of Object.keys(m)) assert.ok(k in order.properties.members.items.properties, `undeclared member field ${k}`);
+    }
+  });
+
+  it('every track-record field and outcome is declared', async () => {
+    const { OUTCOMES, MAX_ENTRIES } = await import('./track-record.js');
+    const schema = await loadSchema('track-record.v1.schema.json');
+    const entry = schema.$defs.Entry;
+    assert.deepEqual([...entry.properties.outcome.enum].sort(), [...OUTCOMES].sort());
+    assert.equal(schema.properties.entries.maxItems, MAX_ENTRIES);
+    assert.deepEqual(Object.keys(entry.properties).sort(), ['actionClass', 'findingType', 'id', 'item', 'outcome', 'repo', 'source', 'ts']);
   });
 });

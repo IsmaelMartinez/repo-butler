@@ -175,6 +175,19 @@ describe('stalled-alert — the three trigger conditions', () => {
     assert.deepEqual(await detectStalledAlerts(gh, 'acme', REPOS), []);
   });
 
+  it('stalled-alert: critical and high alerts wait 3 days, medium waits 14', async () => {
+    const at = (severity, ageDays) => makeGh({ alerts: { 'repo-a': [makeAlert({ severity, ageDays })] } });
+    // The sound3fy case: a critical alert a lockfile refresh would fix, 4 days old.
+    const [critical] = await detectStalledAlerts(at('critical', 4), 'acme', REPOS);
+    assert.equal(critical.alerts[0].severity, 'critical');
+    assert.equal(critical.priority, 'high');
+    assert.equal((await detectStalledAlerts(at('high', 4), 'acme', REPOS)).length, 1);
+    assert.deepEqual(await detectStalledAlerts(at('critical', 3), 'acme', REPOS), [], 'day 3 is still inside the wait');
+    assert.deepEqual(await detectStalledAlerts(at('medium', 4), 'acme', REPOS), [], 'medium keeps the fortnight');
+    // A caller's shorter general threshold is never lengthened for urgent alerts.
+    assert.equal((await detectStalledAlerts(at('high', 2), 'acme', REPOS, { thresholdDays: 1 })).length, 1);
+  });
+
   it('stalled-alert: an alert below the severity floor is not reported', async () => {
     const gh = makeGh({ alerts: { 'repo-a': [makeAlert({ severity: 'low' })] } });
     assert.deepEqual(await detectStalledAlerts(gh, 'acme', REPOS), []);

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IsmaelMartinez/repo-butler/schemas/v1/work-orders.v1.schema.json",
+  "title": "WorkOrders",
+  "description": "Governance findings partitioned by cause (ADR-016 section 4), written whole each GOVERNANCE run to snapshots/work-orders.json on the repo-butler-data branch by buildWorkOrders() in src/work-orders.js. Every finding, and every alert of a stalled-alert finding, is a member of exactly one order. Served by the MCP get_work_orders tool.",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "orders"],
+  "properties": {
+    "schema_version": { "const": "v1" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "orders": { "type": "array", "items": { "$ref": "#/$defs/WorkOrder" } }
+  },
+  "$defs": {
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "type": "object",
+      "required": ["id", "key", "cause", "title", "priority", "station", "repos", "members", "nextAction"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^wo-[0-9a-f]{12}$", "description": "Stable across runs while the cause holds: a hash of the key." },
+        "key": { "type": "string", "description": "The cause key, e.g. repo-security:<repo>, dependency:<ecosystem>/<package>/<classification>, release-ci:<state>, or single:<type>:<scope>." },
+        "cause": { "type": "string", "enum": ["repo-security", "dependency", "release-ci", "single"] },
+        "title": { "type": "string" },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"], "description": "The most urgent member's priority." },
+        "station": { "type": "string", "description": "The lead member's remediation.station (see governance-finding.v1 RemediationPlan.station)." },
+        "repos": { "type": "array", "items": { "type": "string" } },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "type": "string", "description": "The member finding's type." },
+              "repo": { "type": "string" },
+              "tool": { "type": "string" },
+              "number": { "type": "integer" },
+              "alerts": { "type": "array", "items": { "type": "integer" }, "description": "stalled-alert only: the alert numbers of that finding covered by this order." }
+            }
+          }
+        },
+        "nextAction": { "type": "string", "description": "What to do once, for every member." }
+      }
+    }
+  }
+}
