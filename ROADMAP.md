@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-02
+**Last Updated:** 2026-12-03
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -90,6 +90,8 @@ Pagination fix for GitHub check-runs in prCiState and prCiGreen shipped 2026-11-
 Security review hardening shipped 2026-11-22 (PR #515). Addresses validator bypasses, monitor workflow security, and execution timeouts to ensure the agent executes safely within its autonomous environment.
 
 Release advisor replaces the release-pending detector shipped 2026-12-02 (PR #514). Upgrades the governance and internal agent mechanics, enhancing how the agent evaluates release readiness in alignment with its continuous roadmap planning mandate.
+
+Routing table, shared track record, and per-cause work orders shipped 2026-12-03 (PR #518). Implements Phase 3 of ADR-016, advancing the factory routing capabilities for the agent's internal mechanics and owner-move handling.
 
 ---
 
