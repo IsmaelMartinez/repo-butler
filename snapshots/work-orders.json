@@ -1,0 +1,119 @@
+{
+  "schema_version": "v1",
+  "generated_at": "2026-12-03T12:47:23.125Z",
+  "orders": [
+    {
+      "id": "wo-a9b8077c932d",
+      "key": "repo-security:teams-for-linux",
+      "cause": "repo-security",
+      "title": "teams-for-linux: 1 critical, 22 high security alert(s)",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "open-vulnerability",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 22 high alert(s) in teams-for-linux."
+    },
+    {
+      "id": "wo-f0cc41b905d2",
+      "key": "single:release-advice:teams-for-linux:3270",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.34.0: release now",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3270
+        }
+      ],
+      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open."
+    },
+    {
+      "id": "wo-e6fbc3417934",
+      "key": "single:tier-regression:teams-for-linux",
+      "cause": "single",
+      "title": "Restore teams-for-linux to gold",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "tier-regression",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "Health tier regressed from gold to silver since 2026-W48."
+    },
+    {
+      "id": "wo-d08362b22941",
+      "key": "single:tier-uplift:teams-for-linux",
+      "cause": "single",
+      "title": "Uplift teams-for-linux from silver to gold",
+      "priority": "high",
+      "station": "agent-pr",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "tier-uplift",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "2 check(s) block gold: Fewer than 10 open bugs, Zero critical/high security findings."
+    },
+    {
+      "id": "wo-1bcab47f816e",
+      "key": "single:stalled-alert:yourear",
+      "cause": "single",
+      "title": "Unblock 1 stalled Dependabot alert(s) in yourear",
+      "priority": "medium",
+      "station": "report-only",
+      "repos": [
+        "yourear"
+      ],
+      "members": [
+        {
+          "type": "stalled-alert",
+          "repo": "yourear",
+          "alerts": [
+            94
+          ]
+        }
+      ],
+      "nextAction": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 24 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+    },
+    {
+      "id": "wo-67f506bcb362",
+      "key": "single:release-advice:delegate-local:692",
+      "cause": "single",
+      "title": "Release advice for delegate-local 0.51.2: nothing to ship",
+      "priority": "low",
+      "station": "report-only",
+      "repos": [
+        "delegate-local"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "delegate-local",
+          "number": 692
+        }
+      ],
+      "nextAction": "Only docs, chores or dependency bumps are waiting."
+    }
+  ]
+}
