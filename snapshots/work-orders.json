@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-04T08:51:25.583Z",
+  "generated_at": "2026-12-04T19:33:47.832Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
@@ -37,7 +37,7 @@
           "number": 3270
         }
       ],
-      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 6 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 7 day(s); 1 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-e6fbc3417934",
