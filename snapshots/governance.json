@@ -64,7 +64,7 @@
         "ecosystem": "npm",
         "manifestPath": "package-lock.json",
         "severity": "medium",
-        "ageDays": 29,
+        "ageDays": 30,
         "classification": "disjoint-ranges",
         "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
       }
@@ -74,7 +74,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 1 stalled Dependabot alert(s) in teams-for-linux",
-      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 29 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 30 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
@@ -169,7 +169,7 @@
     "verdict": "release-now",
     "reason": "A security fix is in code that ships: ws (high).",
     "goodMomentInDays": null,
-    "daysSinceRelease": 6,
+    "daysSinceRelease": 7,
     "gapDays": 6,
     "gapSource": "history",
     "features": 3,
@@ -188,7 +188,7 @@
     "lifecycle": {
       "prerelease": {
         "tag": "v2.33.1",
-        "days": 6
+        "days": 7
       },
       "releaseReadyOpen": 1
     },
@@ -198,7 +198,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.34.0: release now",
-      "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 6 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 7 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3270"
       ],
