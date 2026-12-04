@@ -212,17 +212,17 @@
     "teams-for-linux": {
       "id": 151476958,
       "open_issues": 26,
-      "open_bugs": 14,
-      "commits_6mo": 402,
-      "stars": 5279,
+      "open_bugs": 13,
+      "commits_6mo": 415,
+      "stars": 5281,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9583333333333334,
+      "ciPassRate": 1,
       "vulns": {
-        "count": 29,
+        "count": 25,
         "critical": 1,
-        "high": 22,
-        "medium": 6,
+        "high": 21,
+        "medium": 3,
         "low": 0,
         "max_severity": "critical"
       },
@@ -239,15 +239,15 @@
       },
       "ci": 20,
       "released_at": "2026-11-27T17:45:51Z",
-      "pushed_at": "2026-12-03T04:29:57Z",
+      "pushed_at": "2026-12-04T08:24:19Z",
       "traffic": {
         "views_14d": {
-          "count": 9314,
-          "uniques": 4066
+          "count": 9655,
+          "uniques": 4013
         },
         "clones_14d": {
-          "count": 13697,
-          "uniques": 775
+          "count": 14669,
+          "uniques": 822
         }
       },
       "computed": {
@@ -343,15 +343,15 @@
       },
       "ci": 11,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-03T06:17:08Z",
+      "pushed_at": "2026-12-04T07:35:37Z",
       "traffic": {
         "views_14d": {
-          "count": 13,
-          "uniques": 6
+          "count": 17,
+          "uniques": 7
         },
         "clones_14d": {
-          "count": 680,
-          "uniques": 223
+          "count": 651,
+          "uniques": 211
         }
       },
       "computed": {
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-03T12:48:22Z",
+      "pushed_at": "2026-12-03T14:00:15Z",
       "traffic": {
         "views_14d": {
-          "count": 10,
-          "uniques": 6
+          "count": 11,
+          "uniques": 7
         },
         "clones_14d": {
-          "count": 1674,
-          "uniques": 524
+          "count": 1718,
+          "uniques": 531
         }
       },
       "computed": {
