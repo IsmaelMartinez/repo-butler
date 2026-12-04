@@ -32,7 +32,7 @@
       "type": "open-vulnerability",
       "repo": "teams-for-linux",
       "critical": 1,
-      "high": 22,
+      "high": 21,
       "secretScanning": 0,
       "sources": [
         "dependabot"
@@ -41,16 +41,43 @@
       "priority": "high",
       "autofixEnabled": true,
       "fixInFlight": false,
-      "unaddressedAlerts": 21,
+      "unaddressedAlerts": 22,
       "unpatchedAlerts": 0,
-      "unverifiedAlerts": 1,
+      "alertStalled": true,
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
         "intent": "Remediate open security alerts in teams-for-linux",
-        "rationale": "1 critical / 22 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 21 alert(s); 1 alert(s) have a fix PR whose lockfile could not be verified.",
+        "rationale": "1 critical / 21 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 22 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
         "acceptanceCriteria": [
           "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
+        ],
+        "station": "report-only"
+      }
+    },
+    {
+      "type": "stalled-alert",
+      "repo": "teams-for-linux",
+      "alerts": [
+        {
+          "number": 309,
+          "package": "minimatch",
+          "ecosystem": "npm",
+          "manifestPath": "package-lock.json",
+          "severity": "medium",
+          "ageDays": 29,
+          "classification": "disjoint-ranges",
+          "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
+        }
+      ],
+      "priority": "medium",
+      "remediation": {
+        "executor": "manual",
+        "targetFiles": [],
+        "intent": "Unblock 1 stalled Dependabot alert(s) in teams-for-linux",
+        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 29 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "acceptanceCriteria": [
+          "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
         "station": "report-only"
       }
@@ -65,7 +92,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 24,
+          "ageDays": 25,
           "classification": "disjoint-ranges",
           "detail": "minimatch@11.0.1 sits outside the major line declared by filelist@^5.0.1, glob@^10.1.1; an override would force a major bump"
         }
@@ -75,7 +102,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Unblock 1 stalled Dependabot alert(s) in yourear",
-        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 24 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 25 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -109,7 +136,7 @@
       "verdict": "quiet",
       "reason": "Only docs, chores or dependency bumps are waiting.",
       "goodMomentInDays": null,
-      "daysSinceRelease": 26,
+      "daysSinceRelease": 27,
       "gapDays": 3,
       "gapSource": "history",
       "features": 0,
@@ -143,11 +170,11 @@
       "verdict": "release-now",
       "reason": "A security fix is in code that ships: ws (high).",
       "goodMomentInDays": null,
-      "daysSinceRelease": 5,
+      "daysSinceRelease": 6,
       "gapDays": 6,
       "gapSource": "history",
-      "features": 2,
-      "fixes": 1,
+      "features": 3,
+      "fixes": 3,
       "security": [
         {
           "package": "ws",
@@ -157,12 +184,12 @@
       "regressionIssues": [],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "6ef2db61f4b4d7f39e3bef72e1f359173c47b324",
+      "headSha": "78fad905fdd34342e96f23d8215f4f65e2f7e9da",
       "mergeMethod": "squash",
       "lifecycle": {
         "prerelease": {
           "tag": "v2.33.1",
-          "days": 5
+          "days": 6
         },
         "releaseReadyOpen": 1
       },
@@ -172,7 +199,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.34.0: release now",
-        "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+        "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 6 day(s); 1 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3270"
         ],
