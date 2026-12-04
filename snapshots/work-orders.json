@@ -1,12 +1,12 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-03T13:03:53.761Z",
+  "generated_at": "2026-12-04T08:51:25.583Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
-      "title": "teams-for-linux: 1 critical, 22 high security alert(s)",
+      "title": "teams-for-linux: 1 critical, 21 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -18,7 +18,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 22 high alert(s) in teams-for-linux."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 21 high alert(s) in teams-for-linux."
     },
     {
       "id": "wo-f0cc41b905d2",
@@ -37,7 +37,7 @@
           "number": 3270
         }
       ],
-      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 6 day(s); 1 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-e6fbc3417934",
@@ -76,16 +76,24 @@
       "nextAction": "2 check(s) block gold: Fewer than 10 open bugs, Zero critical/high security findings."
     },
     {
-      "id": "wo-1bcab47f816e",
-      "key": "single:stalled-alert:yourear",
-      "cause": "single",
-      "title": "Unblock 1 stalled Dependabot alert(s) in yourear",
+      "id": "wo-b75f74e0e9ae",
+      "key": "dependency:npm/minimatch/disjoint-ranges",
+      "cause": "dependency",
+      "title": "minimatch (npm, disjoint-ranges) stalled in 2 repos",
       "priority": "medium",
       "station": "report-only",
       "repos": [
+        "teams-for-linux",
         "yourear"
       ],
       "members": [
+        {
+          "type": "stalled-alert",
+          "repo": "teams-for-linux",
+          "alerts": [
+            309
+          ]
+        },
         {
           "type": "stalled-alert",
           "repo": "yourear",
@@ -94,7 +102,7 @@
           ]
         }
       ],
-      "nextAction": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 24 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "One decision covers all 2 repos: no update reaches the patch, because the parents pin an older major. If it is dev-only, dismiss it with that reason in each repo; otherwise wait for the parents or override."
     },
     {
       "id": "wo-67f506bcb362",
