@@ -211,10 +211,10 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 26,
-      "open_bugs": 13,
+      "open_issues": 28,
+      "open_bugs": 15,
       "commits_6mo": 415,
-      "stars": 5281,
+      "stars": 5282,
       "license": "GPL-3.0",
       "communityHealth": 100,
       "ciPassRate": 1,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-03T14:00:15Z",
+      "pushed_at": "2026-12-04T09:20:39Z",
       "traffic": {
         "views_14d": {
           "count": 11,
