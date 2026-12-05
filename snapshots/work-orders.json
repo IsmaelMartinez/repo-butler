@@ -1,12 +1,12 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-05T02:12:24.952Z",
+  "generated_at": "2026-12-05T16:03:27.052Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
-      "title": "teams-for-linux: 1 critical, 21 high security alert(s)",
+      "title": "teams-for-linux: 1 critical, 23 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -18,26 +18,33 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 21 high alert(s) in teams-for-linux."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux."
     },
     {
-      "id": "wo-f0cc41b905d2",
-      "key": "single:release-advice:teams-for-linux:3270",
-      "cause": "single",
-      "title": "Release advice for teams-for-linux 2.34.0: release now",
+      "id": "wo-b3cb4bc8fcf4",
+      "key": "repo-security:yourear",
+      "cause": "repo-security",
+      "title": "yourear: 1 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
-        "teams-for-linux"
+        "yourear"
       ],
       "members": [
         {
-          "type": "release-advice",
-          "repo": "teams-for-linux",
-          "number": 3270
+          "type": "open-vulnerability",
+          "repo": "yourear"
+        },
+        {
+          "type": "tier-uplift",
+          "repo": "yourear"
+        },
+        {
+          "type": "tier-regression",
+          "repo": "yourear"
         }
       ],
-      "nextAction": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 7 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in yourear. That clears 2 other findings with it."
     },
     {
       "id": "wo-e6fbc3417934",
@@ -122,6 +129,25 @@
         }
       ],
       "nextAction": "Only docs, chores or dependency bumps are waiting."
+    },
+    {
+      "id": "wo-4166bf2bfbcc",
+      "key": "single:release-advice:teams-for-linux:3323",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.35.0: nothing to ship",
+      "priority": "low",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3323
+        }
+      ],
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.34.0 has been a pre-release for 0 day(s)."
     }
   ]
 }
