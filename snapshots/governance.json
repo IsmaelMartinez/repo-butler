@@ -1,6 +1,29 @@
 [
   {
     "type": "tier-uplift",
+    "repo": "yourear",
+    "currentTier": "silver",
+    "targetTier": "gold",
+    "failingChecks": [
+      {
+        "name": "Zero critical/high security findings",
+        "required_for": "gold"
+      }
+    ],
+    "priority": "high",
+    "remediation": {
+      "executor": "agent",
+      "targetFiles": [],
+      "intent": "Uplift yourear from silver to gold",
+      "rationale": "1 check(s) block gold: Zero critical/high security findings.",
+      "acceptanceCriteria": [
+        "Check \"Zero critical/high security findings\" passes"
+      ],
+      "station": "agent-pr"
+    }
+  },
+  {
+    "type": "tier-uplift",
     "repo": "teams-for-linux",
     "currentTier": "silver",
     "targetTier": "gold",
@@ -29,9 +52,36 @@
   },
   {
     "type": "open-vulnerability",
+    "repo": "yourear",
+    "critical": 0,
+    "high": 1,
+    "secretScanning": 0,
+    "sources": [
+      "dependabot"
+    ],
+    "max_severity": "high",
+    "priority": "medium",
+    "autofixEnabled": true,
+    "fixInFlight": false,
+    "unaddressedAlerts": 1,
+    "unpatchedAlerts": 0,
+    "alertStalled": true,
+    "remediation": {
+      "executor": "manual",
+      "targetFiles": [],
+      "intent": "Remediate open security alerts in yourear",
+      "rationale": "0 critical / 1 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 1 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
+      "acceptanceCriteria": [
+        "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
+      ],
+      "station": "report-only"
+    }
+  },
+  {
+    "type": "open-vulnerability",
     "repo": "teams-for-linux",
     "critical": 1,
-    "high": 21,
+    "high": 23,
     "secretScanning": 0,
     "sources": [
       "dependabot"
@@ -40,14 +90,14 @@
     "priority": "high",
     "autofixEnabled": true,
     "fixInFlight": false,
-    "unaddressedAlerts": 22,
+    "unaddressedAlerts": 24,
     "unpatchedAlerts": 0,
     "alertStalled": true,
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
       "intent": "Remediate open security alerts in teams-for-linux",
-      "rationale": "1 critical / 21 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 22 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
+      "rationale": "1 critical / 23 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 24 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
       "acceptanceCriteria": [
         "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
       ],
@@ -91,7 +141,7 @@
         "ecosystem": "npm",
         "manifestPath": "package-lock.json",
         "severity": "medium",
-        "ageDays": 25,
+        "ageDays": 26,
         "classification": "disjoint-ranges",
         "detail": "minimatch@11.0.1 sits outside the major line declared by filelist@^5.0.1, glob@^10.1.1; an override would force a major bump"
       }
@@ -101,9 +151,27 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 1 stalled Dependabot alert(s) in yourear",
-      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 25 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 26 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
+      ],
+      "station": "report-only"
+    }
+  },
+  {
+    "type": "tier-regression",
+    "repo": "yourear",
+    "previousTier": "gold",
+    "currentTier": "silver",
+    "priorWeek": "2026-W48",
+    "priority": "high",
+    "remediation": {
+      "executor": "manual",
+      "targetFiles": [],
+      "intent": "Restore yourear to gold",
+      "rationale": "Health tier regressed from gold to silver since 2026-W48.",
+      "acceptanceCriteria": [
+        "yourear is back at gold in a subsequent weekly snapshot"
       ],
       "station": "report-only"
     }
@@ -164,43 +232,37 @@
     "type": "release-advice",
     "repo": "teams-for-linux",
     "owner": "IsmaelMartinez",
-    "number": 3270,
-    "version": "2.34.0",
-    "verdict": "release-now",
-    "reason": "A security fix is in code that ships: ws (high).",
+    "number": 3323,
+    "version": "2.35.0",
+    "verdict": "quiet",
+    "reason": "Only docs, chores or dependency bumps are waiting.",
     "goodMomentInDays": null,
-    "daysSinceRelease": 7,
+    "daysSinceRelease": 0,
     "gapDays": 6,
     "gapSource": "history",
-    "features": 3,
-    "fixes": 3,
-    "security": [
-      {
-        "package": "ws",
-        "severity": "high"
-      }
-    ],
+    "features": 0,
+    "fixes": 0,
+    "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "78fad905fdd34342e96f23d8215f4f65e2f7e9da",
+    "headSha": "556ed3882a2762cba8c57217360d20dd6d73d68c",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
-        "tag": "v2.33.1",
-        "days": 7
-      },
-      "releaseReadyOpen": 1
+        "tag": "v2.34.0",
+        "days": 0
+      }
     },
-    "since": "2026-12-02",
-    "priority": "high",
+    "since": "2026-12-05",
+    "priority": "low",
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
-      "intent": "Release advice for teams-for-linux 2.34.0: release now",
-      "rationale": "A security fix is in code that ships: ws (high). Release PR #3270: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.33.1 has been a pre-release for 7 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "intent": "Release advice for teams-for-linux 2.35.0: nothing to ship",
+      "rationale": "Only docs, chores or dependency bumps are waiting. After the last release: v2.34.0 has been a pre-release for 0 day(s).",
       "acceptanceCriteria": [
-        "The owner has decided on release PR #3270"
+        "The owner has decided on release PR #3323"
       ],
       "commands": [],
       "station": "report-only"
