@@ -11,12 +11,12 @@
       "communityHealth": 100,
       "ciPassRate": 0.95,
       "vulns": {
-        "count": 1,
+        "count": 2,
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 1,
         "low": 0,
-        "max_severity": "medium"
+        "max_severity": "high"
       },
       "codeScanning": {
         "count": 0,
@@ -43,7 +43,7 @@
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -78,7 +78,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -102,7 +102,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Zero critical/high security findings"
       }
     },
     "sound3fy": {
@@ -211,19 +211,19 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 28,
-      "open_bugs": 15,
+      "open_issues": 20,
+      "open_bugs": 10,
       "commits_6mo": 415,
       "stars": 5283,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.8837209302325582,
       "vulns": {
-        "count": 25,
+        "count": 29,
         "critical": 1,
-        "high": 21,
-        "medium": 3,
-        "low": 0,
+        "high": 23,
+        "medium": 4,
+        "low": 1,
         "max_severity": "critical"
       },
       "codeScanning": {
@@ -238,16 +238,16 @@
         "count": 0
       },
       "ci": 20,
-      "released_at": "2026-11-27T17:45:51Z",
-      "pushed_at": "2026-12-04T08:24:19Z",
+      "released_at": "2026-12-05T09:11:20Z",
+      "pushed_at": "2026-12-05T09:11:19Z",
       "traffic": {
         "views_14d": {
-          "count": 9655,
-          "uniques": 4013
+          "count": 9658,
+          "uniques": 3995
         },
         "clones_14d": {
-          "count": 14669,
-          "uniques": 822
+          "count": 14639,
+          "uniques": 813
         }
       },
       "computed": {
@@ -737,7 +737,7 @@
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9512195121951219,
+      "ciPassRate": 0.9518072289156626,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-04T19:59:31Z",
+      "pushed_at": "2026-12-05T14:49:26Z",
       "traffic": {
         "views_14d": {
-          "count": 11,
+          "count": 10,
           "uniques": 7
         },
         "clones_14d": {
-          "count": 1718,
-          "uniques": 531
+          "count": 1662,
+          "uniques": 540
         }
       },
       "computed": {
