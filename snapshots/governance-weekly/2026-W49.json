@@ -136,7 +136,7 @@
       "verdict": "quiet",
       "reason": "Only docs, chores or dependency bumps are waiting.",
       "goodMomentInDays": null,
-      "daysSinceRelease": 27,
+      "daysSinceRelease": 28,
       "gapDays": 3,
       "gapSource": "history",
       "features": 0,
