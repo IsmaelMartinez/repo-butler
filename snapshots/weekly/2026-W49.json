@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-05T16:02:46.138Z",
+  "timestamp": "2026-12-06T01:24:32.659Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-05T14:49:26Z",
+    "pushed_at": "2026-12-05T23:32:58Z",
     "archived": false
   },
   "issues": {
@@ -503,14 +503,6 @@
         ],
         "closed_at": "2026-09-27T06:26:38Z",
         "created_at": "2026-09-26T06:42:58Z"
-      },
-      {
-        "number": 327,
-        "title": "Harden the release-cadence workflow template (Copilot review findings from the 2026-07-13 apply batch)",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "closed_at": "2026-09-06T09:35:13Z",
-        "created_at": "2026-07-15T10:04:57Z"
       }
     ]
   },
@@ -1122,13 +1114,6 @@
         "author": "repo-butler-app[bot]",
         "labels": [],
         "merged_at": "2026-09-07T04:36:25Z"
-      },
-      {
-        "number": 393,
-        "title": "chore: update roadmap (repo-butler)",
-        "author": "repo-butler-app[bot]",
-        "labels": [],
-        "merged_at": "2026-09-06T09:33:14Z"
       }
     ]
   },
@@ -1359,10 +1344,10 @@
     "open_features": 4,
     "blocked_issues": 0,
     "awaiting_feedback": 0,
-    "recently_closed": 34,
-    "recently_merged_prs": 83,
+    "recently_closed": 33,
+    "recently_merged_prs": 82,
     "bot_prs": 11,
-    "human_prs": 72,
+    "human_prs": 71,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1384,7 +1369,7 @@
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 1,
-      "sample_size": 34
+      "sample_size": 33
     }
   }
 }
