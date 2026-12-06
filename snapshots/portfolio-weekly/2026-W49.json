@@ -11,9 +11,9 @@
       "communityHealth": 100,
       "ciPassRate": 0.95,
       "vulns": {
-        "count": 3,
+        "count": 4,
         "critical": 0,
-        "high": 1,
+        "high": 2,
         "medium": 2,
         "low": 0,
         "max_severity": "high"
@@ -211,10 +211,10 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 20,
-      "open_bugs": 10,
-      "commits_6mo": 415,
-      "stars": 5284,
+      "open_issues": 19,
+      "open_bugs": 9,
+      "commits_6mo": 414,
+      "stars": 5285,
       "license": "GPL-3.0",
       "communityHealth": 100,
       "ciPassRate": 0.8837209302325582,
@@ -242,12 +242,12 @@
       "pushed_at": "2026-12-05T09:11:19Z",
       "traffic": {
         "views_14d": {
-          "count": 9658,
-          "uniques": 3995
+          "count": 9817,
+          "uniques": 4023
         },
         "clones_14d": {
-          "count": 14639,
-          "uniques": 813
+          "count": 14818,
+          "uniques": 837
         }
       },
       "computed": {
@@ -266,7 +266,7 @@
           },
           {
             "name": "Fewer than 10 open bugs",
-            "passed": false,
+            "passed": true,
             "required_for": "gold"
           },
           {
@@ -310,7 +310,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": "Fewer than 10 open bugs"
+        "next_step": "Zero critical/high security findings"
       }
     },
     "ismaelmartinez.me.uk": {
@@ -323,12 +323,12 @@
       "communityHealth": 100,
       "ciPassRate": 1,
       "vulns": {
-        "count": 0,
+        "count": 1,
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 0,
         "low": 0,
-        "max_severity": null
+        "max_severity": "high"
       },
       "codeScanning": {
         "count": 0,
@@ -343,19 +343,19 @@
       },
       "ci": 11,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-05T23:56:37Z",
+      "pushed_at": "2026-12-06T08:37:38Z",
       "traffic": {
         "views_14d": {
           "count": 16,
           "uniques": 6
         },
         "clones_14d": {
-          "count": 626,
-          "uniques": 204
+          "count": 658,
+          "uniques": 221
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -390,7 +390,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -414,7 +414,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Zero critical/high security findings"
       }
     },
     "bonnie-wee-plot": {
@@ -733,11 +733,11 @@
       "id": 1185787142,
       "open_issues": 9,
       "open_bugs": 0,
-      "commits_6mo": 210,
+      "commits_6mo": 211,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9518072289156626,
+      "ciPassRate": 0.9523809523809523,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-05T23:32:58Z",
+      "pushed_at": "2026-12-06T14:47:56Z",
       "traffic": {
         "views_14d": {
           "count": 10,
           "uniques": 7
         },
         "clones_14d": {
-          "count": 1662,
-          "uniques": 540
+          "count": 1762,
+          "uniques": 597
         }
       },
       "computed": {
