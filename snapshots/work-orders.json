@@ -1,14 +1,40 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-06T01:25:19.087Z",
+  "generated_at": "2026-12-06T16:05:41.043Z",
   "orders": [
+    {
+      "id": "wo-5a2a58ce35ab",
+      "key": "repo-security:ismaelmartinez.me.uk",
+      "cause": "repo-security",
+      "title": "ismaelmartinez.me.uk: 1 high security alert(s)",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "ismaelmartinez.me.uk"
+      ],
+      "members": [
+        {
+          "type": "open-vulnerability",
+          "repo": "ismaelmartinez.me.uk"
+        },
+        {
+          "type": "tier-uplift",
+          "repo": "ismaelmartinez.me.uk"
+        },
+        {
+          "type": "tier-regression",
+          "repo": "ismaelmartinez.me.uk"
+        }
+      ],
+      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in ismaelmartinez.me.uk. That clears 2 other findings with it."
+    },
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
       "title": "teams-for-linux: 1 critical, 23 high security alert(s)",
       "priority": "high",
-      "station": "report-only",
+      "station": "lockfile-refresh",
       "repos": [
         "teams-for-linux"
       ],
@@ -18,20 +44,48 @@
           "repo": "teams-for-linux"
         },
         {
+          "type": "tier-uplift",
+          "repo": "teams-for-linux"
+        },
+        {
+          "type": "tier-regression",
+          "repo": "teams-for-linux"
+        },
+        {
           "type": "stalled-alert",
           "repo": "teams-for-linux",
           "alerts": [
+            344,
+            343,
+            342,
+            340,
+            339,
+            338,
+            337,
+            336,
+            335,
+            334,
+            333,
+            332,
+            331,
+            328,
+            327,
+            324,
+            323,
+            322,
+            315,
+            314,
             311
           ]
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That covers 1 stalled alert of a finding that has others with it."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That clears 2 other findings and covers 21 stalled alerts of a finding that has others with it."
     },
     {
       "id": "wo-b3cb4bc8fcf4",
       "key": "repo-security:yourear",
       "cause": "repo-security",
-      "title": "yourear: 1 high security alert(s)",
+      "title": "yourear: 2 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -51,43 +105,7 @@
           "repo": "yourear"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in yourear. That clears 2 other findings with it."
-    },
-    {
-      "id": "wo-e6fbc3417934",
-      "key": "single:tier-regression:teams-for-linux",
-      "cause": "single",
-      "title": "Restore teams-for-linux to gold",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "tier-regression",
-          "repo": "teams-for-linux"
-        }
-      ],
-      "nextAction": "Health tier regressed from gold to silver since 2026-W48."
-    },
-    {
-      "id": "wo-d08362b22941",
-      "key": "single:tier-uplift:teams-for-linux",
-      "cause": "single",
-      "title": "Uplift teams-for-linux from silver to gold",
-      "priority": "high",
-      "station": "agent-pr",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "tier-uplift",
-          "repo": "teams-for-linux"
-        }
-      ],
-      "nextAction": "2 check(s) block gold: Fewer than 10 open bugs, Zero critical/high security findings."
+      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in yourear. That clears 2 other findings with it."
     },
     {
       "id": "wo-b75f74e0e9ae",
@@ -154,7 +172,7 @@
           "number": 3323
         }
       ],
-      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.34.0 has been a pre-release for 0 day(s)."
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.34.0 has been a pre-release for 1 day(s)."
     }
   ]
 }
