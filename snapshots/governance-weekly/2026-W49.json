@@ -64,14 +64,14 @@
       "priority": "medium",
       "autofixEnabled": true,
       "fixInFlight": false,
-      "unaddressedAlerts": 1,
+      "unaddressedAlerts": 0,
       "unpatchedAlerts": 0,
       "alertStalled": true,
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
         "intent": "Remediate open security alerts in yourear",
-        "rationale": "0 critical / 1 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 1 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
+        "rationale": "0 critical / 1 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: a Dependabot alert here is stalled (see the stalled-alert finding).",
         "acceptanceCriteria": [
           "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
         ],
@@ -115,17 +115,27 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 30,
+          "ageDays": 31,
           "classification": "disjoint-ranges",
           "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
+        },
+        {
+          "number": 311,
+          "package": "tar",
+          "ecosystem": "npm",
+          "manifestPath": "package-lock.json",
+          "severity": "high",
+          "ageDays": 4,
+          "classification": "disjoint-ranges",
+          "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         }
       ],
       "priority": "medium",
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Unblock 1 stalled Dependabot alert(s) in teams-for-linux",
-        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 30 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "intent": "Unblock 2 stalled Dependabot alert(s) in teams-for-linux",
+        "rationale": "2 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -204,7 +214,7 @@
       "verdict": "quiet",
       "reason": "Only docs, chores or dependency bumps are waiting.",
       "goodMomentInDays": null,
-      "daysSinceRelease": 28,
+      "daysSinceRelease": 29,
       "gapDays": 3,
       "gapSource": "history",
       "features": 0,
