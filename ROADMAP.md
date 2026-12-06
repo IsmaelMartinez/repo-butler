@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-03
+**Last Updated:** 2026-12-06
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -59,21 +59,7 @@ Section-edit mode (PR #231, May 2026) is worth calling out separately, as the me
 
 **2026-09** — 18 entries (#391, #396, #398, #400, #405, #419, #431, #432, #434, #436, #437, #443, #444, #445, #446, #448, #450, #451, #453, #455, #456, #458, #465, #466, #467, #468, #469, #470). Full details in git history.
 
-**2026-10** — 4 entries (#423, #452, #471, #472, #474, #476). Full details in git history.
-
-Model Context Protocol capabilities enhanced with provisional tier flagging shipped 2026-10-07 (PR #482). Refines the project's LLM and MCP ecosystem integration by explicitly highlighting provisional tiers on the MCP surfaces.
-
-Localized pixel-art comic mod with ASCII fallbacks shipped 2026-10-07 (PRs #479, #480). Introduces a localized, expressive visual branding experience tailored to active checkout sessions, complete with a robust ASCII fallback system.
-
-Provisional tier communication and unread scanner telemetry hardened 2026-10-07 (PRs #484, #485, #486). Improves user expectation management and dashboard accuracy by explicitly labeling provisional tiers as "Unconfirmed" across dashboards, pages, and badges, and refines integration error handling by ensuring a Dependabot 403 rate-limit or permission error is correctly flagged as an unread scanner state rather than misleadingly reporting zero alerts.
-
-Automated repository governance safeguards and update logic refined 2026-10-07 (PRs #488, #489). Introduces a proactive security flag to identify and prevent auto-merges lacking required status checks, and resolves a logic bug to ensure reference counts are accurately recorded anywhere in the "Implemented" log.
-
-Onboarding refinement and agent standardization shipped 2026-10-07 (PR #491). Consolidates agent-related consumer instructions into a single, standardized `AGENTS.md` guide and explicitly prevents the creation of redundant `CLAUDE.md` files to polish the onboarding flow and reduce repository configuration clutter.
-
-Agent instruction standardization and onboarding polish shipped 2026-10-07 (PR #492). Standardizes agentic guidelines by renaming and transitioning `CLAUDE.md` to `AGENTS.md` to align with modern agentic repository workflows and ensure seamless self-planning during scheduled runs.
-
-Consistent Dependabot 403 scoring shipped 2026-10-07 (PR #493). OBSERVE now reads a Dependabot 403 on a repo with `dependabot.yml` as an unread scanner (provisional tier) rather than "not enabled", matching the portfolio fetch through one shared helper, so the per-repo snapshot and the dashboard no longer score the same repo differently.
+**2026-10** — 11 entries (#423, #452, #471, #472, #474, #476, #479, #480, #482, #484, #485, #486, #488, #489, #491, #492, #493). Full details in git history.
 
 Roadmap Next Up documentation aligned with active simplification planning 2026-10-08 (PR #495). Brings the "Next Up" roadmap entry for the simplification pass up to date, ensuring the public-facing planning documentation accurately reflects current project status before executing the next phase of development.
 
