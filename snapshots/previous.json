@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-05T02:11:28.358Z",
+  "timestamp": "2026-12-05T16:02:46.138Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-04T19:59:31Z",
+    "pushed_at": "2026-12-05T14:49:26Z",
     "archived": false
   },
   "issues": {
@@ -1343,9 +1343,9 @@
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 0.9512195121951219,
-    "total_runs": 82,
-    "passed": 78,
+    "pass_rate": 0.9518072289156626,
+    "total_runs": 83,
+    "passed": 79,
     "failed": 4
   },
   "automated_security_fixes": {
@@ -1380,7 +1380,7 @@
     "code_scanning_max_severity": null,
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 0.9512195121951219,
+    "ci_pass_rate": 0.9518072289156626,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 1,
