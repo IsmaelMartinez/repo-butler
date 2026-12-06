@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-05T16:03:27.052Z",
+  "generated_at": "2026-12-06T01:25:19.087Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
@@ -16,9 +16,16 @@
         {
           "type": "open-vulnerability",
           "repo": "teams-for-linux"
+        },
+        {
+          "type": "stalled-alert",
+          "repo": "teams-for-linux",
+          "alerts": [
+            311
+          ]
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That covers 1 stalled alert of a finding that has others with it."
     },
     {
       "id": "wo-b3cb4bc8fcf4",
