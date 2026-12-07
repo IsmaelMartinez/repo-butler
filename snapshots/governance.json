@@ -156,7 +156,7 @@
         "ecosystem": "npm",
         "manifestPath": "package-lock.json",
         "severity": "medium",
-        "ageDays": 32,
+        "ageDays": 33,
         "classification": "disjoint-ranges",
         "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
       },
@@ -386,7 +386,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 23 stalled Dependabot alert(s) in teams-for-linux",
-      "rationale": "23 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 32 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
+      "rationale": "23 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 33 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
