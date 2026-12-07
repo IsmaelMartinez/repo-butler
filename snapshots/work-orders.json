@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-07T01:41:33.684Z",
+  "generated_at": "2026-12-07T18:40:00.277Z",
   "orders": [
     {
       "id": "wo-5a2a58ce35ab",
@@ -47,7 +47,6 @@
           "type": "stalled-alert",
           "repo": "teams-for-linux",
           "alerts": [
-            311,
             344,
             343,
             342,
@@ -67,17 +66,19 @@
             323,
             322,
             315,
-            314
+            314,
+            311,
+            345
           ]
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That clears 1 other finding and covers 21 stalled alerts of a finding that has others with it."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That clears 1 other finding and covers 22 stalled alerts of a finding that has others with it."
     },
     {
       "id": "wo-b3cb4bc8fcf4",
       "key": "repo-security:yourear",
       "cause": "repo-security",
-      "title": "yourear: 2 high security alert(s)",
+      "title": "yourear: 1 critical, 3 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -93,7 +94,7 @@
           "repo": "yourear"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in yourear. That clears 1 other finding with it."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 3 high alert(s) in yourear. That clears 1 other finding with it."
     },
     {
       "id": "wo-b75f74e0e9ae",
@@ -160,7 +161,7 @@
           "number": 3323
         }
       ],
-      "nextAction": "3 features and 2 fixes queued; a good moment arrives in 5 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 1 day(s)."
+      "nextAction": "3 features and 2 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 2 day(s)."
     }
   ]
 }
