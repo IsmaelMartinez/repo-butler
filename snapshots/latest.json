@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-06T16:04:50.865Z",
+  "timestamp": "2026-12-07T01:40:40.118Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-06T14:47:56Z",
+    "pushed_at": "2026-12-06T23:41:56Z",
     "archived": false
   },
   "issues": {
@@ -1114,13 +1114,6 @@
         "author": "IsmaelMartinez",
         "labels": [],
         "merged_at": "2026-09-09T08:39:26Z"
-      },
-      {
-        "number": 394,
-        "title": "chore: update roadmap (repo-butler)",
-        "author": "repo-butler-app[bot]",
-        "labels": [],
-        "merged_at": "2026-09-07T04:36:25Z"
       }
     ]
   },
@@ -1352,9 +1345,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 33,
-    "recently_merged_prs": 83,
+    "recently_merged_prs": 82,
     "bot_prs": 11,
-    "human_prs": 72,
+    "human_prs": 71,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
