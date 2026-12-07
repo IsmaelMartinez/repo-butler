@@ -128,5 +128,44 @@
     "council_summary": "Addresses a real security finding, but fails to provide the necessary cross-portfolio statistical justification required for cross-repository actions.",
     "added_at": "2026-11-30T18:34:14.691Z",
     "review_count": 0
+  },
+  {
+    "title": "Governance uplift: resolve critical and high security findings to achieve gold tier",
+    "type": "proposal",
+    "severity": "high",
+    "targetRepo": "teams-for-linux",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "high",
+    "council_priority": "medium",
+    "council_summary": "Although addressing 23 Dependabot alerts is important for security, the proposal targets another repository and fails to provide the required portfolio-wide statistical justification (such as median drift or adoption fraction) mandated for cross-repo actions.",
+    "added_at": "2026-12-07T18:40:14.567Z",
+    "review_count": 0
+  },
+  {
+    "title": "Governance uplift: resolve critical and high security findings for yourear to achieve gold tier",
+    "type": "proposal",
+    "severity": "high",
+    "targetRepo": "yourear",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "high",
+    "council_priority": "medium",
+    "council_summary": "While fixing critical and high vulnerabilities in 'yourear' is security-relevant, the proposal lacks the mandatory cross-portfolio statistical justification required to act on external repositories.",
+    "added_at": "2026-12-07T18:40:14.567Z",
+    "review_count": 0
+  },
+  {
+    "title": "Governance uplift: clear high security findings for ismaelmartinez.me.uk to achieve gold tier",
+    "type": "proposal",
+    "severity": "medium",
+    "targetRepo": "ismaelmartinez.me.uk",
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "high",
+    "council_priority": "low",
+    "council_summary": "Fixing a single high alert is low-risk, but because it targets another repository without providing a required cross-portfolio statistical justification, it must be watched rather than acted upon immediately.",
+    "added_at": "2026-12-07T18:40:14.567Z",
+    "review_count": 0
   }
 ]
