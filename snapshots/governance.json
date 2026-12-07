@@ -156,9 +156,19 @@
         "ecosystem": "npm",
         "manifestPath": "package-lock.json",
         "severity": "medium",
-        "ageDays": 31,
+        "ageDays": 32,
         "classification": "disjoint-ranges",
         "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
+      },
+      {
+        "number": 311,
+        "package": "tar",
+        "ecosystem": "npm",
+        "manifestPath": "package-lock.json",
+        "severity": "high",
+        "ageDays": 5,
+        "classification": "disjoint-ranges",
+        "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
       },
       {
         "number": 344,
@@ -359,16 +369,6 @@
         "ageDays": 4,
         "classification": "disjoint-ranges",
         "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
-      },
-      {
-        "number": 311,
-        "package": "tar",
-        "ecosystem": "npm",
-        "manifestPath": "package-lock.json",
-        "severity": "high",
-        "ageDays": 4,
-        "classification": "disjoint-ranges",
-        "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
       }
     ],
     "priority": "high",
@@ -376,7 +376,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 22 stalled Dependabot alert(s) in teams-for-linux",
-      "rationale": "22 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
+      "rationale": "22 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 32 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
@@ -411,60 +411,6 @@
     }
   },
   {
-    "type": "tier-regression",
-    "repo": "yourear",
-    "previousTier": "gold",
-    "currentTier": "silver",
-    "priorWeek": "2026-W48",
-    "priority": "high",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Restore yourear to gold",
-      "rationale": "Health tier regressed from gold to silver since 2026-W48.",
-      "acceptanceCriteria": [
-        "yourear is back at gold in a subsequent weekly snapshot"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
-    "type": "tier-regression",
-    "repo": "teams-for-linux",
-    "previousTier": "gold",
-    "currentTier": "silver",
-    "priorWeek": "2026-W48",
-    "priority": "high",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Restore teams-for-linux to gold",
-      "rationale": "Health tier regressed from gold to silver since 2026-W48.",
-      "acceptanceCriteria": [
-        "teams-for-linux is back at gold in a subsequent weekly snapshot"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
-    "type": "tier-regression",
-    "repo": "ismaelmartinez.me.uk",
-    "previousTier": "gold",
-    "currentTier": "silver",
-    "priorWeek": "2026-W48",
-    "priority": "high",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Restore ismaelmartinez.me.uk to gold",
-      "rationale": "Health tier regressed from gold to silver since 2026-W48.",
-      "acceptanceCriteria": [
-        "ismaelmartinez.me.uk is back at gold in a subsequent weekly snapshot"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
     "type": "release-advice",
     "repo": "delegate-local",
     "owner": "IsmaelMartinez",
@@ -473,7 +419,7 @@
     "verdict": "quiet",
     "reason": "Only docs, chores or dependency bumps are waiting.",
     "goodMomentInDays": null,
-    "daysSinceRelease": 29,
+    "daysSinceRelease": 30,
     "gapDays": 3,
     "gapSource": "history",
     "features": 0,
@@ -504,19 +450,19 @@
     "owner": "IsmaelMartinez",
     "number": 3323,
     "version": "2.35.0",
-    "verdict": "quiet",
-    "reason": "Only docs, chores or dependency bumps are waiting.",
-    "goodMomentInDays": null,
+    "verdict": "wait",
+    "reason": "3 features and 2 fixes queued; a good moment arrives in 5 days (this repo usually ships every 6).",
+    "goodMomentInDays": 5,
     "daysSinceRelease": 1,
     "gapDays": 6,
     "gapSource": "history",
-    "features": 0,
-    "fixes": 0,
+    "features": 3,
+    "fixes": 2,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "556ed3882a2762cba8c57217360d20dd6d73d68c",
+    "headSha": "4755b46df501c670bdcea91b7b8fbe4c88701ea0",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
@@ -524,13 +470,13 @@
         "days": 1
       }
     },
-    "since": "2026-12-05",
+    "since": "2026-12-07",
     "priority": "low",
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
-      "intent": "Release advice for teams-for-linux 2.35.0: nothing to ship",
-      "rationale": "Only docs, chores or dependency bumps are waiting. After the last release: v2.34.0 has been a pre-release for 1 day(s).",
+      "intent": "Release advice for teams-for-linux 2.35.0: wait",
+      "rationale": "3 features and 2 fixes queued; a good moment arrives in 5 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 1 day(s).",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3323"
       ],
