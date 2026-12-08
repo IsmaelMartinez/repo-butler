@@ -157,7 +157,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 33,
+          "ageDays": 34,
           "classification": "disjoint-ranges",
           "detail": "minimatch@11.0.1 sits outside the major line declared by @electron/asar@^3.0.4, @electron/universal@^9.0.3, app-builder-lib@^10.2.5, dir-compare@^3.0.5, filelist@^5.0.1, glob@^3.1.1; an override would"
         },
@@ -167,7 +167,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -177,7 +177,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -187,7 +187,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -197,7 +197,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -207,7 +207,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -217,7 +217,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.2 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -227,7 +227,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "reachable-by-update",
           "detail": "every parent range already admits tar@7.5.24; refresh the lockfile instead"
         },
@@ -237,7 +237,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -247,7 +247,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -257,7 +257,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -267,7 +267,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -277,7 +277,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -287,7 +287,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -297,7 +297,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         },
@@ -307,7 +307,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         },
@@ -317,7 +317,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         },
@@ -327,7 +327,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "critical",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         },
@@ -337,7 +337,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         },
@@ -347,7 +347,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -357,7 +357,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -367,7 +367,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "high",
-          "ageDays": 5,
+          "ageDays": 6,
           "classification": "disjoint-ranges",
           "detail": "tar@8.0.0 sits outside the major line declared by app-builder-lib@^7.5.7, node-gyp@^7.5.4; an override would force a major bump"
         },
@@ -377,7 +377,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "high",
-          "ageDays": 4,
+          "ageDays": 5,
           "classification": "override",
           "detail": "a sockjs-scoped override would clear this; reported only, never applied"
         }
@@ -387,7 +387,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Unblock 23 stalled Dependabot alert(s) in teams-for-linux",
-        "rationale": "23 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 33 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
+        "rationale": "23 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 34 days; classified: disjoint-ranges, override, reachable-by-update). At least one is reachable by a lockfile refresh (npm update --package-lock-only) — no manifest change needed.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -404,7 +404,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 28,
+          "ageDays": 29,
           "classification": "disjoint-ranges",
           "detail": "minimatch@11.0.1 sits outside the major line declared by filelist@^5.0.1, glob@^10.1.1; an override would force a major bump"
         }
@@ -414,7 +414,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Unblock 1 stalled Dependabot alert(s) in yourear",
-        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 28 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 29 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -430,7 +430,7 @@
       "verdict": "quiet",
       "reason": "Only docs, chores or dependency bumps are waiting.",
       "goodMomentInDays": null,
-      "daysSinceRelease": 30,
+      "daysSinceRelease": 31,
       "gapDays": 3,
       "gapSource": "history",
       "features": 0,
@@ -438,7 +438,12 @@
       "security": [],
       "regressionIssues": [],
       "breaking": false,
-      "state": "ci-awaiting-approval",
+      "state": "blocked-transient",
+      "failingWorkflows": [
+        "Dependabot auto-merge",
+        "OSV-Scanner",
+        "ci"
+      ],
       "headSha": "16233ac09c7c688f95e1e166d1e0a8805555466a",
       "mergeMethod": "squash",
       "since": "2026-12-02",
@@ -462,9 +467,9 @@
       "number": 3323,
       "version": "2.35.0",
       "verdict": "wait",
-      "reason": "3 features and 2 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6).",
-      "goodMomentInDays": 4,
-      "daysSinceRelease": 2,
+      "reason": "3 features and 2 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6).",
+      "goodMomentInDays": 3,
+      "daysSinceRelease": 3,
       "gapDays": 6,
       "gapSource": "history",
       "features": 3,
@@ -478,7 +483,7 @@
       "lifecycle": {
         "prerelease": {
           "tag": "v2.34.0",
-          "days": 2
+          "days": 3
         }
       },
       "since": "2026-12-07",
@@ -487,7 +492,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.35.0: wait",
-        "rationale": "3 features and 2 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 2 day(s).",
+        "rationale": "3 features and 2 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 3 day(s).",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3323"
         ],
