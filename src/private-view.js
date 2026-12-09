@@ -1,0 +1,145 @@
+// private-view.js — ADR-018 option A: render the owner's private repos locally.
+//
+// The public pipeline never reads private data into anything it publishes
+// (observe.js keeps `privateRepos` apart; three public sinks: Pages, the data
+// branch, Actions logs). This module is the owner-side counterpart: it runs on
+// the owner's machine with the owner's own token, renders through the same
+// render-api the hosted view will use, and writes only to a user cache
+// directory outside any checkout. It refuses to run in CI.
+
+import { mkdir, writeFile, chmod, cp } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { join, resolve, relative, isAbsolute, dirname, sep, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// The dashboard's background art (public, shipped in the package), copied next
+// to the pages as report.js does for Pages, so the relative assets/ URLs resolve.
+const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'dashboard');
+import {
+  toPortfolioRepo,
+  fetchPortfolioDetails,
+  analyzeDependencyInventory,
+  generatePortfolioReport,
+  generateDigestReport,
+  generateLightRepoReport,
+} from './render-api.js';
+import { limitClient } from './limit.js';
+
+/** Throws when running under CI: private data must never reach an Actions log. */
+export function assertLocal(env = process.env) {
+  for (const key of ['CI', 'GITHUB_ACTIONS']) {
+    const v = env[key];
+    if (v !== undefined && v !== '' && v !== '0' && String(v).toLowerCase() !== 'false') {
+      throw new Error(`refuses to run with ${key} set: private data must never reach a CI log or artifact.`);
+    }
+  }
+}
+
+/**
+ * The output directory: $XDG_CACHE_HOME/repo-butler/private, else
+ * ~/.cache/repo-butler/private. An explicit `override` is honoured, but never
+ * inside `forbiddenRoot` (the repo-butler checkout), so private pages cannot
+ * end up in `reports/` or a commit by accident.
+ */
+export function resolveOutputDir({ env = process.env, home, override = null, forbiddenRoot = null } = {}) {
+  let dir;
+  if (override) dir = resolve(override);
+  else if (env.XDG_CACHE_HOME && isAbsolute(env.XDG_CACHE_HOME)) dir = join(env.XDG_CACHE_HOME, 'repo-butler', 'private');
+  else {
+    if (!home) throw new Error('no home directory to place the cache in.');
+    dir = join(home, '.cache', 'repo-butler', 'private');
+  }
+  if (forbiddenRoot && isInside(realish(forbiddenRoot), realish(dir))) {
+    throw new Error('output directory must be outside the repo-butler checkout.');
+  }
+  return dir;
+}
+
+// The real path of `p`: its nearest existing ancestor resolved through any
+// symlinks, with the not-yet-created tail appended. A link from outside into
+// the checkout (say to reports/) therefore resolves to where it really writes.
+export function realish(p) {
+  let head = resolve(p);
+  const tail = [];
+  for (;;) {
+    try { return join(realpathSync(head), ...tail.reverse()); } catch { /* not there yet */ }
+    const parent = dirname(head);
+    if (parent === head) return resolve(p);
+    tail.push(basename(head));
+    head = parent;
+  }
+}
+
+// `..` counts only as a whole component: a child named `..cache` is inside.
+export function isInside(root, p) {
+  const rel = relative(root, p);
+  if (rel === '') return true;
+  if (isAbsolute(rel)) return false;
+  return !(rel === '..' || rel.startsWith(`..${sep}`));
+}
+
+// Repo pages share one flat directory with these, so such a repo is skipped.
+const RESERVED = new Set(['index', 'digest', 'assets']);
+
+/**
+ * Private, owned, not archived, not a fork (the details fetch and both
+ * portfolio renderers exclude forks, so one would get no health reads).
+ * Returns `{ repos, skipped }`, skipped counting reserved names.
+ */
+export function selectPrivateRepos(rawRepos, owner) {
+  const eligible = rawRepos.filter(r => r.private === true && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+  const repos = eligible.filter(r => !RESERVED.has(r.name.toLowerCase()));
+  return { repos, skipped: eligible.length - repos.length };
+}
+
+/** Per-repo page file name; the portfolio links `<name>.html` flat. */
+export function pageName(repoName) {
+  if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..' || RESERVED.has(repoName.toLowerCase())) {
+    throw new Error('unexpected repo name shape.');
+  }
+  return `${repoName}.html`;
+}
+
+/**
+ * Fetch and render. Returns `{ files, repoCount, skipped }` where files maps a file name
+ * to HTML; nothing is written here. Defaults follow the spikes: libyear off (no
+ * registry fan-out), commits from participation (search rate-limits silently),
+ * a bounded concurrency.
+ */
+export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date() } = {}) {
+  const raw = await gh.paginate('/user/repos', {
+    params: { affiliation: 'owner', visibility: 'private', sort: 'pushed', direction: 'desc' },
+    max: 300,
+  });
+  const { repos: selected, skipped } = selectPrivateRepos(raw, owner);
+  // Bounded like the details fetch; that one applies its own limiter.
+  const limited = limitClient(gh, concurrency);
+  const languages = await Promise.all(selected.map(r =>
+    limited.request(`/repos/${owner}/${r.name}/languages`).catch(() => null)));
+  const repos = selected.map((r, i) => toPortfolioRepo(r, languages[i]));
+
+  const details = await fetchPortfolioDetails(gh, owner, repos, {
+    cache: null, libyear: false, commitsFromSearch: false, concurrency,
+  });
+  const depInventory = analyzeDependencyInventory(details);
+  const portfolio = { timestamp: now.toISOString(), owner, repos };
+
+  const files = {
+    'index.html': generatePortfolioReport({ owner, portfolio, details, depInventory, config: {} }),
+    'digest.html': generateDigestReport(owner, repos, details),
+  };
+  for (const r of repos) files[pageName(r.name)] = generateLightRepoReport(owner, r, details[r.name]);
+  return { files, repoCount: repos.length, skipped };
+}
+
+/** Write the pages owner-only (dir 0700, files 0600). Returns the index path. */
+export async function writePrivateView(dir, files, { assetsDir = ASSETS_DIR } = {}) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await chmod(dir, 0o700);
+  for (const [name, html] of Object.entries(files)) {
+    await writeFile(join(dir, name), html, { mode: 0o600 });
+    await chmod(join(dir, name), 0o600);
+  }
+  await cp(assetsDir, join(dir, 'assets'), { recursive: true });
+  return join(dir, 'index.html');
+}
