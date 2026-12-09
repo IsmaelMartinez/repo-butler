@@ -1,17 +1,17 @@
 {
-  "timestamp": "2026-12-09T17:19:39.482Z",
+  "timestamp": "2026-12-09T19:32:37.251Z",
   "repository": "IsmaelMartinez/repo-butler",
-  "known_issue_numbers": [
-    531,
-    531
-  ],
+  "known_issue_numbers": [],
   "known_pr_numbers": [],
   "known_dependabot_alerts": [],
-  "known_code_scanning_alerts": [],
+  "known_code_scanning_alerts": [
+    9,
+    8
+  ],
   "known_secret_scanning_alerts": [],
   "known_release_tags": [
-    "v1.1.3",
-    "v1.1.0"
+    "v1.1.2",
+    "v1.1.1"
   ],
-  "last_event_count": 3
+  "last_event_count": 4
 }
