@@ -83,6 +83,8 @@ Strict Content-Security-Policy for generated reports shipped 2026-12-09 (PR #526
 
 ADR-018 privacy boundaries shipped 2026-12-09 (PR #525). Codifies privacy boundaries ensuring private data is rendered only on demand, behind owner auth, and never at rest.
 
+Render-api facade for the private view shipped 2026-12-09 (PR #527). Introduces a dedicated render facade backed by ADR-018 to encapsulate and clarify the rendering logic for private repository views.
+
 ---
 
 ## Next Up
