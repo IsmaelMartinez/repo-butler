@@ -28,12 +28,17 @@ export function redactRepoPath(path) {
 
 /**
  * @param {string} token
- * @param {{redactPaths?: boolean}} [options] `redactPaths` strips the repo name
+ * @param {{redactPaths?: boolean, maxRateLimitWaitSec?: number}} [options]
+ *   `redactPaths` strips the repo name
  *   from retry logs and thrown error messages, and suppresses the response body
  *   (GitHub error bodies echo the repo path back). Pass it for clients that talk
  *   to PRIVATE repos — see private-watch.js. Public callers should leave it off
  *   so logs stay debuggable; there is no reason to blunt them for the 13 repos
  *   whose names are already public.
+ *   `maxRateLimitWaitSec` caps how long one rate-limit wait may be: a wait
+ *   longer than it throws instead of sleeping. Unset (the pipeline) keeps the
+ *   existing up-to-120s-per-attempt wait. For callers with a request deadline,
+ *   such as the on-demand private view (ADR-018).
  */
 // One check-runs page, strictly (#510). A page whose `check_runs` is not an
 // array, whose `total_count` is not a non-negative integer, or that comes back
@@ -52,6 +57,7 @@ export function checkRunsPage(cr, collected) {
 
 export function createClient(token, options = {}) {
   const redactPaths = !!options.redactPaths;
+  const maxRateLimitWaitSec = options.maxRateLimitWaitSec ?? Infinity;
   const safePath = p => (redactPaths ? redactRepoPath(p) : p);
   // Errors carry the HTTP status as `err.status` (a number) so callers branch
   // on it rather than on the message, whose tail is the server-controlled
@@ -114,6 +120,12 @@ export function createClient(token, options = {}) {
           waitMs = (attempt + 1) * 10000;
         }
         const waitSec = Math.min(Math.ceil(waitMs / 1000), 120);
+        // Deliberately no `status`, like the retries-exhausted throw below: a
+        // rate limit is not an answer, and callers already read a status-less
+        // error as an unreadable result rather than a 403 "not available".
+        if (waitSec > maxRateLimitWaitSec) {
+          throw new Error(`GitHub API ${method} ${safePath(path)}: rate limited (wait ${waitSec}s exceeds the ${maxRateLimitWaitSec}s cap)`);
+        }
         console.log(`Rate limited on ${safePath(path)}, waiting ${waitSec}s (attempt ${attempt + 1}/3)...`);
         await new Promise(r => setTimeout(r, waitSec * 1000));
         continue;
@@ -435,7 +447,11 @@ export function createClient(token, options = {}) {
         .slice(0, attempts)
         .map(a => ({ ...a, failing: a.failing.sort() }));
     } catch (err) {
-      console.log(`prCiHistory: cannot read CI history for ${owner}/${repo}@${branch} (${err.message.slice(0, 80)})`);
+      // Under redactPaths the repo and branch stay out of the line (the branch
+      // can name anything); err.message is already path-redacted by request().
+      console.log(redactPaths
+        ? `prCiHistory: cannot read CI history for <redacted> (${err.message.slice(0, 80)})`
+        : `prCiHistory: cannot read CI history for ${owner}/${repo}@${branch} (${err.message.slice(0, 80)})`);
       return [];
     }
   }

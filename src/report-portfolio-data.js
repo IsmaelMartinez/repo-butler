@@ -9,6 +9,7 @@ import {
   isCopyleft, isHighConcernLicense, UNREADABLE_SCANNER, scannerReadFailure, dependabotReadFailure,
 } from './report-shared.js';
 import { TEMPLATES } from './apply-templates.js';
+import { limitClient } from './limit.js';
 
 // --- SBOM / dependency inventory ---
 
@@ -304,7 +305,23 @@ async function refreshCachedDetails(gh, owner, r, cached) {
   };
 }
 
-async function fetchFreshDetails(gh, owner, r, cached) {
+// The commit count when it is derived from stats/participation rather than
+// /search/commits (commitsFromSearch: false). The search counts commits on the
+// default branch with committer-date in the last 180 days; participation's
+// `all` series is GitHub's weekly count of default-branch commits by everyone,
+// oldest week first, so its last 26 entries cover the last 182 days in whole
+// weeks — the closest whole-week window. The differences: the window is up to
+// a week wider or narrower at its old edge (whole weeks, and the newest week is
+// partial), and GitHub buckets participation itself. An unreadable or still-
+// computing (202, empty body) participation reads 0, the same value a failed
+// search has always produced, so a renderer sees no new shape.
+const PARTICIPATION_WEEKS = 26;
+function commitsFromParticipation(participation) {
+  const all = participation?.all;
+  return Array.isArray(all) ? all.slice(-PARTICIPATION_WEEKS).reduce((sum, n) => sum + (Number(n) || 0), 0) : 0;
+}
+
+async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = true } = {}) {
   // Last-known `ci`, used ONLY as the workflow-listing catch's fallback. Gated
   // on the cache schema version for the same reason isCacheHit is: a details
   // object written under a superseded version may mean something
@@ -327,12 +344,21 @@ async function fetchFreshDetails(gh, owner, r, cached) {
   const lastKnownAllowAutoMerge = cached?.schemaVersion === REPO_CACHE_SCHEMA_VERSION
     ? (cached.details?.allowAutoMerge ?? null)
     : null;
-  const { commits, weekly, repoMeta, workflowsMeta, workflowFiles, communityProfile, vulns, ciPassRate, openIssues, sbom, releasedAt, codeScanning, secretScanning, openPRCount, traffic, governanceFiles, copilotReview, checksRequired, autofix } = await awaitNamed({
-    commits: gh.request('/search/commits', {
+  // One participation read serves the weekly series and, when the search is
+  // off, the commit count. Issued after the search, as before, so the default
+  // path's request order is unchanged.
+  const search = commitsFromSearch
+    ? gh.request('/search/commits', {
       params: { q: `repo:${owner}/${r.name} committer-date:>${daysAgoISO(180)}`, per_page: 1 },
-    }).then(d => d.total_count).catch(() => 0),
-    weekly: gh.request(`/repos/${owner}/${r.name}/stats/participation`)
-      .then(d => d.owner?.slice(-26) || [])
+    })
+    : null;
+  const participation = gh.request(`/repos/${owner}/${r.name}/stats/participation`);
+  const { commits, weekly, repoMeta, workflowsMeta, workflowFiles, communityProfile, vulns, ciPassRate, openIssues, sbom, releasedAt, codeScanning, secretScanning, openPRCount, traffic, governanceFiles, copilotReview, checksRequired, autofix } = await awaitNamed({
+    commits: search
+      ? search.then(d => d.total_count).catch(() => 0)
+      : participation.then(commitsFromParticipation).catch(() => 0),
+    weekly: participation
+      .then(d => d.owner?.slice(-PARTICIPATION_WEEKS) || [])
       .catch(() => []),
     repoMeta: gh.request(`/repos/${owner}/${r.name}`)
       .then(d => ({ license: d.license?.spdx_id || 'None', allowAutoMerge: allowAutoMergeOf(d) ?? lastKnownAllowAutoMerge }))
@@ -488,7 +514,22 @@ async function fetchFreshDetails(gh, owner, r, cached) {
   return { commits, weekly, license, ci, communityHealth, vulns, ciPassRate, open_issues: openIssues.total, open_bugs: openIssues.bugs, open_prs: openPRCount, sbom, released_at: releasedAt, hasIssueTemplate, hasAutoMergeWorkflow, hasReleaseWorkflow, hasOsvScanner, allowAutoMerge, hasCodeowners: governanceFiles.hasCodeowners, hasSecurityPolicy: governanceFiles.hasSecurityPolicy, hasCopilotReview: copilotReview.hasCopilotReview, requiresStatusChecks: checksRequired, autofix, libyear: null, codeScanning, secretScanning, traffic };
 }
 
-export async function fetchPortfolioDetails(gh, owner, repos, { cache = null } = {}) {
+/**
+ * @param {object} gh a createClient() client
+ * @param {string} owner
+ * @param {object[]} repos portfolio repos (see toPortfolioRepo)
+ * @param {object} [options]
+ * @param {object|null} [options.cache] the data branch's repo cache, or null
+ * @param {boolean} [options.libyear=true] false skips computeLibyear entirely:
+ *   no package-registry request, and no registry log line naming a package
+ * @param {number} [options.concurrency=Infinity] cap on GitHub requests in
+ *   flight at once, applied per client call so the per-repo fan-out counts
+ * @param {boolean} [options.commitsFromSearch=true] false derives `commits`
+ *   from stats/participation (already read) instead of /search/commits, which
+ *   has a 30/min limit; see commitsFromParticipation for the window
+ */
+export async function fetchPortfolioDetails(gh, owner, repos, { cache = null, libyear = true, concurrency = Infinity, commitsFromSearch = true } = {}) {
+  gh = limitClient(gh, concurrency);
   const details = {};
   const cachedRepos = new Set();
   const activeRepos = repos.filter(r => !r.archived && !r.fork);
@@ -514,7 +555,7 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null } =
       console.log(`  ↩ ${r.name} — unchanged, using cache (autofix + copilot review + templated workflows + security alerts refreshed)`);
       return;
     }
-    details[r.name] = await fetchFreshDetails(gh, owner, r, cached);
+    details[r.name] = await fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch });
   });
 
   await Promise.all(fetches);
@@ -526,7 +567,9 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null } =
   // Batches of 3 repos give at most 15 concurrent fetches and let each repo
   // actually complete within its timeout. Settled (not all) so one repo's
   // rejection cannot propagate and abort the whole REPORT phase.
-  const libyearRepos = detailed.filter(r => details[r.name]?.sbom && !cachedRepos.has(r.name));
+  // libyear: false (the private view) skips this outright: it queries public
+  // registries with the repo's package names and logs them on failure.
+  const libyearRepos = libyear ? detailed.filter(r => details[r.name]?.sbom && !cachedRepos.has(r.name)) : [];
   const LIBYEAR_BATCH = 3;
   for (let i = 0; i < libyearRepos.length; i += LIBYEAR_BATCH) {
     const batch = libyearRepos.slice(i, i + LIBYEAR_BATCH);

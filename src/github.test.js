@@ -1203,3 +1203,82 @@ describe('createClient — strict check-runs paging (#510)', () => {
     assert.deepEqual(checkRunsPage({ total_count: 2, check_runs: [{}] }, 1), { batch: [{}], done: true });
   });
 });
+
+// A server-side caller (the private view, ADR-018) has a request deadline far
+// shorter than the 120s × 3 the pipeline is willing to wait out.
+describe('createClient — maxRateLimitWaitSec', () => {
+  let originalFetch, originalLog, logs;
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+    originalLog = console.log;
+    logs = [];
+    console.log = (...a) => { logs.push(a.join(' ')); };
+  });
+  afterEach(() => { globalThis.fetch = originalFetch; console.log = originalLog; });
+
+  const limited = (retryAfter) => jsonResponse({}, {
+    status: 429, headers: new Map([['retry-after', String(retryAfter)], ['x-ratelimit-remaining', '0']]),
+  });
+
+  it('throws a status-less error instead of waiting longer than the cap', async () => {
+    globalThis.fetch = mock.fn(async () => limited(60));
+    const started = Date.now();
+    await assert.rejects(() => createClient('tok', { maxRateLimitWaitSec: 5 }).request('/repos/o/r/pulls'), (err) => {
+      assert.equal(err.status, undefined, 'a rate limit is not an answer: callers read status-less errors as unreadable');
+      assert.match(err.message, /rate limited/);
+      return true;
+    });
+    assert.ok(Date.now() - started < 1000, 'it must not have slept');
+    assert.equal(globalThis.fetch.mock.callCount(), 1);
+    assert.ok(!logs.some(l => /waiting/.test(l)), 'no "waiting" log for a wait that never happens');
+  });
+
+  it('keeps the repo name out of the cap error under redactPaths', async () => {
+    globalThis.fetch = mock.fn(async () => limited(60));
+    await assert.rejects(
+      () => createClient('tok', { maxRateLimitWaitSec: 0, redactPaths: true }).request('/repos/o/ZZCANARYZZ/pulls'),
+      (err) => { assert.ok(!err.message.includes('ZZCANARYZZ'), err.message); return true; },
+    );
+  });
+
+  it('still waits and retries when the wait fits inside the cap', async () => {
+    let call = 0;
+    globalThis.fetch = mock.fn(async () => (++call === 1 ? limited(0) : jsonResponse({ ok: true })));
+    assert.deepEqual(await createClient('tok', { maxRateLimitWaitSec: 5 }).request('/repos/o/r/pulls'), { ok: true });
+  });
+
+  it('defaults to the existing behaviour (no cap: waits, retries)', async () => {
+    let call = 0;
+    globalThis.fetch = mock.fn(async () => (++call === 1 ? limited(0) : jsonResponse({ ok: true })));
+    assert.deepEqual(await createClient('tok').request('/repos/o/r/pulls'), { ok: true });
+    assert.match(logs.join('\n'), /waiting 0s/);
+  });
+});
+
+describe('createClient — prCiHistory honours redactPaths', () => {
+  let originalFetch, originalLog, logs;
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+    originalLog = console.log;
+    logs = [];
+    console.log = (...a) => { logs.push(a.join(' ')); };
+  });
+  afterEach(() => { globalThis.fetch = originalFetch; console.log = originalLog; });
+
+  it('logs neither owner/repo nor the branch when redacting', async () => {
+    globalThis.fetch = mock.fn(async () => errorResponse(500, 'echo /repos/zzowner/ZZREPOCANARY'));
+    const gh = createClient('tok', { redactPaths: true });
+    assert.deepEqual(await gh.prCiHistory('zzowner', 'ZZREPOCANARY', 'ZZBRANCHCANARY'), []);
+    const all = logs.join('\n');
+    assert.match(all, /prCiHistory/, 'expected the failure to be logged, or this proves nothing');
+    for (const canary of ['zzowner/ZZREPOCANARY', 'ZZREPOCANARY', 'ZZBRANCHCANARY']) {
+      assert.ok(!all.includes(canary), `${canary} leaked:\n${all}`);
+    }
+  });
+
+  it('keeps the debuggable line for public (non-redacting) clients', async () => {
+    globalThis.fetch = mock.fn(async () => errorResponse(500, 'boom'));
+    await createClient('tok').prCiHistory('o', 'r', 'b');
+    assert.match(logs.join('\n'), /o\/r@b/);
+  });
+});

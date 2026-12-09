@@ -4,6 +4,20 @@
   "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
   "type": "module",
   "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./render": {
+      "types": "./src/render-api.d.ts",
+      "default": "./src/render-api.js"
+    }
+  },
+  "files": [
+    "src/",
+    "!src/**/*.test.js",
+    "!src/fixtures/",
+    "!src/__golden__/",
+    "assets/dashboard/"
+  ],
   "scripts": {
     "start": "node --env-file=.env.local src/index.js",
     "observe": "node --env-file=.env.local src/index.js --phase=observe",
