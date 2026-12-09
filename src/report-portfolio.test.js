@@ -447,6 +447,40 @@ describe('calm dashboard hero, delta strip, and butler voice', () => {
     assert.ok(html.includes('<details><summary>All repos'), 'all-gold collapses the repo table');
   });
 
+  it('names open lower-severity alerts instead of claiming none are open', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const { portfolio, details } = goldPortfolio();
+    const first = portfolio.repos[0].name;
+    details[first] = { ...details[first], vulns: { count: 1, critical: 0, high: 0, medium: 1, low: 0, max_severity: 'medium' } };
+    const html = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {} });
+    assert.ok(!html.includes('no open security alerts'), 'a medium alert is an open security alert');
+    assert.ok(html.includes('no critical or high alerts'));
+    assert.ok(html.includes('1 lower-severity'));
+  });
+
+  it('never claims no critical/high when an alert has no recorded severity', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const { portfolio, details } = goldPortfolio();
+    const first = portfolio.repos[0].name;
+    details[first] = { ...details[first], vulns: { count: 2, critical: 0, high: 0, medium: 1, low: 0, max_severity: 'medium' } };
+    const html = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {} });
+    assert.ok(!html.includes('no critical or high alerts'));
+    assert.ok(html.includes('1 alert of unknown severity'));
+    assert.ok(html.includes('1 lower-severity'));
+  });
+
+  it('keeps confirmed lower-severity alerts visible beside an unread scanner', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const { UNREADABLE_SCANNER } = await import('./report-shared.js');
+    const { portfolio, details } = goldPortfolio();
+    const a = portfolio.repos[0].name;
+    details[a] = { ...details[a], vulns: { count: 1, critical: 0, high: 0, medium: 0, low: 1, max_severity: 'low' }, codeScanning: UNREADABLE_SCANNER };
+    const html = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {} });
+    assert.ok(html.includes('1 lower-severity'));
+    assert.ok(html.includes('alerts unread for'));
+    assert.ok(!html.includes('no critical or high alerts'));
+  });
+
   it('shows the settling-in line when there is no prior snapshot to diff', async () => {
     const { generatePortfolioReport } = await import('./report-portfolio.js');
     const { portfolio, details } = goldPortfolio();

@@ -766,7 +766,7 @@ export function generateLightRepoReport(owner, repo, details, { degraded = false
 <div class="grid">
   <div class="card"><h3>Language</h3><div class="stat stat-sm">${repo.language ? escHtml(repo.language) : '—'}</div></div>
   <div class="card"><h3>Stars</h3><div class="stat">${repo.stars}</div><div class="stat-label">${repo.forks} forks</div></div>
-  <div class="card"><h3>Open Issues</h3><div class="stat">${repo.open_issues || 0}</div></div>
+  <div class="card"><h3>Open Issues</h3><div class="stat">${details?.open_issues ?? repo.open_issues ?? 0}</div></div>
   <div class="card"><h3>Commits (6mo)</h3><div class="stat">${commits}</div></div>
   <div class="card"><h3>CI Workflows</h3><div class="stat">${ci ?? '—'}</div></div>
   <div class="card"><h3>Last Push</h3><div class="stat stat-sm">${pushed}</div></div>

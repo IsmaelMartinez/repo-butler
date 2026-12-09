@@ -24,6 +24,10 @@ import {
   generateLightRepoReport,
 } from './render-api.js';
 import { limitClient } from './limit.js';
+import { fetchRepoChartData, renderFullRepoPage } from './report.js';
+
+// Same threshold as the Pages pipeline: below it a repo gets the light card.
+export const FULL_PAGE_MIN_COMMITS = 10;
 
 /** Throws when running under CI: private data must never reach an Actions log. */
 export function assertLocal(env = process.env) {
@@ -86,8 +90,8 @@ const RESERVED = new Set(['index', 'digest', 'assets']);
  * portfolio renderers exclude forks, so one would get no health reads).
  * Returns `{ repos, skipped }`, skipped counting reserved names.
  */
-export function selectPrivateRepos(rawRepos, owner) {
-  const eligible = rawRepos.filter(r => r.private === true && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+export function selectPrivateRepos(rawRepos, owner, { includePublic = false } = {}) {
+  const eligible = rawRepos.filter(r => (r.private === true || (includePublic && r.private === false)) && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
   const repos = eligible.filter(r => !RESERVED.has(r.name.toLowerCase()));
   return { repos, skipped: eligible.length - repos.length };
 }
@@ -106,21 +110,50 @@ export function pageName(repoName) {
  * registry fan-out), commits from participation (search rate-limits silently),
  * a bounded concurrency.
  */
-export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date() } = {}) {
+// The 26-week commit count when fetchPortfolioDetails could not establish it:
+// it reads 0 for participation that is still being computed (202, empty body)
+// and has no details past its repo cap. Re-reads participation a bounded number
+// of times; null means activity is unknown, never "quiet".
+export async function confirmCommits(gh, owner, name, known, { attempts = 3, waitMs = 2000, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  if (Number.isFinite(known) && known >= FULL_PAGE_MIN_COMMITS) return known;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const p = await gh.request(`/repos/${owner}/${name}/stats/participation`);
+      if (Array.isArray(p?.all) && p.all.length > 0) return p.all.slice(-26).reduce((s, n) => s + (n || 0), 0);
+    } catch { /* unread: retry */ }
+    if (i < attempts - 1) await sleep(waitMs);
+  }
+  return null;
+}
+
+// fetchPortfolioDetails fetches details for at most 40 repos (a cap shared with
+// Pages and governance). The view asks in batches of that size, so no selected
+// repo goes without details.
+export const DETAIL_BATCH = 40;
+
+// includePublic: render public repos alongside the private ones, for one
+// overall view. Public data is public anyway; the output stays owner-only.
+export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date(), includePublic = false, sleep } = {}) {
   const raw = await gh.paginate('/user/repos', {
-    params: { affiliation: 'owner', visibility: 'private', sort: 'pushed', direction: 'desc' },
-    max: 300,
+    params: { affiliation: 'owner', visibility: includePublic ? 'all' : 'private', sort: 'pushed', direction: 'desc' },
+    // Every page: the selection filters after GitHub's push-order sort, so a
+    // cap could let recent public repos crowd out older private ones.
+    max: Infinity,
   });
-  const { repos: selected, skipped } = selectPrivateRepos(raw, owner);
+  const { repos: selected, skipped } = selectPrivateRepos(raw, owner, { includePublic });
   // Bounded like the details fetch; that one applies its own limiter.
   const limited = limitClient(gh, concurrency);
   const languages = await Promise.all(selected.map(r =>
     limited.request(`/repos/${owner}/${r.name}/languages`).catch(() => null)));
   const repos = selected.map((r, i) => toPortfolioRepo(r, languages[i]));
 
-  const details = await fetchPortfolioDetails(gh, owner, repos, {
-    cache: null, libyear: false, commitsFromSearch: false, concurrency,
-  });
+  const details = {};
+  for (let i = 0; i < repos.length; i += DETAIL_BATCH) {
+    Object.assign(details, await fetchPortfolioDetails(gh, owner, repos.slice(i, i + DETAIL_BATCH), {
+      cache: null, libyear: false, commitsFromSearch: false, concurrency,
+    }));
+  }
+  delete details._cachedRepos;
   const depInventory = analyzeDependencyInventory(details);
   const portfolio = { timestamp: now.toISOString(), owner, repos };
 
@@ -128,7 +161,25 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
     'index.html': generatePortfolioReport({ owner, portfolio, details, depInventory, config: {} }),
     'digest.html': generateDigestReport(owner, repos, details),
   };
-  for (const r of repos) files[pageName(r.name)] = generateLightRepoReport(owner, r, details[r.name]);
+  for (const r of repos) {
+    const d = details[r.name];
+    const commits = await confirmCommits(limited, owner, r.name, d?.commits, sleep ? { sleep } : {});
+    let html = null;
+    if (commits !== null && commits >= FULL_PAGE_MIN_COMMITS) {
+      try {
+        const chart = await fetchRepoChartData(limited, owner, r.name);
+        html = renderFullRepoPage({ owner, repo: r, details: { ...d, commits }, chart, depSummary: depInventory?.repoSummaries?.[r.name] || null });
+      } catch (err) {
+        // A status or a fixed phrase only: the error message can carry the
+        // request path, and with it a private repo name.
+        console.warn(`private-view: a full page was unavailable (${Number.isInteger(err?.status) ? `HTTP ${err.status}` : 'request failed'}); using the light card.`);
+      }
+    }
+    // Unknown activity, or a failed full fetch, gets the "could not be read"
+    // card, never the one that says the repo is quiet.
+    const degraded = html === null && (commits === null || commits >= FULL_PAGE_MIN_COMMITS);
+    files[pageName(r.name)] = html ?? generateLightRepoReport(owner, r, { ...d, commits: commits ?? d?.commits }, { degraded });
+  }
   return { files, repoCount: repos.length, skipped };
 }
 
