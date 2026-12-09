@@ -73,6 +73,17 @@ describe('private-view — selectPrivateRepos and pageName', () => {
     assert.deepEqual(repos.map(r => r.name), ['a', 'f']);
     assert.equal(skipped, 2);
   });
+  it('adds public repos only when asked, with the same exclusions', () => {
+    const raw = [
+      { name: 'priv', private: true, owner: { login: 'me' } },
+      { name: 'pub', private: false, owner: { login: 'me' } },
+      { name: 'pub-old', private: false, archived: true, owner: { login: 'me' } },
+      { name: 'pub-fork', private: false, fork: true, owner: { login: 'me' } },
+      { name: 'theirs', private: false, owner: { login: 'other' } },
+    ];
+    assert.deepEqual(selectPrivateRepos(raw, 'me').repos.map(r => r.name), ['priv']);
+    assert.deepEqual(selectPrivateRepos(raw, 'me', { includePublic: true }).repos.map(r => r.name), ['priv', 'pub']);
+  });
   it('rejects names that could escape the output directory', () => {
     assert.equal(pageName('my-repo.js'), 'my-repo.js.html');
     for (const bad of ['..', '.', 'a/b', '../x', 'a\\b', '', 'index', 'digest', 'assets']) assert.throws(() => pageName(bad), /unexpected/);

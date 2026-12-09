@@ -90,8 +90,8 @@ const RESERVED = new Set(['index', 'digest', 'assets']);
  * portfolio renderers exclude forks, so one would get no health reads).
  * Returns `{ repos, skipped }`, skipped counting reserved names.
  */
-export function selectPrivateRepos(rawRepos, owner) {
-  const eligible = rawRepos.filter(r => r.private === true && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+export function selectPrivateRepos(rawRepos, owner, { includePublic = false } = {}) {
+  const eligible = rawRepos.filter(r => (r.private === true || (includePublic && r.private === false)) && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
   const repos = eligible.filter(r => !RESERVED.has(r.name.toLowerCase()));
   return { repos, skipped: eligible.length - repos.length };
 }
@@ -110,12 +110,14 @@ export function pageName(repoName) {
  * registry fan-out), commits from participation (search rate-limits silently),
  * a bounded concurrency.
  */
-export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date() } = {}) {
+// includePublic: render public repos alongside the private ones, for one
+// overall view. Public data is public anyway; the output stays owner-only.
+export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date(), includePublic = false } = {}) {
   const raw = await gh.paginate('/user/repos', {
-    params: { affiliation: 'owner', visibility: 'private', sort: 'pushed', direction: 'desc' },
+    params: { affiliation: 'owner', visibility: includePublic ? 'all' : 'private', sort: 'pushed', direction: 'desc' },
     max: 300,
   });
-  const { repos: selected, skipped } = selectPrivateRepos(raw, owner);
+  const { repos: selected, skipped } = selectPrivateRepos(raw, owner, { includePublic });
   // Bounded like the details fetch; that one applies its own limiter.
   const limited = limitClient(gh, concurrency);
   const languages = await Promise.all(selected.map(r =>
