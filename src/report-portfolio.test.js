@@ -25,6 +25,23 @@ describe('generateDigestReport', () => {
     assert.ok(html.includes('beta'), 'should mention active repo');
   });
 
+  it('does not count unknown issue counts as zero in the headline total (#531)', async () => {
+    const { generateDigestReport } = await import('./report-portfolio.js');
+    const now = new Date().toISOString();
+    const repos = [
+      { name: 'known', stars: 1, forks: 0, open_issues: 9, pushed_at: now, archived: false, fork: false },
+      { name: 'unread', stars: 1, forks: 0, open_issues: 40, pushed_at: now, archived: false, fork: false },
+    ];
+    const partial = generateDigestReport('o', repos, { known: { commits: 1, open_issues: 3 }, unread: { commits: 1, open_issues: null } });
+    assert.ok(partial.includes('3 open issues in the repos whose count could be read (unavailable for 1 repo)'), 'a partial total says so');
+    assert.ok(!partial.includes('43 open issues'), 'never the combined count of the unread repo');
+    const none = generateDigestReport('o', repos, { known: { commits: 1, open_issues: null }, unread: { commits: 1, open_issues: null } });
+    assert.ok(none.includes('open issue counts unavailable'));
+    assert.ok(!none.includes('0 open issues'), 'all unknown is not zero');
+    const all = generateDigestReport('o', repos, { known: { commits: 1, open_issues: 3 }, unread: { commits: 1, open_issues: 2 } });
+    assert.ok(all.includes('and 5 open issues.'));
+  });
+
   it('shows vulnerability card when vulns exist', async () => {
     const { generateDigestReport } = await import('./report-portfolio.js');
     const repos = [

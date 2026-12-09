@@ -1281,6 +1281,33 @@ describe('fetchPortfolioDetails open_bugs (tri-state, cache miss)', () => {
     assert.equal(details.fresh.open_bugs, null);
   });
 
+  it('re-reads an unknown cached issue count on a cache hit, and keeps a known one (#531)', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const cacheFor = (open_issues, open_bugs) => ({ repos: { fresh: {
+      schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: repos[0].pushed_at, open_issues_count: 7,
+      details: { commits: 3, license: 'MIT', ci: 2, open_issues, open_bugs },
+    } } });
+    let listed = 0;
+    const issues = [{ number: 1, labels: [{ name: 'bug' }] }, { number: 2, labels: [] }];
+    const gh = mkGh(() => { listed++; return Promise.resolve(issues); });
+
+    const retried = await fetchPortfolioDetails(gh, 'owner', repos, { cache: cacheFor(null, null) });
+    assert.ok(retried._cachedRepos.includes('fresh'), 'still a cache hit');
+    assert.equal(listed, 1, 'the unknown count is re-read');
+    assert.equal(retried.fresh.open_issues, 2);
+    assert.equal(retried.fresh.open_bugs, 1);
+
+    listed = 0;
+    const kept = await fetchPortfolioDetails(gh, 'owner', repos, { cache: cacheFor(0, 0) });
+    assert.equal(listed, 0, 'a known count (a 410\'s real 0 included) is not re-read');
+    assert.equal(kept.fresh.open_issues, 0);
+    assert.equal(kept.fresh.open_bugs, 0);
+
+    const stillUnknown = await fetchPortfolioDetails(mkGh(() => Promise.reject(new Error('500'))), 'owner', repos, { cache: cacheFor(null, null) });
+    assert.equal(stillUnknown.fresh.open_issues, null, 'a failed re-read stays unknown');
+    assert.equal(stillUnknown.fresh.open_bugs, null);
+  });
+
   it('reads issues disabled (410) as a real 0, not unknown (#531)', async () => {
     const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
     const details = await fetchPortfolioDetails(mkGh(() => Promise.reject(Object.assign(new Error('410'), { status: 410 }))), 'owner', repos, {});

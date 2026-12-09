@@ -180,7 +180,9 @@ export async function report(context) {
             cycleTime = cd.cycleTime || null;
             releases = cd.releases || [];
             openIssues = cd.openIssues || [];
-            openIssueCount = cd.openIssueCount ?? null;
+            // An unknown total is re-read rather than served from the cache
+            // until the repo's next push (#531); a known one is kept.
+            openIssueCount = cd.openIssueCount ?? await fetchOpenIssueCount(gh, owner, r.name);
             closedIssues = cd.closedIssues || [];
             meta = cd.meta || null;
             communityProfile = cd.communityProfile || null;

@@ -109,6 +109,34 @@ describe('report — unreadable chart data (#501)', () => {
     try { await report(context); return { lines }; } catch (err) { return { lines, err }; } finally { console.log = orig; }
   }
 
+  it('re-reads an unknown cached open-issue total on a cache hit and caches the answer (#531)', async () => {
+    const { REPO_CACHE_SCHEMA_VERSION } = await import('./report-shared.js');
+    const searches = [];
+    globalThis.fetch = async (url) => {
+      const u = new URL(url);
+      if (u.pathname === '/search/issues') { searches.push(u.searchParams.get('q')); return ok({ total_count: 12, incomplete_results: false }); }
+      if (/\/(pulls|issues|releases)$/.test(u.pathname)) return ok([]);
+      return ok({});
+    };
+    const { context, cacheWrites } = makeContext(['repo-a']);
+    context.repoDetails._cachedRepos = ['repo-a'];
+    const chartData = { prActivity: [], issueActivity: [], openPRs: [], weeklyCommits: [], cycleTime: null, releases: [], openIssues: [], closedIssues: [], meta: null, communityProfile: null, prAuthors: [], contributors: 0 };
+    const entry = (openIssueCount) => ({ repos: { 'repo-a': { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: context.portfolio.repos[0].pushed_at, open_issues_count: 0, details: { commits: 20 }, chartData: { ...chartData, openIssueCount } } } });
+
+    context.store.readRepoCache = async () => entry(null);
+    const { err } = await run(context);
+    assert.equal(err, undefined);
+    assert.deepEqual(searches, ['repo:o/repo-a is:issue is:open'], 'the unknown total is re-read');
+    assert.equal(cacheWrites.at(-1).repos['repo-a'].chartData.openIssueCount, 12, 'and the answer is cached');
+    assert.match(await readFile(join(outDir, 'repo-a.html'), 'utf8'), /<h3>Open Issues<\/h3><div class="stat">12<\/div>/);
+
+    searches.length = 0;
+    context.store.readRepoCache = async () => entry(7);
+    assert.equal((await run(context)).err, undefined);
+    assert.deepEqual(searches, [], 'a known cached total is served without a search');
+    assert.match(await readFile(join(outDir, 'repo-a.html'), 'utf8'), /<h3>Open Issues<\/h3><div class="stat">7<\/div>/);
+  });
+
   it('degrades only the unreadable repo: light card written, portfolio still written, only the good repo cached', async () => {
     serve({ 'repo-a': () => ok({ message: 'ZZBODYZZ' }) });
     const { context, cacheWrites } = makeContext(['repo-a', 'repo-b']);

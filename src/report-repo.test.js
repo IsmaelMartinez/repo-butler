@@ -502,6 +502,13 @@ describe('full report with an unknown open-issue count (#531)', () => {
     assert.ok(!html.includes('0 issues'), 'an unknown is not shown as zero');
   });
 
+  it('plots an unknown week in the trend chart as a gap (null), not a hole or a zero', async () => {
+    const { generateRepoReport } = await import('./report-repo.js');
+    const trends = { direction: 'stable', weeks: [{ week: 'W1', open_issues: 12, merged_prs: 0 }, { week: 'W2', open_issues: null, merged_prs: 0 }] };
+    const html = generateRepoReport(snapshot(3), [], [], [], trends, [], null, [], null, null, {});
+    assert.ok(html.includes("label:'Open Issues',data:[12,null]"), 'explicit null for the unknown week');
+  });
+
   it('renders a known count as before', async () => {
     const html = await render(snapshot(3));
     assert.match(html, /<h3>Open Issues<\/h3><div class="stat">3<\/div>/);

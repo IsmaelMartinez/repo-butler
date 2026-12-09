@@ -80,7 +80,8 @@ export interface RepoDetails {
   codeScanning?: unknown;
   secretScanning?: unknown;
   ciPassRate?: number | null;
-  open_issues?: number;
+  /** Open issues, PRs excluded; null when the listing failed (unknown), 0 when issues are disabled. */
+  open_issues?: number | null;
   open_bugs?: number | null;
   open_prs?: number | null;
   sbom?: { count: number; packages: Array<{ id: string; name: string; version: string | null; purl: string | null; license: string | null }> } | null;

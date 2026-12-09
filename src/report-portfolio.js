@@ -1173,7 +1173,10 @@ export function generateDigestReport(owner, repos, repoDetails) {
 
   // Summary stats.
   const totalCommits = enriched.reduce((s, r) => s + r.commits, 0);
+  // Unknown counts (#531) are not zeros: the total sums the known ones and
+  // says how many repos it leaves out.
   const totalIssues = enriched.reduce((s, r) => s + (r.open_issues ?? 0), 0);
+  const unknownIssueRepos = enriched.filter(r => r.open_issues == null).length;
   const totalVulns = vulnRepos.reduce((s, r) => s + r.vulns.count, 0);
   // Repos with any scanner unread (#477): their alerts are absent from the
   // counts above, so the digest must not read as an all-clear for them.
@@ -1185,7 +1188,11 @@ export function generateDigestReport(owner, repos, repoDetails) {
   cards.push(buildDigestCard(
     'This Week at a Glance',
     `${active.length} active repos across your portfolio with ${fmt(totalCommits)} commits in the last 6 months ` +
-    `and ${totalIssues} open issues.` +
+    (unknownIssueRepos === 0
+      ? `and ${totalIssues} open issues.`
+      : unknownIssueRepos === enriched.length
+        ? 'and open issue counts unavailable.'
+        : `and ${totalIssues} open issues in the repos whose count could be read (unavailable for ${repoCount(unknownIssueRepos)}).`) +
     (recentCommits.length > 0 ? ` ${recentCommits.length} repos saw commits this week.` : '') +
     (totalVulns > 0 ? ` ${totalVulns} vulnerability alerts need attention.` : '') +
     (unreadRepos > 0 ? ` Security alerts were unread for ${repoCount(unreadRepos)}, so this is not an all-clear.` : ''),
