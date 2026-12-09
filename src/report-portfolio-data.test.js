@@ -1268,9 +1268,24 @@ describe('fetchPortfolioDetails open_bugs (tri-state, cache miss)', () => {
 
   it('reports open_bugs as null (unknown, never 0) when the issue listing fails', async () => {
     const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
-    const details = await fetchPortfolioDetails(mkGh(() => Promise.reject(new Error('500'))), 'owner', repos, {});
+    const details = await fetchPortfolioDetails(mkGh(() => Promise.reject(Object.assign(new Error('500'), { status: 500 }))), 'owner', repos, {});
     assert.equal(details.fresh.open_bugs, null);
-    assert.equal(details.fresh.open_issues, 7, 'falls back to the repo listing count');
+    // Never the repo's open_issues (7 here), which counts PRs too (#531).
+    assert.equal(details.fresh.open_issues, null, 'a failed listing is unknown, not the combined issues+PRs count');
+  });
+
+  it('reads a status-less failure (rate limit, network) as unknown too (#531)', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const details = await fetchPortfolioDetails(mkGh(() => Promise.reject(new Error('rate limited'))), 'owner', repos, {});
+    assert.equal(details.fresh.open_issues, null);
+    assert.equal(details.fresh.open_bugs, null);
+  });
+
+  it('reads issues disabled (410) as a real 0, not unknown (#531)', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const details = await fetchPortfolioDetails(mkGh(() => Promise.reject(Object.assign(new Error('410'), { status: 410 }))), 'owner', repos, {});
+    assert.equal(details.fresh.open_issues, 0);
+    assert.equal(details.fresh.open_bugs, 0);
   });
 });
 

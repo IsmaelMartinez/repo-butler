@@ -276,3 +276,57 @@ describe('report — unreadable chart data (#501)', () => {
     assert.match(err?.message ?? '', /fetch failed/);
   });
 });
+
+describe('full repo page open-issue count (#531)', () => {
+  // A repo whose 100 most recent open items are all pull requests: the capped
+  // issues+PRs listing filters down to zero issues, while 30 issues are open.
+  function fakeGh({ search = async () => ({ total_count: 30, incomplete_results: false }) } = {}) {
+    const prs = Array.from({ length: 150 }, (_, i) => ({ number: i + 1, labels: [], pull_request: {} }));
+    return {
+      paginate: async (path, { params = {}, max = 100 } = {}) => {
+        if (path === '/repos/o/busy/issues' && params.state === 'open') return prs.slice(0, max);
+        return [];
+      },
+      request: async (path, opts) => {
+        if (path === '/search/issues') return search(opts);
+        if (path.endsWith('/stats/participation')) return { all: Array(52).fill(2), owner: Array(52).fill(0) };
+        return {};
+      },
+    };
+  }
+  const render = async (chart) => {
+    const { renderFullRepoPage } = await import('./report.js');
+    const now = new Date().toISOString();
+    return renderFullRepoPage({ owner: 'o', repo: { name: 'busy', pushed_at: now, stars: 1, forks: 0 }, details: { commits: 20, open_bugs: null, ci: 3 }, chart });
+  };
+  // The tier table row: its pass mark (✓/✗) precedes the check name.
+  const issueCheckRow = html => html.match(/<td[^>]*>[✓✗]<\/td>\s*<td>Fewer than 20 open issues<\/td>[\s\S]*?<\/tr>/)?.[0] ?? '';
+
+  it('counts open issues from a verified total, not the capped mixed sample', async () => {
+    const { fetchRepoChartData } = await import('./report.js');
+    const chart = await fetchRepoChartData(fakeGh(), 'o', 'busy');
+    assert.equal(chart.openIssues.length, 0, 'the sample is all PRs once filtered');
+    assert.equal(chart.openIssueCount, 30);
+    const html = await render(chart);
+    assert.match(html, /<h3>Open Issues<\/h3><div class="stat">30<\/div>/);
+    assert.match(issueCheckRow(html), /30 issues/);
+    assert.match(issueCheckRow(html), /✗/, 'thirty open issues do not pass the check');
+  });
+
+  it('shows an unverifiable total as unknown and does not pass the check on it', async () => {
+    const { fetchRepoChartData } = await import('./report.js');
+    const chart = await fetchRepoChartData(fakeGh({ search: async () => { throw new Error('rate limited'); } }), 'o', 'busy');
+    assert.equal(chart.openIssueCount, null);
+    const html = await render(chart);
+    assert.match(html, /<h3>Open Issues<\/h3><div class="stat">—<\/div>/);
+    assert.match(issueCheckRow(html), /unavailable/);
+    assert.match(issueCheckRow(html), /✗/, 'an unknown count does not pass the check');
+    assert.ok(!html.includes('0 issues'), 'never the filtered sample length');
+  });
+
+  it('plots every contributor\'s weekly commits', async () => {
+    const { fetchRepoChartData } = await import('./report.js');
+    const chart = await fetchRepoChartData(fakeGh(), 'o', 'busy');
+    assert.deepEqual(chart.weeklyCommits, Array(26).fill(2));
+  });
+});

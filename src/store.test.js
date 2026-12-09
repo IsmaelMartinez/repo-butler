@@ -126,6 +126,21 @@ describe('enrichPortfolioSummary', () => {
 });
 
 describe('buildPortfolioSnapshot', () => {
+  it('records an unknown open-issue count as null, not the combined issues+PRs count (#531)', async () => {
+    const { buildPortfolioSnapshot } = await import('./store.js');
+    const repos = [
+      { name: 'unread', open_issues: 30, archived: false, fork: false, pushed_at: new Date().toISOString() },
+      { name: 'read', open_issues: 30, archived: false, fork: false, pushed_at: new Date().toISOString() },
+    ];
+    const details = { unread: { open_issues: null, open_bugs: null }, read: { open_issues: 4, open_bugs: null } };
+    const snapshot = buildPortfolioSnapshot(repos, details, {});
+    assert.equal(snapshot.repos.unread.open_issues, null);
+    assert.equal(snapshot.repos.read.open_issues, 4);
+    const issueCheck = r => r.computed.checks.find(c => c.name === 'Fewer than 20 open issues');
+    assert.equal(issueCheck(snapshot.repos.unread).passed, false, 'an unknown count does not pass the tier check');
+    assert.equal(issueCheck(snapshot.repos.read).passed, true);
+  });
+
   it('includes schema_version and computed tiers', async () => {
     const { buildPortfolioSnapshot } = await import('./store.js');
     const repos = [{ name: 'a', archived: false, fork: false, stars: 1, pushed_at: new Date().toISOString(), open_issues: 0 }];

@@ -72,7 +72,22 @@ export function isExcludedRepo(name) {
 // fail-closed-skips rather than correcting anything. A tri-state conversion of
 // a cached field always needs the bump; the live re-read convention below
 // keeps it current AFTERWARDS, it cannot launder what is already stored.
-export const REPO_CACHE_SCHEMA_VERSION = 9;
+// v10: open_issues became TRI-STATE (#531). A failed open-issues listing used
+// to fall back to GitHub's combined issues+PRs count, and a cached v9 entry may
+// hold that mixed number as if it were an issue count. Chart data also gained
+// openIssueCount, a verified issue-only total, which a v9 entry lacks.
+export const REPO_CACHE_SCHEMA_VERSION = 10;
+
+// The open-issue count to show or score for a repo. A details object that read
+// the listing owns the answer, even when that answer is null (unknown): the
+// repository's own open_issues counts issues AND pull requests, so falling back
+// to it would put a mixed number where an issue count belongs (#531). Only a
+// repo with no details at all (past the detail cap) keeps the repository count,
+// as before; nothing better was ever read for it.
+export function openIssuesOf(details, repo) {
+  if (details && Object.hasOwn(details, 'open_issues')) return details.open_issues ?? null;
+  return repo?.open_issues ?? 0;
+}
 
 // True for releases that are actually published. GitHub returns drafts (with
 // null published_at) at the top of /releases when ordered by created_at, so
@@ -398,6 +413,10 @@ export function last12Months() {
 //   prAuthors              — array of { author, count } (90-day merged PR authors)
 //   busFactor              — precomputed bus factor (number)
 //   timeToCloseMedian      — precomputed median time-to-close (number|null)
+//   openIssueCount         — verified issue-only total (number|null; null =
+//                            unknown). Omitted, the count of `openIssues`
+//                            stands in, which is right only when that list is
+//                            complete rather than a capped sample.
 //   pushedAt               — repo pushed_at timestamp (defaults to meta?.pushed_at)
 //   stars, forks           — repo basics (used when meta is missing)
 export function buildRepoSnapshot({
@@ -411,6 +430,7 @@ export function buildRepoSnapshot({
   prAuthors = [],
   busFactor = 0,
   timeToCloseMedian = null,
+  openIssueCount,
   pushedAt = null,
   stars = 0,
   forks = 0,
@@ -446,7 +466,10 @@ export function buildRepoSnapshot({
     ci_pass_rate: details?.ciPassRate != null ? { pass_rate: details.ciPassRate, total_runs: 0, passed: 0, failed: 0 } : null,
     sbom: details?.sbom || null,
     summary: {
-      open_issues: openIssues.length,
+      // Tri-state: null means the total could not be verified (#531), and it
+      // must not be replaced by the sample's length, which is capped and so
+      // undercounts a repo with many newer pull requests or issues.
+      open_issues: openIssueCount === undefined ? openIssues.length : openIssueCount,
       open_bugs: details?.open_bugs ?? null,
       blocked_issues: openIssues.filter(i => i.labels.some(l => l.name === 'blocked')).length,
       awaiting_feedback: openIssues.filter(i => i.labels.some(l => l.name.includes('feedback'))).length,
@@ -584,10 +607,12 @@ export function computeHealthTier(r, options = {}) {
 
   const { configured: anyScannerConfigured, clean: noSecurityFindings } = scannerVerdict(r);
 
+  // An unknown issue count (null, #531) fails "Fewer than 20 open issues": like
+  // an unread CI listing, gold is not awarded on no evidence.
   const checks = [
     { name: 'Has CI workflows (2+)', passed: (r.ci || 0) >= 2, required_for: 'gold' },
     { name: 'Has a license', passed: !!(r.license && r.license !== 'None'), required_for: 'silver' },
-    { name: r.open_bugs != null ? 'Fewer than 10 open bugs' : 'Fewer than 20 open issues', passed: r.open_bugs != null ? r.open_bugs < 10 : (r.open_issues ?? 0) < 20, required_for: 'gold' },
+    { name: r.open_bugs != null ? 'Fewer than 10 open bugs' : 'Fewer than 20 open issues', passed: r.open_bugs != null ? r.open_bugs < 10 : (r.open_issues != null && r.open_issues < 20), required_for: 'gold' },
     { name: 'Release in the last 90 days', passed: options.releaseExempt || daysSinceRelease <= 90, required_for: 'gold' },
     { name: 'Community health above 80%', passed: (r.communityHealth ?? -1) >= 80, required_for: 'gold' },
     { name: SCANNER_CHECKS.configured, passed: anyScannerConfigured, required_for: 'gold' },

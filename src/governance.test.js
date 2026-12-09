@@ -1548,6 +1548,18 @@ describe('detectTierRegressions', () => {
     assert.deepEqual(findings.map(f => f.repo), ['repo-b']);
   });
 
+  it('does not report a regression for a repo whose issue listing went unread (#531)', () => {
+    // open_issues and open_bugs both null: the listing failed, the issue-count
+    // check failed for want of evidence, and nothing observed got worse.
+    const prior = { ...weeklySnap({ 'repo-a': 'gold', 'repo-b': 'gold', 'repo-c': 'gold' }), _week: '2026-W26' };
+    const current = weeklySnap({ 'repo-a': 'silver', 'repo-b': 'silver', 'repo-c': 'silver' });
+    Object.assign(current.repos['repo-a'], { open_issues: null, open_bugs: null });  // unread
+    Object.assign(current.repos['repo-b'], { open_issues: 45, open_bugs: null });    // observed
+    Object.assign(current.repos['repo-c'], { open_issues: null, open_bugs: 12 });    // bugs observed
+
+    assert.deepEqual(detectTierRegressions(current, prior).map(f => f.repo).sort(), ['repo-b', 'repo-c']);
+  });
+
   it('still reports regressions for snapshot shapes with no ci key at all', () => {
     // An ABSENT key is an older snapshot format, not an unknown. Treating it as
     // unknown would switch regression detection off for every archived week.

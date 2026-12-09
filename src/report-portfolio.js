@@ -12,7 +12,7 @@ import {
   getLibyearColor, isReleaseExempt, isCopyleft, describeLicenseConcern,
   CAMPAIGN_DEFS, evaluateCampaign, buildRepoSnapshot, colorByThreshold, nextTier, isHighSeverity, isCheckRequiredForTier, deployedLink,
   isAutofixNotDriven, isAutofixInFlight, computeCountTrend, isScannerUnreadable,
-  tierStatus, tierBadge, isRecordProvisional, securityState, unreadScannerNames, hasUnreadableScanner, observedFailingChecks,
+  tierStatus, tierBadge, openIssuesOf, isRecordProvisional, securityState, unreadScannerNames, hasUnreadableScanner, observedFailingChecks,
 } from './report-shared.js';
 
 // The Dependabot cell shared by both repo tables; `naCell` is each table's
@@ -1002,7 +1002,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
     const ciPassColor = colorByThreshold(ciPassPct, CI_PASS_PCT_RANGES);
     const ciDisplay = ciPassPct != null ? `<span style="color:${ciPassColor}">${ciPassPct}%</span>` : '—';
     const vulnDisplay = vulnCell(r.vulns, '<span style="color:var(--faint)">n/a</span>');
-    const openIssues = r.open_issues || 0;
+    const openIssues = r.open_issues;
     const issuesColor = colorByThreshold(openIssues, OPEN_ISSUES_RANGES);
     const openPRs = r._open_prs;
     const prsColor = colorByThreshold(openPRs, OPEN_PRS_RANGES);
@@ -1023,7 +1023,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
     return `<tr>
       <td><a href="${r.name}.html"${descTooltip}>${escHtml(r.name)}</a>${siteLink ? ' ' + siteLink : ''} ${generateSparklineSVG(details[r.name]?.weekly)}</td>
       <td>${tierBadge(tier, r._provisional)}</td>
-      <td><span style="color:${issuesColor}">${openIssues}</span></td>
+      <td><span style="color:${issuesColor}">${openIssues ?? '—'}</span></td>
       <td>${openPRs == null ? '<span style="color:var(--faint)">—</span>' : `<span style="color:${prsColor}">${openPRs}</span>`}</td>
       <td>${ciDisplay}</td>
       <td>${vulnDisplay}</td>
@@ -1059,7 +1059,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
     const siteLink = deployedLink(r.homepage);
     return `<tr>
       <td><a href="${r.name}.html"${descTooltip}>${escHtml(r.name)}</a>${siteLink ? ' ' + siteLink : ''} ${generateSparklineSVG(details[r.name]?.weekly)}</td>
-      <td>${r.language ? escHtml(r.language) : '—'}</td><td>${r.stars}</td><td>${r.open_issues || 0}</td>
+      <td>${r.language ? escHtml(r.language) : '—'}</td><td>${r.stars}</td><td>${r.open_issues ?? '—'}</td>
       <td>${r.commits || 0}</td>
       <td>${ciDisplay}</td>
       <td>${!r.license || r.license === 'None' ? `<span style="color:${COLOR_WARNING}">none</span>` : escHtml(r.license)}</td>
@@ -1134,7 +1134,7 @@ export function generateDigestReport(owner, repos, repoDetails) {
     weekly: repoDetails[r.name]?.weekly || [],
     vulns: repoDetails[r.name]?.vulns || null,
     ciPassRate: repoDetails[r.name]?.ciPassRate ?? null,
-    open_issues: repoDetails[r.name]?.open_issues ?? r.open_issues ?? 0,
+    open_issues: openIssuesOf(repoDetails[r.name], r),
   }));
 
   // Compute recent week activity from the weekly participation array (last entry = most recent week).
@@ -1173,7 +1173,7 @@ export function generateDigestReport(owner, repos, repoDetails) {
 
   // Summary stats.
   const totalCommits = enriched.reduce((s, r) => s + r.commits, 0);
-  const totalIssues = enriched.reduce((s, r) => s + r.open_issues, 0);
+  const totalIssues = enriched.reduce((s, r) => s + (r.open_issues ?? 0), 0);
   const totalVulns = vulnRepos.reduce((s, r) => s + r.vulns.count, 0);
   // Repos with any scanner unread (#477): their alerts are absent from the
   // counts above, so the digest must not read as an all-clear for them.

@@ -140,12 +140,33 @@ export async function fetchOpenPRs(gh, owner, repo) {
   }
 }
 
+// The verified number of open issues, pull requests excluded. The issues
+// listing mixes in pull requests and is read with a cap, so its length after
+// filtering undercounts any repo with more open items than the cap (#531);
+// the search API's total_count does not. Null when the total cannot be
+// verified (a failed or incomplete search), never the repository's open_issues,
+// which counts pull requests too. A repo with issues disabled searches to 0.
+export async function fetchOpenIssueCount(gh, owner, repo) {
+  try {
+    const data = await gh.request('/search/issues', {
+      params: { q: `repo:${owner}/${repo} is:issue is:open`, per_page: 1 },
+    });
+    if (data?.incomplete_results) return null;
+    return Number.isInteger(data?.total_count) ? data.total_count : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchWeeklyCommits(gh, owner, repo) {
   // Warm up the stats API, then fetch.
   try { await gh.request(`/repos/${owner}/${repo}/stats/participation`); } catch { /* warm-up */ }
   try {
     const data = await gh.request(`/repos/${owner}/${repo}/stats/participation`);
-    return data.owner?.slice(-26) || [];
+    // `all`, not `owner`: the commit count beside this chart counts every
+    // contributor, so an owner-only series drew a flat line for a repo active
+    // through collaborators (#531).
+    return data.all?.slice(-26) || [];
   } catch {
     return [];
   }
@@ -390,7 +411,9 @@ function snapshotToTierInput(snapshot) {
     // but stays distinguishable from a real 0 for the render and regression paths.
     ci: snapshot.summary?.ci_workflows ?? null,
     license: snapshot.license ?? (cp?.files?.license ? 'present' : 'None'),
-    open_issues: snapshot.summary?.open_issues || 0,
+    // Tri-state like ci above: an unverified count (null, #531) must fail the
+    // issue-count check, not read as 0 and pass it.
+    open_issues: snapshot.summary?.open_issues ?? null,
     open_bugs: snapshot.summary?.open_bugs ?? null,
     pushed_at: snapshot.pushed_at ?? null,
     released_at: snapshot.releases?.[0]?.published_at ?? null,
@@ -695,7 +718,7 @@ new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${tr
     'Has CI workflows': s.ci_workflows == null ? 'unavailable' : `${s.ci_workflows} workflows`,
     'Has a license': snapshot.license || '—',
     'Fewer than 10 open bugs': s.open_bugs != null ? `${s.open_bugs} bugs` : 'unavailable',
-    'Fewer than 20 open issues': `${s.open_issues} issues`,
+    'Fewer than 20 open issues': s.open_issues == null ? 'unavailable' : `${s.open_issues} issues`,
     'Release in the last 90 days': s.latest_release !== 'none' ? s.latest_release : '—',
     'Community health above 80%': cp ? `${cp.health_percentage}%` : '—',
     'Community health above 50%': cp ? `${cp.health_percentage}%` : '—',
@@ -717,7 +740,7 @@ new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${tr
   const body = `<h1><a href="https://github.com/${snapshot.repository}" class="repo-link">${snapshot.repository} <svg height="24" width="24" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></h1>
 <div class="subtitle">${fmt(snapshot.meta?.stars)} stars · ${fmt(snapshot.meta?.forks)} forks · ${fmt(snapshot.meta?.watchers)} watchers — ${now} — <a href="index.html">portfolio</a> — <a href="digest.html">digest</a>${liveSite ? ` — ${liveSite}` : ''}</div>
 <div class="grid">
-  <div class="card"><h3>Open Issues</h3><div class="stat">${s.open_issues}</div><div class="stat-label">${s.blocked_issues} blocked, ${s.awaiting_feedback} awaiting feedback</div></div>
+  <div class="card"><h3>Open Issues</h3><div class="stat">${s.open_issues ?? '—'}</div><div class="stat-label">${s.blocked_issues} blocked, ${s.awaiting_feedback} awaiting feedback</div></div>
   <div class="card"><h3>PRs Merged (90d)</h3><div class="stat">${s.recently_merged_prs}</div><div class="stat-label">${s.human_prs} human, ${s.bot_prs} bot</div></div>
   <div class="card"><h3>Releases</h3><div class="stat">${s.releases}</div><div class="stat-label">Latest: ${escHtml(String(s.latest_release ?? 'none'))}</div></div>
 </div>
@@ -759,6 +782,9 @@ export function generateLightRepoReport(owner, repo, details, { degraded = false
   // details.autofix is the raw { enabled, paused } | null state (fetchPortfolioDetails);
   // derive the same tri-state buildRepoSnapshot computes for the full-dashboard path.
   const autofix = autofixActive(details?.autofix);
+  // Only an issue count the details read: never repo.open_issues, which counts
+  // pull requests too (#531). Unknown, or no details at all, renders as '—'.
+  const openIssues = details && Object.hasOwn(details, 'open_issues') ? details.open_issues : null;
 
   const liveSite = deployedLink(repo.homepage, 'live site ↗');
   const body = `<h1>${escHtml(repo.name)}</h1>
@@ -766,7 +792,7 @@ export function generateLightRepoReport(owner, repo, details, { degraded = false
 <div class="grid">
   <div class="card"><h3>Language</h3><div class="stat stat-sm">${repo.language ? escHtml(repo.language) : '—'}</div></div>
   <div class="card"><h3>Stars</h3><div class="stat">${repo.stars}</div><div class="stat-label">${repo.forks} forks</div></div>
-  <div class="card"><h3>Open Issues</h3><div class="stat">${details?.open_issues ?? repo.open_issues ?? 0}</div></div>
+  <div class="card"><h3>Open Issues</h3><div class="stat">${openIssues ?? '—'}</div></div>
   <div class="card"><h3>Commits (6mo)</h3><div class="stat">${commits}</div></div>
   <div class="card"><h3>CI Workflows</h3><div class="stat">${ci ?? '—'}</div></div>
   <div class="card"><h3>Last Push</h3><div class="stat stat-sm">${pushed}</div></div>

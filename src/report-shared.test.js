@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildActionItems } from './report-repo.js';
 import { buildCampaignSection } from './report-portfolio.js';
 import { campaignsFor } from './mcp.js';
-import { generateHealthBadge, computeHealthTier, isReleaseExempt, isBugIssue, isFeatureIssue, CAMPAIGN_DEFS, buildRepoSnapshot, jsStr, escHtml, deployedLink, evaluateCampaign, autofixActive, isActionableBug } from './report-shared.js';
+import { generateHealthBadge, computeHealthTier, isReleaseExempt, isBugIssue, isFeatureIssue, CAMPAIGN_DEFS, buildRepoSnapshot, jsStr, escHtml, deployedLink, evaluateCampaign, autofixActive, isActionableBug, openIssuesOf } from './report-shared.js';
 
 describe('jsStr', () => {
   it('quotes and escapes strings for inline <script> embedding', () => {
@@ -89,6 +89,43 @@ describe('generateHealthBadge', () => {
     const svg = generateHealthBadge('<script>xss</script>', 'gold');
     assert.ok(!svg.includes('<script>'));
     assert.ok(svg.includes('&lt;script&gt;'));
+  });
+});
+
+describe('open issue counts are tri-state (#531)', () => {
+  const base = {
+    ci: 2, license: 'MIT', open_bugs: null, pushed_at: new Date().toISOString(), released_at: new Date().toISOString(),
+    communityHealth: 85, vulns: { count: 0, max_severity: null }, commits: 50,
+  };
+  const issueCheck = r => computeHealthTier(r).checks.find(c => c.name === 'Fewer than 20 open issues');
+
+  it('fails "Fewer than 20 open issues" for an unknown count instead of reading it as 0', () => {
+    assert.equal(issueCheck({ ...base, open_issues: null }).passed, false);
+    assert.notEqual(computeHealthTier({ ...base, open_issues: null }).tier, 'gold');
+  });
+
+  it('still passes a known count under 20, including a real 0', () => {
+    assert.equal(issueCheck({ ...base, open_issues: 0 }).passed, true);
+    assert.equal(issueCheck({ ...base, open_issues: 19 }).passed, true);
+    assert.equal(issueCheck({ ...base, open_issues: 20 }).passed, false);
+  });
+
+  it('openIssuesOf keeps an unknown from details, never the combined issues+PRs count', () => {
+    const repo = { open_issues: 9 };
+    assert.equal(openIssuesOf({ open_issues: null }, repo), null);
+    assert.equal(openIssuesOf({ open_issues: 0 }, repo), 0);
+    assert.equal(openIssuesOf({ open_issues: 4 }, repo), 4);
+    // No details at all (past the detail cap): the repository count, as before.
+    assert.equal(openIssuesOf(undefined, repo), 9);
+    assert.equal(openIssuesOf(undefined, {}), 0);
+  });
+
+  it('buildRepoSnapshot takes a verified total over the capped sample', () => {
+    const sample = [{ number: 1, labels: [] }];
+    const snap = (extra) => buildRepoSnapshot({ owner: 'o', repo: 'r', openIssues: sample, ...extra }).summary.open_issues;
+    assert.equal(snap({ openIssueCount: 37 }), 37, 'the total, not the sample length');
+    assert.equal(snap({ openIssueCount: null }), null, 'an unverified total stays unknown');
+    assert.equal(snap({}), 1, 'callers that pass no total keep the sample length');
   });
 });
 

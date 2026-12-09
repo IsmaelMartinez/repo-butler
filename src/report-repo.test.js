@@ -440,13 +440,90 @@ describe('Dependabot autofix indicator on the per-repo report (ADR-012 Phase 4)'
   });
 });
 
+describe('fetchWeeklyCommits plots every contributor (#531)', () => {
+  it('returns the last 26 weeks of participation.all, not participation.owner', async () => {
+    const { fetchWeeklyCommits } = await import('./report-repo.js');
+    const all = Array.from({ length: 52 }, (_, i) => i + 1);
+    const gh = { request: async () => ({ all, owner: Array(52).fill(0) }) };
+    assert.deepEqual(await fetchWeeklyCommits(gh, 'o', 'r'), all.slice(-26));
+  });
+
+  it('returns an empty series when participation is unreadable', async () => {
+    const { fetchWeeklyCommits } = await import('./report-repo.js');
+    assert.deepEqual(await fetchWeeklyCommits({ request: async () => { throw new Error('500'); } }, 'o', 'r'), []);
+    assert.deepEqual(await fetchWeeklyCommits({ request: async () => ({}) }, 'o', 'r'), []);
+  });
+});
+
+describe('fetchOpenIssueCount (#531)', () => {
+  it('asks the search API for open issues only and returns its total', async () => {
+    const { fetchOpenIssueCount } = await import('./report-repo.js');
+    const calls = [];
+    const gh = { request: async (path, opts) => { calls.push({ path, opts }); return { total_count: 137, incomplete_results: false }; } };
+    assert.equal(await fetchOpenIssueCount(gh, 'o', 'r'), 137);
+    assert.equal(calls[0].path, '/search/issues');
+    assert.equal(calls[0].opts.params.q, 'repo:o/r is:issue is:open');
+  });
+
+  it('returns 0 as 0', async () => {
+    const { fetchOpenIssueCount } = await import('./report-repo.js');
+    assert.equal(await fetchOpenIssueCount({ request: async () => ({ total_count: 0, incomplete_results: false }) }, 'o', 'r'), 0);
+  });
+
+  it('returns null (unknown) for a failed, incomplete or malformed search', async () => {
+    const { fetchOpenIssueCount } = await import('./report-repo.js');
+    assert.equal(await fetchOpenIssueCount({ request: async () => { throw new Error('rate limited'); } }, 'o', 'r'), null);
+    assert.equal(await fetchOpenIssueCount({ request: async () => ({ total_count: 5, incomplete_results: true }) }, 'o', 'r'), null);
+    assert.equal(await fetchOpenIssueCount({ request: async () => ({}) }, 'o', 'r'), null);
+  });
+});
+
+describe('full report with an unknown open-issue count (#531)', () => {
+  const snapshot = (open_issues) => ({
+    repository: 'owner/test', meta: { stars: 5, forks: 1, watchers: 2 },
+    issues: { open: [] }, releases: [{ tag: 'v1', published_at: new Date().toISOString() }],
+    community_profile: { health_percentage: 90, files: { readme: true, license: true } },
+    dependabot_alerts: { count: 0, critical: 0, high: 0, medium: 0, low: 0, max_severity: null },
+    code_scanning_alerts: null, secret_scanning_alerts: { count: 0 },
+    ci_pass_rate: { pass_rate: 0.98, total_runs: 100, passed: 98, failed: 2 },
+    pushed_at: new Date().toISOString(), license: 'MIT', sbom: null,
+    summary: { open_issues, open_bugs: null, blocked_issues: 0, awaiting_feedback: 0, recently_merged_prs: 10, human_prs: 8, bot_prs: 2, releases: 1, latest_release: 'v1', ci_workflows: 4, bus_factor: 2, time_to_close_median: null },
+  });
+  const render = async (snap) => {
+    const { generateRepoReport } = await import('./report-repo.js');
+    return generateRepoReport(snap, [], [], [], null, [], null, [], null, null, {});
+  };
+
+  it('renders the card as — and the tier detail as unavailable', async () => {
+    const html = await render(snapshot(null));
+    assert.match(html, /<h3>Open Issues<\/h3><div class="stat">—<\/div>/);
+    assert.ok(html.includes('unavailable'));
+    assert.ok(!html.includes('null issues'));
+    assert.ok(!html.includes('0 issues'), 'an unknown is not shown as zero');
+  });
+
+  it('renders a known count as before', async () => {
+    const html = await render(snapshot(3));
+    assert.match(html, /<h3>Open Issues<\/h3><div class="stat">3<\/div>/);
+    assert.ok(html.includes('3 issues'));
+  });
+});
+
 describe('generateLightRepoReport — open issues', () => {
   it('shows issues without PRs when details carry the split count', async () => {
     const { generateLightRepoReport } = await import('./report-repo.js');
     const repo = { name: 'r', stars: 0, forks: 0, open_issues: 6 };
     const html = generateLightRepoReport('o', repo, { open_issues: 2, commits: 1 });
     assert.match(html, /<h3>Open Issues<\/h3><div class="stat">2<\/div>/);
-    const fallback = generateLightRepoReport('o', repo, { commits: 1 });
-    assert.match(fallback, /<h3>Open Issues<\/h3><div class="stat">6<\/div>/);
+    // Never repo.open_issues (6), which counts PRs too (#531): an unknown count
+    // and a repo with no details both render as unknown.
+    const unknown = generateLightRepoReport('o', repo, { open_issues: null, commits: 1 });
+    assert.match(unknown, /<h3>Open Issues<\/h3><div class="stat">—<\/div>/);
+    const noKey = generateLightRepoReport('o', repo, { commits: 1 });
+    assert.match(noKey, /<h3>Open Issues<\/h3><div class="stat">—<\/div>/);
+    const noDetails = generateLightRepoReport('o', repo, undefined);
+    assert.match(noDetails, /<h3>Open Issues<\/h3><div class="stat">—<\/div>/);
+    const zero = generateLightRepoReport('o', repo, { open_issues: 0, commits: 1 });
+    assert.match(zero, /<h3>Open Issues<\/h3><div class="stat">0<\/div>/);
   });
 });

@@ -438,10 +438,12 @@ async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = tru
         return total > 0 ? success / total : null;
       })
       .catch(() => null),
-    // open_bugs is tri-state: a failed listing yields null (unknown), never 0.
+    // open_issues and open_bugs are tri-state. Issues disabled (410) is a real
+    // 0 of each. Any other failure is unknown (null), never the repository's
+    // open_issues, which counts pull requests too (#531), and never 0.
     openIssues: paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 500 })
       .then(issues => ({ total: issues.length, bugs: issues.filter(i => isActionableBug(i.labels)).length }))
-      .catch(() => ({ total: r.open_issues || 0, bugs: null })),
+      .catch(err => (err?.status === 410 ? { total: 0, bugs: 0 } : { total: null, bugs: null })),
     sbom: fetchSBOM(gh, owner, r.name),
     releasedAt: gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
       .then(rels => rels.find(isPublishedRelease)?.published_at ?? null)
