@@ -214,10 +214,10 @@
       "open_issues": 22,
       "open_bugs": 8,
       "commits_6mo": 418,
-      "stars": 5294,
+      "stars": 5293,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.9047619047619048,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-09T11:03:01Z",
+      "pushed_at": "2026-12-09T20:03:51Z",
       "traffic": {
         "views_14d": {
           "count": 25,
@@ -731,13 +731,13 @@
     },
     "repo-butler": {
       "id": 1185787142,
-      "open_issues": 11,
+      "open_issues": 12,
       "open_bugs": 0,
-      "commits_6mo": 209,
+      "commits_6mo": 213,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9883720930232558,
+      "ciPassRate": 0.9523809523809523,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -747,19 +747,19 @@
         "max_severity": null
       },
       "codeScanning": {
-        "count": 0,
+        "count": 2,
         "critical": 0,
-        "high": 0,
+        "high": 2,
         "medium": 0,
         "low": 0,
-        "max_severity": null
+        "max_severity": "high"
       },
       "secretScanning": {
         "count": 0
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-09T16:40:19Z",
+      "pushed_at": "2026-12-09T19:32:39Z",
       "traffic": {
         "views_14d": {
           "count": 12,
@@ -771,7 +771,7 @@
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -806,7 +806,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -830,7 +830,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Zero critical/high security findings"
       }
     },
     "wifisentinel": {
