@@ -77,6 +77,35 @@ export const REPO_CACHE_SCHEMA_VERSION = 9;
 // True for releases that are actually published. GitHub returns drafts (with
 // null published_at) at the top of /releases when ordered by created_at, so
 // `releases[0]` without this filter can land on an unpublished draft.
+// The portfolio shape of one repo, from a raw GitHub repository object (any of
+// the discovery endpoints) plus its optional languages byte map. observe.js
+// builds `portfolio.repos`/`privateRepos` with it, and render-api.js exports it
+// so an external caller that discovers repos itself (the private view, ADR-018)
+// feeds the renderers exactly the shape the pipeline does.
+export function toPortfolioRepo(r, languages = null) {
+  return {
+    id: r.id,
+    full_name: r.full_name,
+    name: r.name,
+    description: r.description,
+    language: r.language,
+    languages,
+    stars: r.stargazers_count,
+    forks: r.forks_count,
+    open_issues: r.open_issues_count,
+    pushed_at: r.pushed_at,
+    archived: r.archived,
+    fork: r.fork,
+    license: r.license?.spdx_id || null,
+    homepage: r.homepage || null,
+    has_issues: r.has_issues,
+    default_branch: r.default_branch,
+    topics: r.topics || [],
+    private: !!r.private,
+    visibility: r.visibility || (r.private ? 'private' : 'public'),
+  };
+}
+
 export function isPublishedRelease(rel) {
   return !rel.draft && !!rel.published_at;
 }

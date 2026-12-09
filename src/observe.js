@@ -1,5 +1,5 @@
 import { createClient, paginateIssues, getAutomatedSecurityFixesState } from './github.js';
-import { isActionableBug, isBlocked, isFeatureIssue, autofixActive, isPublishedRelease, getAlertSummary, awaitNamed, UNREADABLE_SCANNER, isScannerUnreadable, scannerReadFailure, dependabotReadFailure } from './report-shared.js';
+import { isActionableBug, isBlocked, isFeatureIssue, autofixActive, isPublishedRelease, toPortfolioRepo, getAlertSummary, awaitNamed, UNREADABLE_SCANNER, isScannerUnreadable, scannerReadFailure, dependabotReadFailure } from './report-shared.js';
 
 // Thin orchestration wrapper used by the index dispatcher. Runs both the
 // per-repo and portfolio observation, threads results onto context, persists
@@ -235,33 +235,11 @@ export async function observePortfolio(context) {
     return maps;
   };
 
-  const toRepo = (r, languages) => ({
-    id: r.id,
-    full_name: r.full_name,
-    name: r.name,
-    description: r.description,
-    language: r.language,
-    languages,
-    stars: r.stargazers_count,
-    forks: r.forks_count,
-    open_issues: r.open_issues_count,
-    pushed_at: r.pushed_at,
-    archived: r.archived,
-    fork: r.fork,
-    license: r.license?.spdx_id || null,
-    homepage: r.homepage || null,
-    has_issues: r.has_issues,
-    default_branch: r.default_branch,
-    topics: r.topics || [],
-    private: !!r.private,
-    visibility: r.visibility || (r.private ? 'private' : 'public'),
-  });
-
   const publicLanguages = await fetchLanguages(publicOnly);
-  const portfolio = publicOnly.map((r, i) => toRepo(r, publicLanguages[i]));
+  const portfolio = publicOnly.map((r, i) => toPortfolioRepo(r, publicLanguages[i]));
 
   const privateLanguages = await fetchLanguages(privateOnly);
-  const privateRepos = privateOnly.map((r, i) => toRepo(r, privateLanguages[i]));
+  const privateRepos = privateOnly.map((r, i) => toPortfolioRepo(r, privateLanguages[i]));
 
   console.log(`Portfolio source: ${source} — ${portfolio.length} public repos (${privateRepos.length} private, monitored but unpublished).`);
 
