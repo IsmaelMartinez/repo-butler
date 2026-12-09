@@ -18,7 +18,7 @@ describe('Schema files are valid JSON', () => {
   it('all schema files parse and have required top-level fields', async () => {
     const files = await readdir(SCHEMA_DIR);
     const jsonFiles = files.filter(f => f.endsWith('.json'));
-    assert.equal(jsonFiles.length, 9, `expected 9 schema files, found ${jsonFiles.length}`);
+    assert.equal(jsonFiles.length, 10, `expected 10 schema files, found ${jsonFiles.length}`);
 
     for (const file of jsonFiles) {
       const schema = await loadSchema(file);
