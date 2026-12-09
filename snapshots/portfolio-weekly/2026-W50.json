@@ -109,11 +109,11 @@
       "id": 36797154,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 43,
+      "commits_6mo": 44,
       "stars": 5,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.98989898989899,
+      "ciPassRate": 1,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -135,15 +135,15 @@
       },
       "ci": 9,
       "released_at": "2025-12-20T09:59:52Z",
-      "pushed_at": "2026-12-06T21:49:49Z",
+      "pushed_at": "2026-12-08T19:56:11Z",
       "traffic": {
         "views_14d": {
-          "count": 4,
-          "uniques": 4
+          "count": 3,
+          "uniques": 3
         },
         "clones_14d": {
-          "count": 273,
-          "uniques": 85
+          "count": 293,
+          "uniques": 93
         }
       },
       "computed": {
@@ -214,7 +214,7 @@
       "open_issues": 21,
       "open_bugs": 8,
       "commits_6mo": 418,
-      "stars": 5292,
+      "stars": 5294,
       "license": "GPL-3.0",
       "communityHealth": 100,
       "ciPassRate": 1,
@@ -317,11 +317,11 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 248,
+      "commits_6mo": 246,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9795918367346939,
+      "ciPassRate": 0.9797979797979798,
       "vulns": {
         "count": 2,
         "critical": 0,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-08T13:05:00Z",
+      "pushed_at": "2026-12-09T03:19:20Z",
       "traffic": {
         "views_14d": {
           "count": 24,
@@ -733,7 +733,7 @@
       "id": 1185787142,
       "open_issues": 9,
       "open_bugs": 0,
-      "commits_6mo": 210,
+      "commits_6mo": 207,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-08T17:20:16Z",
+      "pushed_at": "2026-12-09T02:58:25Z",
       "traffic": {
         "views_14d": {
           "count": 12,
