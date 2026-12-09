@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-08T19:16:24.057Z",
+  "generated_at": "2026-12-09T04:30:11.063Z",
   "orders": [
     {
       "id": "wo-5a2a58ce35ab",
@@ -47,6 +47,7 @@
           "type": "stalled-alert",
           "repo": "teams-for-linux",
           "alerts": [
+            311,
             344,
             343,
             342,
@@ -67,7 +68,6 @@
             322,
             315,
             314,
-            311,
             345
           ]
         }
@@ -92,9 +92,13 @@
         {
           "type": "tier-uplift",
           "repo": "yourear"
+        },
+        {
+          "type": "security-pr-stuck",
+          "repo": "yourear"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 3 high alert(s) in yourear. That clears 1 other finding with it."
+      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 3 high alert(s) in yourear. That clears 2 other findings with it."
     },
     {
       "id": "wo-b75f74e0e9ae",
