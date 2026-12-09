@@ -1,105 +1,7 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-09T04:30:11.063Z",
+  "generated_at": "2026-12-09T16:41:33.859Z",
   "orders": [
-    {
-      "id": "wo-5a2a58ce35ab",
-      "key": "repo-security:ismaelmartinez.me.uk",
-      "cause": "repo-security",
-      "title": "ismaelmartinez.me.uk: 1 high security alert(s)",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "ismaelmartinez.me.uk"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "ismaelmartinez.me.uk"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "ismaelmartinez.me.uk"
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in ismaelmartinez.me.uk. That clears 1 other finding with it."
-    },
-    {
-      "id": "wo-a9b8077c932d",
-      "key": "repo-security:teams-for-linux",
-      "cause": "repo-security",
-      "title": "teams-for-linux: 1 critical, 23 high security alert(s)",
-      "priority": "high",
-      "station": "lockfile-refresh",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "teams-for-linux"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "teams-for-linux"
-        },
-        {
-          "type": "stalled-alert",
-          "repo": "teams-for-linux",
-          "alerts": [
-            311,
-            344,
-            343,
-            342,
-            340,
-            339,
-            338,
-            337,
-            336,
-            335,
-            334,
-            333,
-            332,
-            331,
-            328,
-            327,
-            324,
-            323,
-            322,
-            315,
-            314,
-            345
-          ]
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 23 high alert(s) in teams-for-linux. That clears 1 other finding and covers 22 stalled alerts of a finding that has others with it."
-    },
-    {
-      "id": "wo-b3cb4bc8fcf4",
-      "key": "repo-security:yourear",
-      "cause": "repo-security",
-      "title": "yourear: 1 critical, 3 high security alert(s)",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "yourear"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "yourear"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "yourear"
-        },
-        {
-          "type": "security-pr-stuck",
-          "repo": "yourear"
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical, 3 high alert(s) in yourear. That clears 2 other findings with it."
-    },
     {
       "id": "wo-b75f74e0e9ae",
       "key": "dependency:npm/minimatch/disjoint-ranges",
@@ -108,15 +10,15 @@
       "priority": "medium",
       "station": "report-only",
       "repos": [
-        "teams-for-linux",
+        "bonnie-wee-plot",
         "yourear"
       ],
       "members": [
         {
           "type": "stalled-alert",
-          "repo": "teams-for-linux",
+          "repo": "bonnie-wee-plot",
           "alerts": [
-            309
+            98
           ]
         },
         {
@@ -128,25 +30,6 @@
         }
       ],
       "nextAction": "One decision covers all 2 repos: no update reaches the patch, because the parents pin an older major. If it is dev-only, dismiss it with that reason in each repo; otherwise wait for the parents or override."
-    },
-    {
-      "id": "wo-67f506bcb362",
-      "key": "single:release-advice:delegate-local:692",
-      "cause": "single",
-      "title": "Release advice for delegate-local 0.51.2: nothing to ship",
-      "priority": "low",
-      "station": "report-only",
-      "repos": [
-        "delegate-local"
-      ],
-      "members": [
-        {
-          "type": "release-advice",
-          "repo": "delegate-local",
-          "number": 692
-        }
-      ],
-      "nextAction": "Only docs, chores or dependency bumps are waiting."
     },
     {
       "id": "wo-4166bf2bfbcc",
@@ -165,7 +48,7 @@
           "number": 3323
         }
       ],
-      "nextAction": "3 features and 2 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 3 day(s)."
+      "nextAction": "3 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 4 day(s)."
     }
   ]
 }
