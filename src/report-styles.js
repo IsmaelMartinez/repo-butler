@@ -189,12 +189,36 @@ export const SITE_FOOTER = `<footer class="site-footer">
 <div class="site-footer-meta">Built with zero dependencies, Node 24, on GitHub Actions</div>
 </footer>`;
 
+// Chart.js is the only third-party script. The SRI hash pins the exact bytes,
+// so a compromised or altered CDN response is refused rather than executed.
+// Bumping the version means recomputing the hash (and updating the pinned
+// pair in report-styles.test.js, which fails until you do):
+//   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
+export const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js';
+export const CHART_JS_SRI = 'sha384-T/4KgSWuZEPozpPz7rnnp/5lDSnpY1VPJCojf1S81uTHS1E38qgLfMgVsAeRCWc4';
+
+// Optional CSP nonce attribute for the shell's own <script> tags. Restricted to
+// the base64/base64url alphabet so a caller can never break out of the
+// attribute; anything else is a programming error and throws.
+function nonceAttr(nonce) {
+  if (nonce === undefined || nonce === null) return '';
+  if (typeof nonce !== 'string' || !/^[A-Za-z0-9+/_=-]+$/.test(nonce)) {
+    throw new Error('htmlPage: nonce must be a non-empty base64/base64url string');
+  }
+  return ` nonce="${nonce}"`;
+}
+
 // Inline script that restores a persisted theme choice before first paint, so
 // a manual light/dark selection doesn't flash the OS-preferred theme on load.
-const THEME_INIT = `<script>(function(){try{var t=localStorage.getItem('rb-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})();</script>`;
-// The floating light/dark toggle and its handler (persists to localStorage).
-const THEME_TOGGLE = `<button class="theme-toggle" type="button" onclick="rbToggleTheme()" aria-label="Toggle light or dark theme" title="Toggle light / dark">◐</button>`;
-const THEME_TOGGLE_JS = `<script>function rbToggleTheme(){var d=document.documentElement,m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches,c=d.getAttribute('data-theme')||(m?'dark':'light'),n=c==='dark'?'light':'dark';d.setAttribute('data-theme',n);try{localStorage.setItem('rb-theme',n)}catch(e){}}</script>`;
+const themeInit = (n = '') => `<script${n}>(function(){try{var t=localStorage.getItem('rb-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})();</script>`;
+// The floating light/dark toggle. No inline onclick: a strict CSP without
+// 'unsafe-inline' blocks event-handler attributes, so the button carries a data
+// hook and the script below registers a delegated click listener for it.
+const THEME_TOGGLE = `<button class="theme-toggle" type="button" data-rb-theme-toggle aria-label="Toggle light or dark theme" title="Toggle light / dark">◐</button>`;
+// The toggle handler (persists to localStorage) plus its listener registration.
+const themeToggleJs = (n = '') => `<script${n}>function rbToggleTheme(){var d=document.documentElement,m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches,c=d.getAttribute('data-theme')||(m?'dark':'light'),n=c==='dark'?'light':'dark';d.setAttribute('data-theme',n);try{localStorage.setItem('rb-theme',n)}catch(e){}}document.addEventListener('click',function(e){var t=e.target;if(t&&t.closest&&t.closest('[data-rb-theme-toggle]'))rbToggleTheme()});</script>`;
+const THEME_INIT = themeInit();
+const THEME_TOGGLE_JS = themeToggleJs();
 
 export { THEME_INIT, THEME_TOGGLE, THEME_TOGGLE_JS };
 
@@ -204,13 +228,19 @@ export { THEME_INIT, THEME_TOGGLE, THEME_TOGGLE_JS };
 // user-controlled data is already escaped (escHtml) or sanitised. `title` is
 // interpolated as-is for the same reason.
 //
+// `nonce` (optional) is stamped on every <script> the shell itself emits, so
+// the page can be served under `script-src 'nonce-…'` without 'unsafe-inline'.
+// It is deliberately not applied to anything inside `body`: a nonce on
+// injected markup would defeat the policy. Omitted, output carries no nonce.
+//
 // Charts render to canvas and cannot read CSS custom properties, so the
 // chart-defaults block reads the resolved theme variables once via
 // getComputedStyle and applies them to Chart.defaults, keeping axes/grid/labels
 // in step with whichever theme is active at load.
-export function htmlPage({ title, body, charts }) {
+export function htmlPage({ title, body, charts, nonce }) {
+  const n = nonceAttr(nonce);
   const chartsBlock = charts
-    ? `<script>
+    ? `<script${n}>
 var __cs=getComputedStyle(document.documentElement),__gv=function(n){return __cs.getPropertyValue(n).trim()};
 Chart.defaults.color=__gv('--muted');Chart.defaults.borderColor=__gv('--sep');Chart.defaults.font.family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
 var __C={danger:__gv('--color-danger'),success:__gv('--color-success'),warning:__gv('--color-warning'),heather:__gv('--link'),line:__gv('--accent-line')};
@@ -223,14 +253,14 @@ ${charts}
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${title}</title>
-${THEME_INIT}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+${themeInit(n)}
+<script${n} src="${CHART_JS_URL}" integrity="${CHART_JS_SRI}" crossorigin="anonymous"></script>
 ${CSS}
 </head>
 <body>
 ${THEME_TOGGLE}
 ${body}
 ${SITE_FOOTER}
-${THEME_TOGGLE_JS}
+${themeToggleJs(n)}
 ${chartsBlock}</body></html>`;
 }
