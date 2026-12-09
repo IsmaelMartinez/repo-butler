@@ -16,6 +16,18 @@ describe('computeTrends', () => {
     assert.equal(result.direction, 'stable');
   });
 
+  it('keeps an unknown week as null and takes direction from known weeks only (#531)', () => {
+    const snapshots = [
+      { _week: '2026-W08', summary: { open_issues: 12 }, releases: [] },
+      { _week: '2026-W09', summary: { open_issues: null }, releases: [] },
+    ];
+    const result = computeTrends(snapshots);
+    assert.equal(result.weeks[1].open_issues, null, 'a gap, not a zero');
+    assert.equal(result.direction, 'stable', 'an unread week is not a shrinking backlog');
+    const later = computeTrends([...snapshots, { _week: '2026-W10', summary: { open_issues: 15 }, releases: [] }]);
+    assert.equal(later.direction, 'growing', 'direction from 12 to 15, skipping the unknown week');
+  });
+
   it('returns stable direction for a single week', () => {
     const snapshots = [{
       _week: '2026-W10',

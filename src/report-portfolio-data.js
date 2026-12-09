@@ -261,8 +261,18 @@ function isCacheHit(cached, r) {
 // next push, which on a quiet repo is indefinitely. That is the same
 // "an unknown must never become permanent" rule as the two flags above,
 // applied only where the unknown actually exists.
+// Open issues and actionable bugs from one listing, both tri-state. Issues
+// disabled (410) is a real 0 of each. Any other failure is unknown (null),
+// never the repository's open_issues, which counts pull requests too (#531),
+// and never 0.
+function readOpenIssues(gh, owner, name) {
+  return paginateIssues(gh, owner, name, { params: { state: 'open' }, max: 500 })
+    .then(issues => ({ total: issues.length, bugs: issues.filter(i => isActionableBug(i.labels)).length }))
+    .catch(err => (err?.status === 410 ? { total: 0, bugs: 0 } : { total: null, bugs: null }));
+}
+
 async function refreshCachedDetails(gh, owner, r, cached) {
-  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci } = await awaitNamed({
+  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues } = await awaitNamed({
     autofix: getAutomatedSecurityFixesState(gh, owner, r.name),
     hasCopilotReview: hasActiveCopilotReviewRuleset(gh, owner, r.name),
     checksRequired: requiresStatusChecks(gh, owner, r.name, r.default_branch || 'main'),
@@ -277,6 +287,12 @@ async function refreshCachedDetails(gh, owner, r, cached) {
         .then(d => d.total_count ?? null)
         .catch(() => null)
       : Promise.resolve(cached.details.ci),
+    // An unknown issue count is re-read, like `ci` above, so one failed
+    // listing cannot stay cached until the repo's next push (#531). A known
+    // count (a 410's real 0 included) is kept.
+    openIssues: cached.details?.open_issues == null
+      ? readOpenIssues(gh, owner, r.name)
+      : Promise.resolve({ total: cached.details.open_issues, bugs: cached.details.open_bugs ?? null }),
   });
   // An unknown live read must not destroy a known cached verdict — it is
   // strictly less information than what is already on hand. Without the
@@ -288,6 +304,8 @@ async function refreshCachedDetails(gh, owner, r, cached) {
   return {
     ...cached.details,
     ci,
+    open_issues: openIssues.total,
+    open_bugs: openIssues.bugs,
     autofix,
     vulns,
     codeScanning,
@@ -438,10 +456,8 @@ async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = tru
         return total > 0 ? success / total : null;
       })
       .catch(() => null),
-    // open_bugs is tri-state: a failed listing yields null (unknown), never 0.
-    openIssues: paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 500 })
-      .then(issues => ({ total: issues.length, bugs: issues.filter(i => isActionableBug(i.labels)).length }))
-      .catch(() => ({ total: r.open_issues || 0, bugs: null })),
+    // open_issues and open_bugs are tri-state: see readOpenIssues.
+    openIssues: readOpenIssues(gh, owner, r.name),
     sbom: fetchSBOM(gh, owner, r.name),
     releasedAt: gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
       .then(rels => rels.find(isPublishedRelease)?.published_at ?? null)

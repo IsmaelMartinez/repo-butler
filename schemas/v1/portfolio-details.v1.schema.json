@@ -66,13 +66,14 @@
           "description": "Fraction of the last 100 completed workflow runs that succeeded; null when no runs exist or fetch fails"
         },
         "open_issues": {
-          "type": "integer",
-          "description": "True open issue count excluding PRs (fetched via paginate, not open_issues_count)"
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "True open issue count excluding PRs (fetched via paginate, not open_issues_count); 0 when issues are disabled (410); null when the issue listing failed (unknown), never the combined open_issues_count"
         },
         "open_bugs": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "Open issues labelled as bugs and not blocked; null when the issue listing failed (open_issues then falls back to the repo's open_issues_count)"
+          "description": "Open issues labelled as bugs and not blocked; 0 when issues are disabled (410); null when the issue listing failed (open_issues is then null too)"
         },
         "open_prs": {
           "type": ["integer", "null"],

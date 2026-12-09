@@ -3,7 +3,7 @@
 
 import { createClient, getLargeFileContent } from './github.js';
 import { createHash } from 'node:crypto';
-import { tierStatus, isReleaseExempt, nextTier, isCheckRequiredForTier, observedFailingChecks } from './report-shared.js';
+import { tierStatus, openIssuesOf, isReleaseExempt, nextTier, isCheckRequiredForTier, observedFailingChecks } from './report-shared.js';
 
 const HASH_PATH = 'snapshots/hash.txt';
 const GOVERNANCE_PATH = 'snapshots/governance.json';
@@ -51,7 +51,9 @@ export function buildPortfolioSnapshot(repos, repoDetails, config) {
     const details = repoDetails[r.name];
     const raw = {
       id: r.id ?? null,
-      open_issues: details?.open_issues ?? r.open_issues ?? 0,
+      // Tri-state (#531): an unknown count stays null, never the repo's
+      // combined issues+PRs count.
+      open_issues: openIssuesOf(details, r),
       open_bugs: details?.open_bugs ?? null,
       commits_6mo: details?.commits || 0,
       stars: r.stars || 0,

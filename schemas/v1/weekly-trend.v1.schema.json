@@ -15,8 +15,8 @@
       "required": ["open_issues", "commits_6mo", "stars"],
       "properties": {
         "open_issues": {
-          "type": "integer",
-          "description": "Open issue count at snapshot time (includes PRs — GitHub open_issues_count API quirk)"
+          "type": ["integer", "null"],
+          "description": "Open issue count at snapshot time: PRs excluded when the repo's details read the issue listing, the repository's open_issues_count (which includes PRs) only for a repo with no details; null when the listing failed (unknown)"
         },
         "commits_6mo": {
           "type": "integer",

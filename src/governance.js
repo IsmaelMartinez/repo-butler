@@ -673,6 +673,11 @@ export function detectTierRegressions(currentWeekly, priorWeekly) {
       // snapshot shape that predates this field, and treating that as unknown
       // would silently switch regression detection off for every archived week.
       if (s?.ci === null) continue;
+      // Same for an unread issue listing (#531): with open_bugs unknown the
+      // tier scores "Fewer than 20 open issues", and an unknown open_issues
+      // fails it. Both are explicit nulls only when the listing failed;
+      // older snapshots always wrote a number, so they are unaffected.
+      if (s?.open_issues === null && s?.open_bugs === null) continue;
       // Same reasoning for a provisional tier (#452): an unread scanner on an
       // otherwise-Gold repo withheld Gold without anything having got worse.
       // Only that case — a repo that fell for any other reason still reports.

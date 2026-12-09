@@ -130,7 +130,9 @@ export function computeTrends(weeklySnapshots) {
 
   const weeks = weeklySnapshots.map(s => ({
     week: s._week || 'unknown',
-    open_issues: s.summary?.open_issues ?? 0,
+    // An explicit null (unknown, #531) stays null: the chart shows a gap, not
+    // a zero. A missing field keeps reading as 0, as before.
+    open_issues: s.summary?.open_issues === null ? null : (s.summary?.open_issues ?? 0),
     merged_prs: s.summary?.recently_merged_prs ?? 0,
     releases: s.releases?.length ?? s.summary?.releases ?? 0,
   }));
@@ -139,8 +141,12 @@ export function computeTrends(weeklySnapshots) {
     return { weeks, direction: 'stable' };
   }
 
-  const first = weeks[0].open_issues;
-  const last = weeks[weeks.length - 1].open_issues;
+  // Direction from the first and last KNOWN counts, so an unread week reads
+  // as neither a shrinking nor a growing backlog.
+  const known = weeks.map(w => w.open_issues).filter(n => n != null);
+  if (known.length < 2) return { weeks, direction: 'stable' };
+  const first = known[0];
+  const last = known[known.length - 1];
   const direction = last > first ? 'growing' : last < first ? 'shrinking' : 'stable';
 
   return { weeks, direction };

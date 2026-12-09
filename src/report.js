@@ -21,7 +21,7 @@ import { isBotAuthor, tierStatus, portfolioBadgeTier, generateHealthBadge, SIX_M
 import { buildAgentCard } from './agent-card.js';
 import {
   fetchMonthlyPRActivity, fetchMonthlyIssueActivity, fetchOpenPRs, emptyIfAbsent,
-  fetchWeeklyCommits, fetchPRAuthors, computePRCycleTime,
+  fetchWeeklyCommits, fetchOpenIssueCount, fetchPRAuthors, computePRCycleTime,
   generateRepoReport, generateLightRepoReport,
 } from './report-repo.js';
 import { generatePortfolioReport, generateDigestReport } from './report-portfolio.js';
@@ -168,7 +168,7 @@ export async function report(context) {
 
         if (commits >= 10) {
           let prActivity, issueActivity, openPRs, weeklyCommits, cycleTime;
-          let releases, openIssues, closedIssues, meta, communityProfile, prAuthors;
+          let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors;
 
           if (isCached) {
             // Use cached chart data — no API calls needed.
@@ -180,13 +180,16 @@ export async function report(context) {
             cycleTime = cd.cycleTime || null;
             releases = cd.releases || [];
             openIssues = cd.openIssues || [];
+            // An unknown total is re-read rather than served from the cache
+            // until the repo's next push (#531); a known one is kept.
+            openIssueCount = cd.openIssueCount ?? await fetchOpenIssueCount(gh, owner, r.name);
             closedIssues = cd.closedIssues || [];
             meta = cd.meta || null;
             communityProfile = cd.communityProfile || null;
             prAuthors = cd.prAuthors || [];
           } else {
             // Fresh fetch — full API calls for chart data.
-            ({ prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, closedIssues, meta, communityProfile, prAuthors }
+            ({ prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors }
               = await fetchRepoChartData(gh, owner, r.name));
           }
 
@@ -216,6 +219,7 @@ export async function report(context) {
             communityProfile,
             releases,
             openIssues,
+            openIssueCount,
             prAuthors,
             busFactor: computeBusFactor(mergedPRsForBusFactor),
             timeToCloseMedian: computeTimeToCloseMedian(closedIssues),
@@ -260,7 +264,7 @@ export async function report(context) {
             details: detailsForCache,
             chartData: {
               prActivity, issueActivity, openPRs, weeklyCommits, cycleTime,
-              releases, openIssues, closedIssues, meta, communityProfile,
+              releases, openIssues, openIssueCount, closedIssues, meta, communityProfile,
               prAuthors,
               contributors: repoDetails?.[r.name]?.contributors ?? 0,
             },
@@ -435,7 +439,7 @@ export async function report(context) {
 export async function fetchRepoChartData(gh, owner, name) {
   const r = { name };
   let prActivity, issueActivity, openPRs, weeklyCommits, cycleTime;
-  let releases, openIssues, closedIssues, meta, communityProfile, prAuthors;
+  let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors;
   const [prResult, issueActivityRaw, openPRsRaw, weeklyCommitsRaw] = await Promise.all([
     fetchMonthlyPRActivity(gh, owner, r.name),
     fetchMonthlyIssueActivity(gh, owner, r.name),
@@ -448,12 +452,16 @@ export async function fetchRepoChartData(gh, owner, name) {
   openPRs = openPRsRaw;
   weeklyCommits = weeklyCommitsRaw;
 
-  [releases, openIssues, closedIssues, meta, communityProfile] = await Promise.all([
+  // openIssues is a capped sample (issues and PRs listed together, PRs dropped
+  // after the cap) kept for the triage lists; openIssueCount is the verified
+  // issue-only total the count and the tier check use (#531).
+  [releases, openIssues, openIssueCount, closedIssues, meta, communityProfile] = await Promise.all([
     gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
       .then(rels => rels.filter(isPublishedRelease))
       .catch(emptyIfAbsent),
     paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 100 })
       .catch(emptyIfAbsent),
+    fetchOpenIssueCount(gh, owner, r.name),
     paginateIssues(gh, owner, r.name, { params: { state: 'closed', since: daysAgoISO(90), sort: 'updated', direction: 'desc' }, max: 200 })
       .then(issues => issues.map(i => ({ created_at: i.created_at, closed_at: i.closed_at })))
       .catch(emptyIfAbsent),
@@ -471,7 +479,7 @@ export async function fetchRepoChartData(gh, owner, name) {
   ]);
 
   prAuthors = await fetchPRAuthors(gh, owner, r.name);
-  return { prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, closedIssues, meta, communityProfile, prAuthors };
+  return { prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors };
 }
 
 /** The full per-repo dashboard from fetched chart data, as the Pages pipeline renders it. */
@@ -480,7 +488,7 @@ export function renderFullRepoPage({ owner, repo, details, chart, depSummary = n
   const snapshot = buildRepoSnapshot({
     owner, repo: repo.name, details,
     meta: chart.meta, communityProfile: chart.communityProfile, releases: chart.releases,
-    openIssues: chart.openIssues, prAuthors: chart.prAuthors,
+    openIssues: chart.openIssues, openIssueCount: chart.openIssueCount ?? null, prAuthors: chart.prAuthors,
     busFactor: computeBusFactor(mergedPRsForBusFactor),
     timeToCloseMedian: computeTimeToCloseMedian(chart.closedIssues),
     pushedAt: repo.pushed_at, stars: repo.stars, forks: repo.forks, homepage: repo.homepage || null,
