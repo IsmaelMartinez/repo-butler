@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-09T22:15:57.014Z",
+  "timestamp": "2026-12-09T22:38:41.415Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,29 +7,17 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 13,
+    "open_issues_count": 12,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-09T22:15:44Z",
+    "pushed_at": "2026-12-09T22:38:29Z",
     "archived": false
   },
   "issues": {
     "open": [
-      {
-        "number": 531,
-        "title": "Per-repo pages: issue counts and weekly commits can mislead (from #530 review)",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "reactions": 0,
-        "comments": 0,
-        "created_at": "2026-12-09T17:19:28Z",
-        "updated_at": "2026-12-09T17:19:28Z",
-        "assignees": [],
-        "milestone": null
-      },
       {
         "number": 523,
         "title": "Assessment: owner-only (\"logged in\") view of private repos and private workstation entries",
@@ -189,6 +177,14 @@
       }
     ],
     "recently_closed": [
+      {
+        "number": 531,
+        "title": "Per-repo pages: issue counts and weekly commits can mislead (from #530 review)",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "closed_at": "2026-12-09T22:38:29Z",
+        "created_at": "2026-12-09T17:19:28Z"
+      },
       {
         "number": 510,
         "title": "prCiState/prCiGreen read a malformed check-runs page as a complete empty list",
@@ -544,6 +540,13 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 532,
+        "title": "fix(report): honest per-repo issue counts and all-contributor weekly commits",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-09T22:38:28Z"
+      },
       {
         "number": 530,
         "title": "fix(report): full pages for active private repos, honest alert headline, issue count without PRs",
@@ -1406,9 +1409,9 @@
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 0.9523809523809523,
-    "total_runs": 84,
-    "passed": 80,
+    "pass_rate": 0.9529411764705882,
+    "total_runs": 85,
+    "passed": 81,
     "failed": 4
   },
   "automated_security_fixes": {
@@ -1417,15 +1420,15 @@
   },
   "summary": {
     "repo": "3 stars, 0 forks",
-    "open_issues": 12,
+    "open_issues": 11,
     "open_bugs": 0,
     "open_features": 4,
     "blocked_issues": 0,
     "awaiting_feedback": 0,
-    "recently_closed": 33,
-    "recently_merged_prs": 88,
+    "recently_closed": 34,
+    "recently_merged_prs": 89,
     "bot_prs": 11,
-    "human_prs": 77,
+    "human_prs": 78,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1443,11 +1446,11 @@
     "code_scanning_max_severity": "high",
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 0.9523809523809523,
+    "ci_pass_rate": 0.9529411764705882,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 1,
-      "sample_size": 33
+      "sample_size": 34
     }
   }
 }
