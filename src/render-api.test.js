@@ -107,6 +107,13 @@ function maskDates(html) {
     .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b/g, '<HUMAN-DATE>');
 }
 
+// The weekly chart labels its weeks without a year ('9 Dec'), relative to the
+// run date. Masked at compare time, on both sides, so the golden stays exactly
+// what main rendered and the test does not fail the day after it was written.
+function maskYearlessLabels(html) {
+  return html.replace(/(['"])\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\1/g, '$1<WEEK>$1');
+}
+
 async function renderDefaultPath() {
   const now = Date.now();
   const originalFetch = globalThis.fetch;
@@ -144,7 +151,7 @@ describe('render-api — default public path is unchanged', () => {
     if (process.env.UPDATE_GOLDEN === '1') writeFileSync(GOLDEN, html);
     // The golden was written from main before the facade existed; regenerate
     // only for a deliberate rendering change (UPDATE_GOLDEN=1).
-    assert.equal(html, readFileSync(GOLDEN, 'utf8'));
+    assert.equal(maskYearlessLabels(html), maskYearlessLabels(readFileSync(GOLDEN, 'utf8')));
   });
 });
 
