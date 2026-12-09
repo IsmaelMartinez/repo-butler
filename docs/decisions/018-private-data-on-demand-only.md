@@ -89,8 +89,11 @@ read-only permissions and is installed on the private repos only. It is minted
 per request (JWT `iss` = the App's Client ID) and downscoped to read permissions
 when it is minted. Only the token itself may be cached, in memory, until it
 expires. The permissions are Metadata, Contents, Issues, Pull requests, Actions,
-Dependabot alerts, Code scanning alerts and Secret scanning alerts, read-only,
-with Administration read optional for traffic and autofix state.
+Dependabot alerts, Code scanning alerts and Secret scanning alerts, read-only.
+Administration read is optional and only adds traffic. The automated-security-fixes
+state (`GET /repos/{owner}/{repo}/automated-security-fixes`) needs Administration
+*write* (see `getAutomatedSecurityFixesState` in `src/github.js`), which a read-only
+App will never hold, so the private view always renders autofix as unknown (`null`).
 
 ### 4. The owner check is in code, at the proxy and at every handler, and fails closed
 
