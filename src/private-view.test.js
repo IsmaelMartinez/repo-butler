@@ -4,7 +4,7 @@ import { mkdtemp, readdir, stat, readFile, rm, mkdir, symlink } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  assertLocal, resolveOutputDir, selectPrivateRepos, isInside, pageName, renderPrivateView, writePrivateView,
+  assertLocal, resolveOutputDir, selectPrivateRepos, isInside, confirmCommits, pageName, renderPrivateView, writePrivateView,
 } from './private-view.js';
 
 describe('private-view — assertLocal', () => {
@@ -121,7 +121,7 @@ describe('private-view — renderPrivateView', () => {
     const origLog = console.log; const origWarn = console.warn;
     console.log = () => {}; console.warn = () => {};
     let out;
-    try { out = await renderPrivateView(gh, 'me', { now: new Date('2026-12-09T00:00:00Z') }); }
+    try { out = await renderPrivateView(gh, 'me', { now: new Date('2026-12-09T00:00:00Z'), sleep: async () => {} }); }
     finally { console.log = origLog; console.warn = origWarn; }
     assert.equal(out.repoCount, 1);
     assert.deepEqual(Object.keys(out.files).sort(), ['digest.html', 'index.html', 'secret-one.html']);
@@ -152,7 +152,7 @@ describe('private-view — language reads honour the concurrency bound', () => {
     };
     const origLog = console.log; const origWarn = console.warn;
     console.log = () => {}; console.warn = () => {};
-    try { await renderPrivateView(gh, 'me', { concurrency: 2 }); }
+    try { await renderPrivateView(gh, 'me', { concurrency: 2, sleep: async () => {} }); }
     finally { console.log = origLog; console.warn = origWarn; }
     assert.ok(peak >= 1 && peak <= 2, `peak ${peak}`);
   });
@@ -177,11 +177,67 @@ describe('private-view — full pages for active repos', () => {
     const origLog = console.log; const origWarn = console.warn;
     console.log = () => {}; console.warn = () => {};
     let out;
-    try { out = await renderPrivateView(gh, 'me'); }
+    try { out = await renderPrivateView(gh, 'me', { sleep: async () => {} }); }
     finally { console.log = origLog; console.warn = origWarn; }
     assert.doesNotMatch(out.files['busy.html'], /fewer than 10 commits/);
     assert.match(out.files['busy.html'], /<canvas/);
     assert.match(out.files['quiet.html'], /fewer than 10 commits/);
+  });
+});
+
+describe('private-view — unknown activity is not quiet', () => {
+  const noSleep = { sleep: async () => {} };
+  it('re-reads participation that was still computing, within a bound', async () => {
+    let calls = 0;
+    const gh = { async request() { calls++; return calls < 3 ? {} : { all: Array(52).fill(1) }; } };
+    assert.equal(await confirmCommits(gh, 'me', 'r', 0, noSleep), 26);
+    assert.equal(calls, 3);
+  });
+  it('returns null, not 0, when activity cannot be read', async () => {
+    let calls = 0;
+    const gh = { async request() { calls++; return {}; } };
+    assert.equal(await confirmCommits(gh, 'me', 'r', undefined, { ...noSleep, attempts: 3 }), null);
+    assert.equal(calls, 3);
+  });
+  it('trusts a known count at or above the threshold without a request', async () => {
+    const gh = { async request() { throw new Error('should not be called'); } };
+    assert.equal(await confirmCommits(gh, 'me', 'r', 50, noSleep), 50);
+  });
+  it('gives an unreadable repo the could-not-be-read card, not the quiet one', async () => {
+    const raw = [{ name: 'pending', private: true, owner: { login: 'me' } }];
+    const gh = {
+      async request(path) { if (path.endsWith('/stats/participation')) return {}; throw Object.assign(new Error('nf'), { status: 404 }); },
+      async paginate(path) { return path === '/user/repos' ? raw : []; },
+      async getFileContent() { return null; },
+      async listDir() { return []; },
+    };
+    const origLog = console.log; const origWarn = console.warn;
+    console.log = () => {}; console.warn = () => {};
+    let out;
+    try { out = await renderPrivateView(gh, 'me', noSleep); }
+    finally { console.log = origLog; console.warn = origWarn; }
+    assert.doesNotMatch(out.files['pending.html'], /fewer than 10 commits/);
+    assert.match(out.files['pending.html'], /could not be read/);
+  });
+  it('never logs a repo name when a full-page fetch fails', async () => {
+    const raw = [{ name: 'secret-name', private: true, owner: { login: 'me' } }];
+    const gh = {
+      async request(path) {
+        if (path.endsWith('/stats/participation')) return { all: Array(52).fill(1), owner: Array(52).fill(0) };
+        throw new Error(`rate limited on ${path}`);
+      },
+      async paginate(path) { if (path === '/user/repos') return raw; throw new Error(`rate limited on ${path}`); },
+      async getFileContent() { return null; },
+      async listDir() { return []; },
+    };
+    const lines = [];
+    const origLog = console.log; const origWarn = console.warn; const origErr = console.error;
+    console.log = (...a) => lines.push(a.join(' ')); console.warn = console.log; console.error = console.log;
+    try { await renderPrivateView(gh, 'me', noSleep); }
+    finally { console.log = origLog; console.warn = origWarn; console.error = origErr; }
+    const own = lines.filter(l => l.startsWith('private-view:'));
+    assert.ok(own.length > 0, 'the fallback was logged');
+    for (const l of own) assert.doesNotMatch(l, /secret-name/);
   });
 });
 

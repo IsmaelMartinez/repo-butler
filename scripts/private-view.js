@@ -56,7 +56,7 @@ async function main() {
   }
   assertLocal();
   const dir = resolveOutputDir({ home: homedir(), override: opts.out, forbiddenRoot: CHECKOUT });
-  const gh = createClient(ghToken(), { maxRateLimitWaitSec: 120 });
+  const gh = createClient(ghToken(), { maxRateLimitWaitSec: 120, redactPaths: true });
   const owner = opts.owner || (await gh.request('/user')).login;
 
   const started = Date.now();

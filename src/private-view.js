@@ -112,7 +112,23 @@ export function pageName(repoName) {
  */
 // includePublic: render public repos alongside the private ones, for one
 // overall view. Public data is public anyway; the output stays owner-only.
-export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date(), includePublic = false } = {}) {
+// The 26-week commit count when fetchPortfolioDetails could not establish it:
+// it reads 0 for participation that is still being computed (202, empty body)
+// and has no details past its repo cap. Re-reads participation a bounded number
+// of times; null means activity is unknown, never "quiet".
+export async function confirmCommits(gh, owner, name, known, { attempts = 3, waitMs = 2000, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  if (Number.isFinite(known) && known >= FULL_PAGE_MIN_COMMITS) return known;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const p = await gh.request(`/repos/${owner}/${name}/stats/participation`);
+      if (Array.isArray(p?.all) && p.all.length > 0) return p.all.slice(-26).reduce((s, n) => s + (n || 0), 0);
+    } catch { /* unread: retry */ }
+    if (i < attempts - 1) await sleep(waitMs);
+  }
+  return null;
+}
+
+export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date(), includePublic = false, sleep } = {}) {
   const raw = await gh.paginate('/user/repos', {
     params: { affiliation: 'owner', visibility: includePublic ? 'all' : 'private', sort: 'pushed', direction: 'desc' },
     max: 300,
@@ -136,16 +152,22 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
   };
   for (const r of repos) {
     const d = details[r.name];
+    const commits = await confirmCommits(limited, owner, r.name, d?.commits, sleep ? { sleep } : {});
     let html = null;
-    if ((d?.commits || 0) >= FULL_PAGE_MIN_COMMITS) {
+    if (commits !== null && commits >= FULL_PAGE_MIN_COMMITS) {
       try {
         const chart = await fetchRepoChartData(limited, owner, r.name);
-        html = renderFullRepoPage({ owner, repo: r, details: d, chart, depSummary: depInventory?.repoSummaries?.[r.name] || null });
+        html = renderFullRepoPage({ owner, repo: r, details: { ...d, commits }, chart, depSummary: depInventory?.repoSummaries?.[r.name] || null });
       } catch (err) {
-        console.warn(`private-view: full page unavailable (${err.status || err.message}); using the light card.`);
+        // A status or a fixed phrase only: the error message can carry the
+        // request path, and with it a private repo name.
+        console.warn(`private-view: a full page was unavailable (${Number.isInteger(err?.status) ? `HTTP ${err.status}` : 'request failed'}); using the light card.`);
       }
     }
-    files[pageName(r.name)] = html ?? generateLightRepoReport(owner, r, d, { degraded: html === null && (d?.commits || 0) >= FULL_PAGE_MIN_COMMITS });
+    // Unknown activity, or a failed full fetch, gets the "could not be read"
+    // card, never the one that says the repo is quiet.
+    const degraded = html === null && (commits === null || commits >= FULL_PAGE_MIN_COMMITS);
+    files[pageName(r.name)] = html ?? generateLightRepoReport(owner, r, { ...d, commits: commits ?? d?.commits }, { degraded });
   }
   return { files, repoCount: repos.length, skipped };
 }
