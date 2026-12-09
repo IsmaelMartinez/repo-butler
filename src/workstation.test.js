@@ -219,6 +219,14 @@ describe('canonicalise', () => {
     assert.deepEqual(parsed.entries[1].scope.repos, ['x', 'y']);
   });
 
+  it('keeps an accepted "__proto__" env variable', () => {
+    const m = JSON.parse('{"version":1,"owner":"o","entries":[{"kind":"mcp","name":"a","source":{"repo":"r"},"scope":"user","enabled":true,"mcp":{"transport":"stdio","command":"node","env":{"__proto__":"keep-me","A":"1"}}}]}');
+    assert.equal(validateManifest(m).ok, true);
+    const out = canonicalise(m);
+    assert.match(out, /"__proto__": "keep-me"/);
+    assert.equal(canonicalise(JSON.parse(out)), out);
+  });
+
   it('is idempotent', () => {
     const once = canonicalise(manifest([mcp('b'), skill('a')]));
     assert.equal(canonicalise(JSON.parse(once)), once);

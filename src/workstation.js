@@ -246,7 +246,9 @@ const MCP_ORDER = MCP_KEYS;
 function ordered(obj, order, valueFn = (k, v) => v) {
   if (!isObject(obj)) return obj;
   const keys = [...order.filter(k => Object.hasOwn(obj, k)), ...Object.keys(obj).filter(k => !order.includes(k)).sort()];
-  const out = {};
+  // Null prototype: a plain {} would route an accepted "__proto__" key (a
+  // valid env variable name) through the inherited setter and drop it.
+  const out = Object.create(null);
   for (const k of keys) out[k] = valueFn(k, obj[k]);
   return out;
 }
