@@ -1,0 +1,77 @@
+{
+  "$schema": "../schemas/v1/workstation-manifest.v1.schema.json",
+  "version": 1,
+  "owner": "IsmaelMartinez",
+  "entries": [
+    {
+      "kind": "mcp",
+      "name": "repo-butler",
+      "source": {
+        "repo": "repo-butler"
+      },
+      "scope": "user",
+      "enabled": true,
+      "mcp": {
+        "transport": "stdio",
+        "command": "node",
+        "args": [
+          "${REPO}/src/mcp.js"
+        ],
+        "env": {}
+      },
+      "notes": "Read-only portfolio data from the repo-butler-data branch (ADR-006)."
+    },
+    {
+      "kind": "plugin",
+      "name": "repo-butler-comic",
+      "source": {
+        "repo": "repo-butler",
+        "path": "skills/repo-butler-comic"
+      },
+      "scope": {
+        "repos": [
+          "repo-butler"
+        ]
+      },
+      "enabled": true,
+      "plugin": {
+        "marketplace": "repo-butler",
+        "marketplaceSource": "${REPO}"
+      },
+      "notes": "Comic mod for the briefing; loads only in sessions opened in the repo-butler checkout."
+    },
+    {
+      "kind": "skill",
+      "name": "delegate-local",
+      "source": {
+        "repo": "delegate-local",
+        "path": "."
+      },
+      "scope": "user",
+      "enabled": false,
+      "notes": "Source repo archived 2026-12-09; kept as history, never installed."
+    },
+    {
+      "kind": "skill",
+      "name": "repo-butler",
+      "source": {
+        "repo": "repo-butler",
+        "path": "skills/repo-butler"
+      },
+      "scope": "user",
+      "enabled": true,
+      "notes": "Portfolio briefing and debrief."
+    },
+    {
+      "kind": "skill",
+      "name": "repo-butler-apply",
+      "source": {
+        "repo": "repo-butler",
+        "path": "skills/repo-butler-apply"
+      },
+      "scope": "user",
+      "enabled": true,
+      "notes": "Acts on governance findings: remediation PRs and owner commands."
+    }
+  ]
+}

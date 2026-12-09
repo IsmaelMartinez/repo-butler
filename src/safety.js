@@ -49,6 +49,15 @@ const BLOCKED_PATTERNS = [
   /javascript:/i,                      // JS protocol
 ];
 
+// The first BLOCKED_PATTERNS entry `text` matches, as a short label, or null.
+// For callers that check strings other than issue/PR text against the same
+// detector families (the workstation manifest, src/workstation.js).
+export function findBlockedPattern(text) {
+  if (typeof text !== 'string') return null;
+  const hit = BLOCKED_PATTERNS.find(p => p.test(text));
+  return hit ? hit.source.slice(0, 30) : null;
+}
+
 export function validateIssueTitle(title, { crossRepo = false } = {}) {
   const errors = [];
 

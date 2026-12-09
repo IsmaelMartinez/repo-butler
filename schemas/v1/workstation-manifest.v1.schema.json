@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IsmaelMartinez/repo-butler/schemas/v1/workstation-manifest.v1.schema.json",
+  "title": "WorkstationManifest",
+  "description": "The Claude Code skills, MCP servers and plugins wanted on the owner's workstation (ADR-017). Two files share this schema: config/workstation.json, committed to this public repo and holding public entries only, and a private overlay kept outside the repo for entries whose source is private. src/workstation.js validateManifest() is the hand-written validator; src/workstation.test.js holds its constants to this file. Besides what is expressed here, the validator rejects a duplicate (kind, name) within or across the two files, an unknown or malformed placeholder, a literal /home/ or /Users/ path, and any string the src/safety.js secret detectors match.",
+  "type": "object",
+  "required": ["version", "owner", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "owner": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$", "description": "Default GitHub owner of every entry's source repo." },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/Entry" } }
+  },
+  "$defs": {
+    "Entry": {
+      "title": "WorkstationEntry",
+      "type": "object",
+      "required": ["kind", "name", "source", "scope", "enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["skill", "mcp", "plugin"] },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "Unique per kind across the public file and the overlay. The skill directory name, the MCP server name, or the plugin name." },
+        "source": { "$ref": "#/$defs/Source" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "enabled": { "type": "boolean", "description": "A disabled entry is never installed; it is kept as history (for example an archived source)." },
+        "mcp": { "$ref": "#/$defs/Mcp" },
+        "plugin": { "$ref": "#/$defs/Plugin" },
+        "notes": { "type": "string", "maxLength": 500 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "mcp" } } },
+          "then": { "required": ["mcp"] },
+          "else": { "not": { "required": ["mcp"] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "plugin" } } },
+          "then": { "required": ["plugin"] },
+          "else": { "not": { "required": ["plugin"] } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["skill", "plugin"] } } },
+          "then": { "properties": { "source": { "required": ["path"] } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "skill" } } },
+          "then": { "properties": { "scope": { "type": "string" } } }
+        }
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "required": ["repo"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": { "type": "string", "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$", "description": "Repo short name; looked up by folder name under the projects directories, with origin checked." },
+        "owner": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$", "description": "Defaults to the manifest's top-level owner." },
+        "path": { "type": "string", "pattern": "^(?!(?:.*\\/)?\\.\\.(?:\\/|$))(?:\\.|[A-Za-z0-9._-]+(?:\\/[A-Za-z0-9._-]+)*)$", "description": "Relative to the repo root (`.` for the root). Required for a skill (a directory holding SKILL.md) and a plugin (holding .claude-plugin/plugin.json)." }
+      }
+    },
+    "Scope": {
+      "description": "`user`: installed for every session. `project`: committed inside a repo (a skill under .claude/skills, an MCP server in .mcp.json); inventory only, never installed. `{ repos: [...] }`: MCP servers and plugins only, installed at local scope from each named repo's checkout. Skills are user or project scope in v1.",
+      "oneOf": [
+        { "type": "string", "enum": ["user", "project"] },
+        {
+          "type": "object",
+          "required": ["repos"],
+          "additionalProperties": false,
+          "properties": {
+            "repos": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$" } }
+          }
+        }
+      ]
+    },
+    "Mcp": {
+      "type": "object",
+      "required": ["transport", "command"],
+      "additionalProperties": false,
+      "description": "String values may use the placeholders ${REPO} (the source repo's checkout), ${REPO:<name>}, ${HOME} and ${PROJECTS_DIR}; anything else fails closed. Secrets never go in env: the server reads them from the environment.",
+      "properties": {
+        "transport": { "type": "string", "enum": ["stdio"] },
+        "command": { "type": "string", "minLength": 1 },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "additionalProperties": { "type": "string" } }
+      }
+    },
+    "Plugin": {
+      "type": "object",
+      "required": ["marketplace", "marketplaceSource"],
+      "additionalProperties": false,
+      "properties": {
+        "marketplace": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+        "marketplaceSource": { "type": "string", "minLength": 1, "description": "Where the marketplace is added from; placeholders as for Mcp." }
+      }
+    }
+  }
+}
