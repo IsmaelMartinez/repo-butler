@@ -8,7 +8,8 @@
 // directory outside any checkout. It refuses to run in CI.
 
 import { mkdir, writeFile, chmod, cp } from 'node:fs/promises';
-import { join, resolve, relative, isAbsolute, dirname } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join, resolve, relative, isAbsolute, dirname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The dashboard's background art (public, shipped in the package), copied next
@@ -22,6 +23,7 @@ import {
   generateDigestReport,
   generateLightRepoReport,
 } from './render-api.js';
+import { limitClient } from './limit.js';
 
 /** Throws when running under CI: private data must never reach an Actions log. */
 export function assertLocal(env = process.env) {
@@ -47,30 +49,59 @@ export function resolveOutputDir({ env = process.env, home, override = null, for
     if (!home) throw new Error('no home directory to place the cache in.');
     dir = join(home, '.cache', 'repo-butler', 'private');
   }
-  if (forbiddenRoot) {
-    const rel = relative(resolve(forbiddenRoot), dir);
-    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
-      throw new Error('output directory must be outside the repo-butler checkout.');
-    }
+  if (forbiddenRoot && isInside(realish(forbiddenRoot), realish(dir))) {
+    throw new Error('output directory must be outside the repo-butler checkout.');
   }
   return dir;
 }
 
-/** Private, owned, not archived. Forks are kept: they are still the owner's. */
+// The real path of `p`: its nearest existing ancestor resolved through any
+// symlinks, with the not-yet-created tail appended. A link from outside into
+// the checkout (say to reports/) therefore resolves to where it really writes.
+export function realish(p) {
+  let head = resolve(p);
+  const tail = [];
+  for (;;) {
+    try { return join(realpathSync(head), ...tail.reverse()); } catch { /* not there yet */ }
+    const parent = dirname(head);
+    if (parent === head) return resolve(p);
+    tail.push(basename(head));
+    head = parent;
+  }
+}
+
+// `..` counts only as a whole component: a child named `..cache` is inside.
+export function isInside(root, p) {
+  const rel = relative(root, p);
+  if (rel === '') return true;
+  if (isAbsolute(rel)) return false;
+  return !(rel === '..' || rel.startsWith(`..${sep}`));
+}
+
+// Repo pages share one flat directory with these, so such a repo is skipped.
+const RESERVED = new Set(['index', 'digest', 'assets']);
+
+/**
+ * Private, owned, not archived, not a fork (the details fetch and both
+ * portfolio renderers exclude forks, so one would get no health reads).
+ * Returns `{ repos, skipped }`, skipped counting reserved names.
+ */
 export function selectPrivateRepos(rawRepos, owner) {
-  return rawRepos.filter(r => r.private === true && !r.archived && (!r.owner || r.owner.login === owner));
+  const eligible = rawRepos.filter(r => r.private === true && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+  const repos = eligible.filter(r => !RESERVED.has(r.name.toLowerCase()));
+  return { repos, skipped: eligible.length - repos.length };
 }
 
 /** Per-repo page file name; the portfolio links `<name>.html` flat. */
 export function pageName(repoName) {
-  if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..') {
+  if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..' || RESERVED.has(repoName.toLowerCase())) {
     throw new Error('unexpected repo name shape.');
   }
   return `${repoName}.html`;
 }
 
 /**
- * Fetch and render. Returns `{ files, repoCount }` where files maps a file name
+ * Fetch and render. Returns `{ files, repoCount, skipped }` where files maps a file name
  * to HTML; nothing is written here. Defaults follow the spikes: libyear off (no
  * registry fan-out), commits from participation (search rate-limits silently),
  * a bounded concurrency.
@@ -80,9 +111,11 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
     params: { affiliation: 'owner', visibility: 'private', sort: 'pushed', direction: 'desc' },
     max: 300,
   });
-  const selected = selectPrivateRepos(raw, owner);
+  const { repos: selected, skipped } = selectPrivateRepos(raw, owner);
+  // Bounded like the details fetch; that one applies its own limiter.
+  const limited = limitClient(gh, concurrency);
   const languages = await Promise.all(selected.map(r =>
-    gh.request(`/repos/${owner}/${r.name}/languages`).catch(() => null)));
+    limited.request(`/repos/${owner}/${r.name}/languages`).catch(() => null)));
   const repos = selected.map((r, i) => toPortfolioRepo(r, languages[i]));
 
   const details = await fetchPortfolioDetails(gh, owner, repos, {
@@ -96,7 +129,7 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
     'digest.html': generateDigestReport(owner, repos, details),
   };
   for (const r of repos) files[pageName(r.name)] = generateLightRepoReport(owner, r, details[r.name]);
-  return { files, repoCount: repos.length };
+  return { files, repoCount: repos.length, skipped };
 }
 
 /** Write the pages owner-only (dir 0700, files 0600). Returns the index path. */

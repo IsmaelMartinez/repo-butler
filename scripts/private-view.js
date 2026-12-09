@@ -58,8 +58,9 @@ async function main() {
   const owner = opts.owner || (await gh.request('/user')).login;
 
   const started = Date.now();
-  const { files, repoCount } = await renderPrivateView(gh, owner, { concurrency: opts.concurrency });
+  const { files, repoCount, skipped } = await renderPrivateView(gh, owner, { concurrency: opts.concurrency });
   const index = await writePrivateView(dir, files);
+  if (skipped) console.warn(`Skipped ${skipped} repo(s) named index, digest or assets: their page would clash with the dashboard.`);
   console.log(`Rendered ${repoCount} private repos in ${((Date.now() - started) / 1000).toFixed(1)}s → ${index}`);
   if (opts.open) spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [index], { detached: true, stdio: 'ignore' }).unref();
   return 0;
