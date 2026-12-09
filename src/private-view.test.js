@@ -147,6 +147,33 @@ describe('private-view — language reads honour the concurrency bound', () => {
   });
 });
 
+describe('private-view — full pages for active repos', () => {
+  it('renders the full dashboard for a repo at or above the commit threshold, and the light card below it', async () => {
+    const raw = [
+      { name: 'busy', private: true, owner: { login: 'me' } },
+      { name: 'quiet', private: true, owner: { login: 'me' } },
+    ];
+    const weeks = n => ({ all: Array(52).fill(0).map((_, i) => (i >= 26 ? n : 0)), owner: Array(52).fill(0) });
+    const gh = {
+      async request(path) {
+        if (path.endsWith('/stats/participation')) return path.includes('/busy/') ? weeks(2) : weeks(0);
+        throw Object.assign(new Error('Not Found'), { status: 404 });
+      },
+      async paginate(path) { if (path === '/user/repos') return raw; return []; },
+      async getFileContent() { return null; },
+      async listDir() { return []; },
+    };
+    const origLog = console.log; const origWarn = console.warn;
+    console.log = () => {}; console.warn = () => {};
+    let out;
+    try { out = await renderPrivateView(gh, 'me'); }
+    finally { console.log = origLog; console.warn = origWarn; }
+    assert.doesNotMatch(out.files['busy.html'], /fewer than 10 commits/);
+    assert.match(out.files['busy.html'], /<canvas/);
+    assert.match(out.files['quiet.html'], /fewer than 10 commits/);
+  });
+});
+
 describe('private-view — writePrivateView', () => {
   it('writes owner-only files', async () => {
     const base = await mkdtemp(join(tmpdir(), 'pv-'));

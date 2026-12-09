@@ -10,7 +10,7 @@ describe('report module', () => {
   // and fetch functions from the module that defines them (#422).
   it('exports its own entry points and re-exports no report sub-module', async () => {
     const mod = await import('./report.js');
-    assert.deepEqual(Object.keys(mod).sort(), ['TEMPLATE_FILES', 'report', 'reportCacheHit', 'runReport']);
+    assert.deepEqual(Object.keys(mod).sort(), ['TEMPLATE_FILES', 'fetchRepoChartData', 'renderFullRepoPage', 'report', 'reportCacheHit', 'runReport']);
   });
 });
 

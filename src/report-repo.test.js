@@ -439,3 +439,14 @@ describe('Dependabot autofix indicator on the per-repo report (ADR-012 Phase 4)'
     assert.ok(htmlUnknown.includes('Unknown'), 'unknown state shown when autofix data is absent');
   });
 });
+
+describe('generateLightRepoReport — open issues', () => {
+  it('shows issues without PRs when details carry the split count', async () => {
+    const { generateLightRepoReport } = await import('./report-repo.js');
+    const repo = { name: 'r', stars: 0, forks: 0, open_issues: 6 };
+    const html = generateLightRepoReport('o', repo, { open_issues: 2, commits: 1 });
+    assert.match(html, /<h3>Open Issues<\/h3><div class="stat">2<\/div>/);
+    const fallback = generateLightRepoReport('o', repo, { commits: 1 });
+    assert.match(fallback, /<h3>Open Issues<\/h3><div class="stat">6<\/div>/);
+  });
+});

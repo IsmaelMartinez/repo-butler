@@ -447,6 +447,17 @@ describe('calm dashboard hero, delta strip, and butler voice', () => {
     assert.ok(html.includes('<details><summary>All repos'), 'all-gold collapses the repo table');
   });
 
+  it('names open lower-severity alerts instead of claiming none are open', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const { portfolio, details } = goldPortfolio();
+    const first = portfolio.repos[0].name;
+    details[first] = { ...details[first], vulns: { count: 1, critical: 0, high: 0, max_severity: 'medium' } };
+    const html = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {} });
+    assert.ok(!html.includes('no open security alerts'), 'a medium alert is an open security alert');
+    assert.ok(html.includes('no critical or high alerts'));
+    assert.ok(html.includes('1 lower-severity'));
+  });
+
   it('shows the settling-in line when there is no prior snapshot to diff', async () => {
     const { generatePortfolioReport } = await import('./report-portfolio.js');
     const { portfolio, details } = goldPortfolio();

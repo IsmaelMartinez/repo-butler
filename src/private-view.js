@@ -24,6 +24,10 @@ import {
   generateLightRepoReport,
 } from './render-api.js';
 import { limitClient } from './limit.js';
+import { fetchRepoChartData, renderFullRepoPage } from './report.js';
+
+// Same threshold as the Pages pipeline: below it a repo gets the light card.
+export const FULL_PAGE_MIN_COMMITS = 10;
 
 /** Throws when running under CI: private data must never reach an Actions log. */
 export function assertLocal(env = process.env) {
@@ -128,7 +132,19 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
     'index.html': generatePortfolioReport({ owner, portfolio, details, depInventory, config: {} }),
     'digest.html': generateDigestReport(owner, repos, details),
   };
-  for (const r of repos) files[pageName(r.name)] = generateLightRepoReport(owner, r, details[r.name]);
+  for (const r of repos) {
+    const d = details[r.name];
+    let html = null;
+    if ((d?.commits || 0) >= FULL_PAGE_MIN_COMMITS) {
+      try {
+        const chart = await fetchRepoChartData(limited, owner, r.name);
+        html = renderFullRepoPage({ owner, repo: r, details: d, chart, depSummary: depInventory?.repoSummaries?.[r.name] || null });
+      } catch (err) {
+        console.warn(`private-view: full page unavailable (${err.status || err.message}); using the light card.`);
+      }
+    }
+    files[pageName(r.name)] = html ?? generateLightRepoReport(owner, r, d, { degraded: html === null && (d?.commits || 0) >= FULL_PAGE_MIN_COMMITS });
+  }
   return { files, repoCount: repos.length, skipped };
 }
 

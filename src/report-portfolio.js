@@ -800,7 +800,7 @@ export function buildAutofixNudge(findings, priorCount = null) {
 // The calm headline block: a status dot, a state-aware headline in the butler's
 // voice, the tier mix, the portfolio's vulnerability posture, and a
 // week-over-week Gold trend when a prior snapshot exists.
-function buildStatusHero(state, tierBadges, goldPct, goldTrend, repoTotal, activeCount, critHighCount, unreadCount) {
+function buildStatusHero(state, tierBadges, goldPct, goldTrend, repoTotal, activeCount, critHighCount, unreadCount, lowerCount = 0) {
   const voice = BUTLER_STATUS[state] || BUTLER_STATUS.healthy;
   const tone = state === 'critical' ? 'crit' : state === 'attention' ? 'warn' : 'ok';
   // Severity-neutral wording: critHighCount mixes critical/high vulns and
@@ -810,7 +810,11 @@ function buildStatusHero(state, tierBadges, goldPct, goldTrend, repoTotal, activ
   const unreadLabel = unreadCount > 0 ? `<span class="status-vulns-unknown">alerts unread for ${repoCount(unreadCount)}</span>` : '';
   const vulnLabel = critHighCount > 0
     ? `<span class="status-vulns-bad">${critHighCount} security alert${critHighCount !== 1 ? 's' : ''}</span>${unreadLabel ? ` <span class="status-sep">·</span> ${unreadLabel}` : ''}`
-    : unreadLabel || `<span class="status-vulns-ok">no open security alerts</span>`;
+    : unreadLabel || (lowerCount > 0
+      // Only medium/low alerts are open: say so rather than "no open security
+      // alerts", which the per-repo Vulns column would contradict.
+      ? `<span class="status-vulns-ok">no critical or high alerts</span> <span class="status-sep">·</span> <span class="status-vulns-unknown">${lowerCount} lower-severity</span>`
+      : `<span class="status-vulns-ok">no open security alerts</span>`);
   let trendLabel = '';
   if (goldTrend && goldTrend.previous !== goldTrend.current) {
     const diff = goldTrend.current - goldTrend.previous;
@@ -959,6 +963,12 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
       + (r.codeScanning?.critical || 0) + (r.codeScanning?.high || 0)
       + (r.secretScanning?.count || 0);
   }
+  let lowerCount = 0;
+  for (const r of classified) {
+    for (const scan of [r.vulns, r.codeScanning]) {
+      if (scan && Number.isFinite(scan.count)) lowerCount += Math.max(0, scan.count - (scan.critical || 0) - (scan.high || 0));
+    }
+  }
   const state = computePortfolioState(classified, atRisk, governanceFindings);
   const unreadCount = classified.filter(hasUnreadableScanner).length;
   // The tables open for a confirmed gap, not for a repo that only went unread.
@@ -966,7 +976,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
 
   const criticalBanner = buildCriticalBanner(atRisk);
   const autofixNudge = buildAutofixNudge(governanceFindings, priorAutofixNotDrivenCount);
-  const statusHero = buildStatusHero(state, tierBadges, goldPct, goldTrendOf(classified, priorPortfolio), classified.length, statusCounts.active || 0, critHighCount, unreadCount);
+  const statusHero = buildStatusHero(state, tierBadges, goldPct, goldTrendOf(classified, priorPortfolio), classified.length, statusCounts.active || 0, critHighCount, unreadCount, lowerCount);
   const sinceSection = buildSinceLastSection(classified, priorPortfolio);
 
   // --- Simplified health table (6 columns) ---

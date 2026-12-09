@@ -186,41 +186,8 @@ export async function report(context) {
             prAuthors = cd.prAuthors || [];
           } else {
             // Fresh fetch — full API calls for chart data.
-            const [prResult, issueActivityRaw, openPRsRaw, weeklyCommitsRaw] = await Promise.all([
-              fetchMonthlyPRActivity(gh, owner, r.name),
-              fetchMonthlyIssueActivity(gh, owner, r.name),
-              fetchOpenPRs(gh, owner, r.name),
-              fetchWeeklyCommits(gh, owner, r.name),
-            ]);
-            prActivity = prResult.monthly;
-            cycleTime = computePRCycleTime(prResult.mergedPRs);
-            issueActivity = issueActivityRaw;
-            openPRs = openPRsRaw;
-            weeklyCommits = weeklyCommitsRaw;
-
-            [releases, openIssues, closedIssues, meta, communityProfile] = await Promise.all([
-              gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
-                .then(rels => rels.filter(isPublishedRelease))
-                .catch(emptyIfAbsent),
-              paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 100 })
-                .catch(emptyIfAbsent),
-              paginateIssues(gh, owner, r.name, { params: { state: 'closed', since: daysAgoISO(90), sort: 'updated', direction: 'desc' }, max: 200 })
-                .then(issues => issues.map(i => ({ created_at: i.created_at, closed_at: i.closed_at })))
-                .catch(emptyIfAbsent),
-              gh.request(`/repos/${owner}/${r.name}`).catch(() => null),
-              gh.request(`/repos/${owner}/${r.name}/community/profile`)
-                .then(d => ({
-                  health_percentage: d.health_percentage,
-                  files: {
-                    readme: !!d.files?.readme, license: !!d.files?.license,
-                    contributing: !!d.files?.contributing, code_of_conduct: !!d.files?.code_of_conduct,
-                    issue_template: !!d.files?.issue_template, pull_request_template: !!d.files?.pull_request_template,
-                  },
-                }))
-                .catch(() => null),
-            ]);
-
-            prAuthors = await fetchPRAuthors(gh, owner, r.name);
+            ({ prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, closedIssues, meta, communityProfile, prAuthors }
+              = await fetchRepoChartData(gh, owner, r.name));
           }
 
           if (!isCached) {
@@ -458,4 +425,66 @@ export async function report(context) {
   }
 
   return { outDir };
+}
+
+/**
+ * Everything the full per-repo dashboard needs beyond fetchPortfolioDetails,
+ * fetched live. Shared by the Pages pipeline (fresh, uncached repos) and the
+ * local private view (ADR-018 option A).
+ */
+export async function fetchRepoChartData(gh, owner, name) {
+  const r = { name };
+  let prActivity, issueActivity, openPRs, weeklyCommits, cycleTime;
+  let releases, openIssues, closedIssues, meta, communityProfile, prAuthors;
+  const [prResult, issueActivityRaw, openPRsRaw, weeklyCommitsRaw] = await Promise.all([
+    fetchMonthlyPRActivity(gh, owner, r.name),
+    fetchMonthlyIssueActivity(gh, owner, r.name),
+    fetchOpenPRs(gh, owner, r.name),
+    fetchWeeklyCommits(gh, owner, r.name),
+  ]);
+  prActivity = prResult.monthly;
+  cycleTime = computePRCycleTime(prResult.mergedPRs);
+  issueActivity = issueActivityRaw;
+  openPRs = openPRsRaw;
+  weeklyCommits = weeklyCommitsRaw;
+
+  [releases, openIssues, closedIssues, meta, communityProfile] = await Promise.all([
+    gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
+      .then(rels => rels.filter(isPublishedRelease))
+      .catch(emptyIfAbsent),
+    paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 100 })
+      .catch(emptyIfAbsent),
+    paginateIssues(gh, owner, r.name, { params: { state: 'closed', since: daysAgoISO(90), sort: 'updated', direction: 'desc' }, max: 200 })
+      .then(issues => issues.map(i => ({ created_at: i.created_at, closed_at: i.closed_at })))
+      .catch(emptyIfAbsent),
+    gh.request(`/repos/${owner}/${r.name}`).catch(() => null),
+    gh.request(`/repos/${owner}/${r.name}/community/profile`)
+      .then(d => ({
+        health_percentage: d.health_percentage,
+        files: {
+          readme: !!d.files?.readme, license: !!d.files?.license,
+          contributing: !!d.files?.contributing, code_of_conduct: !!d.files?.code_of_conduct,
+          issue_template: !!d.files?.issue_template, pull_request_template: !!d.files?.pull_request_template,
+        },
+      }))
+      .catch(() => null),
+  ]);
+
+  prAuthors = await fetchPRAuthors(gh, owner, r.name);
+  return { prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, closedIssues, meta, communityProfile, prAuthors };
+}
+
+/** The full per-repo dashboard from fetched chart data, as the Pages pipeline renders it. */
+export function renderFullRepoPage({ owner, repo, details, chart, depSummary = null, trends = null, config = {}, assessment = null }) {
+  const mergedPRsForBusFactor = chart.prAuthors.flatMap(a => Array.from({ length: a.count }, () => ({ author: a.author })));
+  const snapshot = buildRepoSnapshot({
+    owner, repo: repo.name, details,
+    meta: chart.meta, communityProfile: chart.communityProfile, releases: chart.releases,
+    openIssues: chart.openIssues, prAuthors: chart.prAuthors,
+    busFactor: computeBusFactor(mergedPRsForBusFactor),
+    timeToCloseMedian: computeTimeToCloseMedian(chart.closedIssues),
+    pushedAt: repo.pushed_at, stars: repo.stars, forks: repo.forks, homepage: repo.homepage || null,
+  });
+  return generateRepoReport(snapshot, chart.prActivity, chart.issueActivity, chart.prAuthors, trends, chart.openPRs,
+    chart.cycleTime, chart.weeklyCommits, depSummary, details?.libyear || null, config, assessment);
 }
