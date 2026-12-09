@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-09T21:57:15.593Z",
+  "timestamp": "2026-12-09T22:15:57.014Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 14,
+    "open_issues_count": 13,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-09T19:32:39Z",
+    "pushed_at": "2026-12-09T22:15:44Z",
     "archived": false
   },
   "issues": {
@@ -544,6 +544,13 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 530,
+        "title": "fix(report): full pages for active private repos, honest alert headline, issue count without PRs",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-09T22:15:42Z"
+      },
       {
         "number": 529,
         "title": "feat(private-view): local owner-only render of private repos (ADR-018 option A)",
@@ -1416,9 +1423,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 33,
-    "recently_merged_prs": 87,
+    "recently_merged_prs": 88,
     "bot_prs": 11,
-    "human_prs": 76,
+    "human_prs": 77,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
