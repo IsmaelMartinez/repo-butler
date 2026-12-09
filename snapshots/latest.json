@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-09T16:40:26.542Z",
+  "timestamp": "2026-12-09T21:57:15.593Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,17 +7,29 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 12,
+    "open_issues_count": 14,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-09T16:40:19Z",
+    "pushed_at": "2026-12-09T19:32:39Z",
     "archived": false
   },
   "issues": {
     "open": [
+      {
+        "number": 531,
+        "title": "Per-repo pages: issue counts and weekly commits can mislead (from #530 review)",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "reactions": 0,
+        "comments": 0,
+        "created_at": "2026-12-09T17:19:28Z",
+        "updated_at": "2026-12-09T17:19:28Z",
+        "assignees": [],
+        "milestone": null
+      },
       {
         "number": 523,
         "title": "Assessment: owner-only (\"logged in\") view of private repos and private workstation entries",
@@ -532,6 +544,20 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 529,
+        "title": "feat(private-view): local owner-only render of private repos (ADR-018 option A)",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-09T16:57:17Z"
+      },
+      {
+        "number": 528,
+        "title": "test(render-api): regenerate golden after #526's CSP markup; file floor 57",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-09T16:43:45Z"
+      },
       {
         "number": 527,
         "title": "feat(render): render-api facade for the private view (ADR-018)",
@@ -1362,21 +1388,21 @@
     "max_severity": null
   },
   "code_scanning_alerts": {
-    "count": 0,
+    "count": 2,
     "critical": 0,
-    "high": 0,
+    "high": 2,
     "medium": 0,
     "low": 0,
-    "max_severity": null
+    "max_severity": "high"
   },
   "secret_scanning_alerts": {
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 1,
-    "total_runs": 86,
-    "passed": 86,
-    "failed": 0
+    "pass_rate": 0.9523809523809523,
+    "total_runs": 84,
+    "passed": 80,
+    "failed": 4
   },
   "automated_security_fixes": {
     "enabled": true,
@@ -1384,15 +1410,15 @@
   },
   "summary": {
     "repo": "3 stars, 0 forks",
-    "open_issues": 11,
+    "open_issues": 12,
     "open_bugs": 0,
     "open_features": 4,
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 33,
-    "recently_merged_prs": 85,
+    "recently_merged_prs": 87,
     "bot_prs": 11,
-    "human_prs": 74,
+    "human_prs": 76,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1406,11 +1432,11 @@
     "community_health": 100,
     "dependabot_alert_count": 0,
     "dependabot_max_severity": null,
-    "code_scanning_alert_count": 0,
-    "code_scanning_max_severity": null,
+    "code_scanning_alert_count": 2,
+    "code_scanning_max_severity": "high",
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 1,
+    "ci_pass_rate": 0.9523809523809523,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 1,
