@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-09T16:40:04.937Z",
+  "timestamp": "2026-12-09T16:40:26.542Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 13,
+    "open_issues_count": 12,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-09T16:39:48Z",
+    "pushed_at": "2026-12-09T16:40:19Z",
     "archived": false
   },
   "issues": {
@@ -532,6 +532,13 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 527,
+        "title": "feat(render): render-api facade for the private view (ADR-018)",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-09T16:40:03Z"
+      },
       {
         "number": 526,
         "title": "feat(report): make generated HTML work under a strict Content-Security-Policy",
@@ -1367,8 +1374,8 @@
   },
   "ci_pass_rate": {
     "pass_rate": 1,
-    "total_runs": 87,
-    "passed": 87,
+    "total_runs": 86,
+    "passed": 86,
     "failed": 0
   },
   "automated_security_fixes": {
@@ -1383,9 +1390,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 33,
-    "recently_merged_prs": 84,
+    "recently_merged_prs": 85,
     "bot_prs": 11,
-    "human_prs": 73,
+    "human_prs": 74,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
