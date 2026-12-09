@@ -110,8 +110,6 @@ export function pageName(repoName) {
  * registry fan-out), commits from participation (search rate-limits silently),
  * a bounded concurrency.
  */
-// includePublic: render public repos alongside the private ones, for one
-// overall view. Public data is public anyway; the output stays owner-only.
 // The 26-week commit count when fetchPortfolioDetails could not establish it:
 // it reads 0 for participation that is still being computed (202, empty body)
 // and has no details past its repo cap. Re-reads participation a bounded number
@@ -128,10 +126,19 @@ export async function confirmCommits(gh, owner, name, known, { attempts = 3, wai
   return null;
 }
 
+// fetchPortfolioDetails fetches details for at most 40 repos (a cap shared with
+// Pages and governance). The view asks in batches of that size, so no selected
+// repo goes without details.
+export const DETAIL_BATCH = 40;
+
+// includePublic: render public repos alongside the private ones, for one
+// overall view. Public data is public anyway; the output stays owner-only.
 export async function renderPrivateView(gh, owner, { concurrency = 8, now = new Date(), includePublic = false, sleep } = {}) {
   const raw = await gh.paginate('/user/repos', {
     params: { affiliation: 'owner', visibility: includePublic ? 'all' : 'private', sort: 'pushed', direction: 'desc' },
-    max: 300,
+    // Every page: the selection filters after GitHub's push-order sort, so a
+    // cap could let recent public repos crowd out older private ones.
+    max: Infinity,
   });
   const { repos: selected, skipped } = selectPrivateRepos(raw, owner, { includePublic });
   // Bounded like the details fetch; that one applies its own limiter.
@@ -140,9 +147,13 @@ export async function renderPrivateView(gh, owner, { concurrency = 8, now = new 
     limited.request(`/repos/${owner}/${r.name}/languages`).catch(() => null)));
   const repos = selected.map((r, i) => toPortfolioRepo(r, languages[i]));
 
-  const details = await fetchPortfolioDetails(gh, owner, repos, {
-    cache: null, libyear: false, commitsFromSearch: false, concurrency,
-  });
+  const details = {};
+  for (let i = 0; i < repos.length; i += DETAIL_BATCH) {
+    Object.assign(details, await fetchPortfolioDetails(gh, owner, repos.slice(i, i + DETAIL_BATCH), {
+      cache: null, libyear: false, commitsFromSearch: false, concurrency,
+    }));
+  }
+  delete details._cachedRepos;
   const depInventory = analyzeDependencyInventory(details);
   const portfolio = { timestamp: now.toISOString(), owner, repos };
 

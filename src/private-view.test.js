@@ -241,6 +241,34 @@ describe('private-view — unknown activity is not quiet', () => {
   });
 });
 
+describe('private-view — no repo is dropped by a cap', () => {
+  it('pages the whole listing and fetches details for every selected repo', async () => {
+    const raw = Array.from({ length: 95 }, (_, i) => ({ name: `r${i}`, private: i % 2 === 0, owner: { login: 'me' } }));
+    const detailReads = new Set();
+    let listMax;
+    const gh = {
+      async request(path) {
+        // Only fetchPortfolioDetails reads alerts; participation is also re-read by confirmCommits.
+        const m = path.match(/^\/repos\/me\/([^/]+)\/dependabot\/alerts/);
+        if (m) { detailReads.add(m[1]); return []; }
+        if (path.endsWith('/stats/participation')) return { all: Array(52).fill(0), owner: Array(52).fill(0) };
+        throw Object.assign(new Error('nf'), { status: 404 });
+      },
+      async paginate(path, opts) { if (path === '/user/repos') { listMax = opts.max; return raw; } return []; },
+      async getFileContent() { return null; },
+      async listDir() { return []; },
+    };
+    const origLog = console.log; const origWarn = console.warn;
+    console.log = () => {}; console.warn = () => {};
+    let out;
+    try { out = await renderPrivateView(gh, 'me', { includePublic: true, sleep: async () => {} }); }
+    finally { console.log = origLog; console.warn = origWarn; }
+    assert.equal(listMax, Infinity);
+    assert.equal(out.repoCount, 95);
+    assert.equal(detailReads.size, 95, 'every repo, past the 40-repo cap, had its details read');
+  });
+});
+
 describe('private-view — writePrivateView', () => {
   it('writes owner-only files', async () => {
     const base = await mkdtemp(join(tmpdir(), 'pv-'));
