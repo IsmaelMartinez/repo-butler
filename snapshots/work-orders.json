@@ -1,7 +1,33 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-09T16:41:49.571Z",
+  "generated_at": "2026-12-09T21:58:09.417Z",
   "orders": [
+    {
+      "id": "wo-9162f56f9d11",
+      "key": "repo-security:repo-butler",
+      "cause": "repo-security",
+      "title": "repo-butler: 2 high security alert(s)",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "repo-butler"
+      ],
+      "members": [
+        {
+          "type": "open-vulnerability",
+          "repo": "repo-butler"
+        },
+        {
+          "type": "tier-uplift",
+          "repo": "repo-butler"
+        },
+        {
+          "type": "tier-regression",
+          "repo": "repo-butler"
+        }
+      ],
+      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in repo-butler. That clears 2 other findings with it."
+    },
     {
       "id": "wo-b75f74e0e9ae",
       "key": "dependency:npm/minimatch/disjoint-ranges",
