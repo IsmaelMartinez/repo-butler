@@ -1,54 +1,7 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-10T19:50:54.556Z",
+  "generated_at": "2026-12-10T23:43:45.691Z",
   "orders": [
-    {
-      "id": "wo-9162f56f9d11",
-      "key": "repo-security:repo-butler",
-      "cause": "repo-security",
-      "title": "repo-butler: 2 high security alert(s)",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "repo-butler"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "repo-butler"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "repo-butler"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "repo-butler"
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in repo-butler. That clears 2 other findings with it."
-    },
-    {
-      "id": "wo-b8f674a5951a",
-      "key": "single:stalled-alert:bonnie-wee-plot",
-      "cause": "single",
-      "title": "Unblock 1 stalled Dependabot alert(s) in bonnie-wee-plot",
-      "priority": "medium",
-      "station": "report-only",
-      "repos": [
-        "bonnie-wee-plot"
-      ],
-      "members": [
-        {
-          "type": "stalled-alert",
-          "repo": "bonnie-wee-plot",
-          "alerts": [
-            98
-          ]
-        }
-      ],
-      "nextAction": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
-    },
     {
       "id": "wo-4166bf2bfbcc",
       "key": "single:release-advice:teams-for-linux:3323",
@@ -66,7 +19,7 @@
           "number": 3323
         }
       ],
-      "nextAction": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s)."
+      "nextAction": "3 features and 4 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s)."
     }
   ]
 }
