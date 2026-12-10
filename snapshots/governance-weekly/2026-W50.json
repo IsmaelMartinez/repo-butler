@@ -55,7 +55,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 30,
+          "ageDays": 31,
           "classification": "disjoint-ranges",
           "detail": "minimatch@11.0.1 sits outside the major line declared by @typescript-eslint/typescript-estree@^10.2.2, eslint-plugin-import@^3.1.2, eslint-plugin-jsx-a11y@^3.1.2, eslint-plugin-react@^3.1.2; an overri"
         }
@@ -65,34 +65,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Unblock 1 stalled Dependabot alert(s) in bonnie-wee-plot",
-        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 30 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
-        "acceptanceCriteria": [
-          "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
-        ],
-        "station": "report-only"
-      }
-    },
-    {
-      "type": "stalled-alert",
-      "repo": "yourear",
-      "alerts": [
-        {
-          "number": 94,
-          "package": "minimatch",
-          "ecosystem": "npm",
-          "manifestPath": "package-lock.json",
-          "severity": "medium",
-          "ageDays": 30,
-          "classification": "disjoint-ranges",
-          "detail": "minimatch@11.0.1 sits outside the major line declared by filelist@^5.0.1, glob@^10.1.1; an override would force a major bump"
-        }
-      ],
-      "priority": "medium",
-      "remediation": {
-        "executor": "manual",
-        "targetFiles": [],
-        "intent": "Unblock 1 stalled Dependabot alert(s) in yourear",
-        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 30 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -124,9 +97,9 @@
       "number": 3323,
       "version": "2.35.0",
       "verdict": "wait",
-      "reason": "3 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 6).",
-      "goodMomentInDays": 2,
-      "daysSinceRelease": 4,
+      "reason": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6).",
+      "goodMomentInDays": 1,
+      "daysSinceRelease": 5,
       "gapDays": 6,
       "gapSource": "history",
       "features": 3,
@@ -140,7 +113,7 @@
       "lifecycle": {
         "prerelease": {
           "tag": "v2.34.0",
-          "days": 4
+          "days": 5
         }
       },
       "since": "2026-12-07",
@@ -149,7 +122,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.35.0: wait",
-        "rationale": "3 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 4 day(s).",
+        "rationale": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s).",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3323"
         ],
