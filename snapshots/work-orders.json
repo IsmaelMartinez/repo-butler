@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-09T22:39:56.154Z",
+  "generated_at": "2026-12-10T19:50:54.556Z",
   "orders": [
     {
       "id": "wo-9162f56f9d11",
@@ -29,15 +29,14 @@
       "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in repo-butler. That clears 2 other findings with it."
     },
     {
-      "id": "wo-b75f74e0e9ae",
-      "key": "dependency:npm/minimatch/disjoint-ranges",
-      "cause": "dependency",
-      "title": "minimatch (npm, disjoint-ranges) stalled in 2 repos",
+      "id": "wo-b8f674a5951a",
+      "key": "single:stalled-alert:bonnie-wee-plot",
+      "cause": "single",
+      "title": "Unblock 1 stalled Dependabot alert(s) in bonnie-wee-plot",
       "priority": "medium",
       "station": "report-only",
       "repos": [
-        "bonnie-wee-plot",
-        "yourear"
+        "bonnie-wee-plot"
       ],
       "members": [
         {
@@ -46,16 +45,9 @@
           "alerts": [
             98
           ]
-        },
-        {
-          "type": "stalled-alert",
-          "repo": "yourear",
-          "alerts": [
-            94
-          ]
         }
       ],
-      "nextAction": "One decision covers all 2 repos: no update reaches the patch, because the parents pin an older major. If it is dev-only, dismiss it with that reason in each repo; otherwise wait for the parents or override."
+      "nextAction": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     },
     {
       "id": "wo-4166bf2bfbcc",
@@ -74,7 +66,7 @@
           "number": 3323
         }
       ],
-      "nextAction": "3 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 4 day(s)."
+      "nextAction": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s)."
     }
   ]
 }
