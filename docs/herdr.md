@@ -37,7 +37,7 @@ tab_bar_right = [
 delivery = "herdr"
 
 [[keys.command]]
-key = "prefix+b"
+key = "prefix+alt+p"   # prefix+b is herdr's own sidebar toggle
 type = "plugin_action"
 command = "repo-butler.up"
 ```
