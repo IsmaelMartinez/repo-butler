@@ -110,3 +110,30 @@ describe('isoWeekKey', () => {
     assert.equal(isoWeekKey(new Date('2026-12-28T00:00:00Z')), '2026-W53');
   });
 });
+
+// Weekly snapshots are read back from the unprotected data branch and these
+// values are drawn on a chart inside an inline <script>.
+describe('computeTrends type-checks what it reads', () => {
+  const PAYLOAD = '0</script><script>alert(1)</script>';
+
+  it('keeps a real week key and numbers as they are', () => {
+    const { weeks } = computeTrends([{ _week: '2026-W07', summary: { open_issues: 4, recently_merged_prs: 2 }, releases: [1, 2] }]);
+    assert.deepEqual(weeks, [{ week: '2026-W07', open_issues: 4, merged_prs: 2, releases: 2 }]);
+  });
+
+  it('turns a non-numeric count into unknown or zero, never passes it through', () => {
+    const { weeks } = computeTrends([
+      { _week: "2026-W07'</script>", summary: { open_issues: PAYLOAD, recently_merged_prs: PAYLOAD, releases: PAYLOAD } },
+      { _week: '2026-W08', summary: { open_issues: '5' }, releases: PAYLOAD },
+    ]);
+    assert.deepEqual(weeks[0], { week: 'unknown', open_issues: null, merged_prs: 0, releases: 0 });
+    assert.deepEqual(weeks[1], { week: '2026-W08', open_issues: null, merged_prs: 0, releases: 0 });
+    assert.ok(!JSON.stringify(weeks).includes('script'));
+  });
+
+  it('still reads an explicit null as unknown and a missing count as 0', () => {
+    const { weeks } = computeTrends([{ _week: '2026-W07', summary: { open_issues: null } }, { _week: '2026-W08', summary: {} }]);
+    assert.equal(weeks[0].open_issues, null);
+    assert.equal(weeks[1].open_issues, 0);
+  });
+});

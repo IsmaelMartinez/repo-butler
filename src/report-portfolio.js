@@ -8,7 +8,7 @@ import {
   SIX_MONTHS_AGO, ONE_YEAR_AGO,
   TIER_DISPLAY, TIER_RANK, COLOR_SUCCESS, COLOR_WARNING, COLOR_DANGER,
   REPO_EXCLUSION_PATTERNS, isExcludedRepo,
-  escHtml, jsStr, fmt, countBy, daysAgo,
+  escHtml, jsStr, fmt, numOr, countBy, daysAgo,
   getLibyearColor, isReleaseExempt, isCopyleft, describeLicenseConcern,
   CAMPAIGN_DEFS, evaluateCampaign, buildRepoSnapshot, colorByThreshold, nextTier, isHighSeverity, isCheckRequiredForTier, deployedLink,
   isAutofixNotDriven, isAutofixInFlight, computeCountTrend, isScannerUnreadable,
@@ -22,7 +22,7 @@ function vulnCell(vulns, naCell) {
   if (vulns == null) return naCell;
   if (isScannerUnreadable(vulns)) return '<span title="Dependabot alerts could not be read this run" style="color:var(--faint);cursor:help">unavailable</span>';
   if (vulns.count === 0) return `<span style="color:${COLOR_SUCCESS}">0</span>`;
-  return `<span style="color:${isHighSeverity(vulns) ? COLOR_DANGER : COLOR_WARNING}">${vulns.count}</span>`;
+  return `<span style="color:${isHighSeverity(vulns) ? COLOR_DANGER : COLOR_WARNING}">${numOr(vulns.count)}</span>`;
 }
 
 // Range tuples shared by the portfolio dashboard. Each describes a
@@ -1023,8 +1023,8 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
     return `<tr>
       <td><a href="${r.name}.html"${descTooltip}>${escHtml(r.name)}</a>${siteLink ? ' ' + siteLink : ''} ${generateSparklineSVG(details[r.name]?.weekly)}</td>
       <td>${tierBadge(tier, r._provisional)}</td>
-      <td><span style="color:${issuesColor}">${openIssues ?? '—'}</span></td>
-      <td>${openPRs == null ? '<span style="color:var(--faint)">—</span>' : `<span style="color:${prsColor}">${openPRs}</span>`}</td>
+      <td><span style="color:${issuesColor}">${numOr(openIssues, '—')}</span></td>
+      <td>${openPRs == null ? '<span style="color:var(--faint)">—</span>' : `<span style="color:${prsColor}">${numOr(openPRs)}</span>`}</td>
       <td>${ciDisplay}</td>
       <td>${vulnDisplay}</td>
       <td>${nextStep}</td></tr>`;
@@ -1048,26 +1048,26 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
       ? '<span title="Workflow listing could not be read for this repo" style="color:var(--faint);cursor:help">n/a</span>'
       : ciCount === 0
         ? `<span style="color:${COLOR_DANGER}">none</span>`
-        : ciPassPct != null ? `<span style="color:${ciPassColor}">${ciPassPct}%</span> <span style="color:var(--faint);font-size:0.8em">(${ciCount})</span>` : `${ciCount}`;
+        : ciPassPct != null ? `<span style="color:${ciPassColor}">${ciPassPct}%</span> <span style="color:var(--faint);font-size:0.8em">(${numOr(ciCount)})</span>` : `${numOr(ciCount)}`;
     const vulnDisplay = vulnCell(r.vulns, '<span title="Token lacks vulnerability_alerts:read scope" style="color:var(--faint);cursor:help">n/a</span>');
     const libyearVal = r.libyear?.total_libyear;
     const libyearColor = getLibyearColor(libyearVal);
     const depDisplay = r.sbom
-      ? `${r.sbom.count}${libyearVal != null ? ` <span style="color:${libyearColor};font-size:0.8em" title="Libyear: dependency freshness">(${libyearVal.toFixed(1)}y)</span>` : ''}`
+      ? `${numOr(r.sbom.count)}${libyearVal != null ? ` <span style="color:${libyearColor};font-size:0.8em" title="Libyear: dependency freshness">(${numOr(libyearVal).toFixed(1)}y)</span>` : ''}`
       : '—';
     const descTooltip = r.description ? ` title="${escHtml(r.description)}"` : '';
     const siteLink = deployedLink(r.homepage);
     return `<tr>
       <td><a href="${r.name}.html"${descTooltip}>${escHtml(r.name)}</a>${siteLink ? ' ' + siteLink : ''} ${generateSparklineSVG(details[r.name]?.weekly)}</td>
-      <td>${r.language ? escHtml(r.language) : '—'}</td><td>${r.stars}</td><td>${r.open_issues ?? '—'}</td>
-      <td>${r.commits || 0}</td>
+      <td>${r.language ? escHtml(r.language) : '—'}</td><td>${numOr(r.stars)}</td><td>${numOr(r.open_issues, '—')}</td>
+      <td>${numOr(r.commits)}</td>
       <td>${ciDisplay}</td>
       <td>${!r.license || r.license === 'None' ? `<span style="color:${COLOR_WARNING}">none</span>` : escHtml(r.license)}</td>
-      <td><span style="color:${communityColor}">${r.communityHealth != null ? r.communityHealth + '%' : '—'}</span></td>
+      <td><span style="color:${communityColor}">${r.communityHealth != null ? numOr(r.communityHealth) + '%' : '—'}</span></td>
       <td>${vulnDisplay}</td>
       <td>${depDisplay}</td>
-      <td>${r.contributors != null ? r.contributors : '—'}</td>
-      <td><span class="badge ${badgeClass}">${r.status}</span></td>
+      <td>${numOr(r.contributors, '—')}</td>
+      <td><span class="badge ${badgeClass}">${escHtml(r.status)}</span></td>
       <td>${tierBadge(tier, r._provisional)}</td></tr>`;
   }).join('');
 
@@ -1202,8 +1202,8 @@ export function generateDigestReport(owner, repos, repoDetails) {
   // Most active repos card.
   if (mostActive.length > 0) {
     const lines = mostActive.map(r =>
-      `<tr><td><a href="${r.name}.html">${escHtml(r.name)}</a></td><td>${r.commits}</td>` +
-      `<td>${r.weekly.length > 0 ? r.weekly[r.weekly.length - 1] : 0}</td></tr>`
+      `<tr><td><a href="${r.name}.html">${escHtml(r.name)}</a></td><td>${numOr(r.commits)}</td>` +
+      `<td>${r.weekly.length > 0 ? numOr(r.weekly[r.weekly.length - 1]) : 0}</td></tr>`
     ).join('');
     cards.push(buildDigestCard(
       'Most Active Repos',

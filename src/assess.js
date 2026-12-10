@@ -3,6 +3,7 @@
 
 import { sanitizeForPrompt, wrapPrompt } from './safety.js';
 import { isRoadmapUpdatePr } from './update.js';
+import { finiteOr, finiteOrNull, isWeekKey } from './data-trust.js';
 
 // Thin orchestration wrapper used by the index dispatcher. Runs the diff/LLM
 // assessment and computes weekly trend direction.
@@ -128,13 +129,18 @@ export function computeTrends(weeklySnapshots) {
     return { weeks: [], direction: 'stable' };
   }
 
+  // Weekly snapshots are read back from the data branch and these values are
+  // drawn on a chart, so each is a number or it is nothing (data-trust.js).
   const weeks = weeklySnapshots.map(s => ({
-    week: s._week || 'unknown',
+    week: isWeekKey(s._week) ? s._week : 'unknown',
     // An explicit null (unknown, #531) stays null: the chart shows a gap, not
-    // a zero. A missing field keeps reading as 0, as before.
-    open_issues: s.summary?.open_issues === null ? null : (s.summary?.open_issues ?? 0),
-    merged_prs: s.summary?.recently_merged_prs ?? 0,
-    releases: s.releases?.length ?? s.summary?.releases ?? 0,
+    // a zero. A missing field keeps reading as 0, as before. A value that is
+    // not a number is unknown too.
+    open_issues: s.summary?.open_issues == null
+      ? (s.summary?.open_issues === null ? null : 0)
+      : finiteOrNull(s.summary.open_issues),
+    merged_prs: finiteOr(s.summary?.recently_merged_prs, 0),
+    releases: finiteOr(Array.isArray(s.releases) ? s.releases.length : s.summary?.releases, 0),
   }));
 
   if (weeks.length < 2) {

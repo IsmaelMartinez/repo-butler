@@ -3,6 +3,7 @@
 
 import { createClient, getLargeFileContent } from './github.js';
 import { createHash } from 'node:crypto';
+import { trustedRepoCache, finiteOrNull, isWeekKey } from './data-trust.js';
 import { tierStatus, openIssuesOf, isReleaseExempt, nextTier, isCheckRequiredForTier, observedFailingChecks } from './report-shared.js';
 
 const HASH_PATH = 'snapshots/hash.txt';
@@ -166,7 +167,9 @@ export function createStore(context) {
 
   async function readWeeklyHistory(weeks = MAX_WEEKLY_SNAPSHOTS) {
     const files = await listBranchDir(WEEKLY_DIR);
-    const jsonFiles = files.filter(f => f.endsWith('.json')).sort();
+    // The file name becomes the week label on a chart, so a name that is not
+    // a week key is not read at all.
+    const jsonFiles = files.filter(f => f.endsWith('.json') && isWeekKey(f.replace('.json', ''))).sort();
     const selected = jsonFiles.slice(-weeks);
 
     const results = await Promise.all(
@@ -261,7 +264,8 @@ export function createStore(context) {
   // isn't found — this bridges repo renames across historical snapshots.
   async function readRepoWeeklyHistory(repoName, weeks = MAX_WEEKLY_SNAPSHOTS, repoId = null) {
     const files = await listBranchDir(PORTFOLIO_WEEKLY_DIR);
-    const jsonFiles = files.filter(f => f.endsWith('.json')).sort();
+    // As in readWeeklyHistory: the file name becomes a chart label.
+    const jsonFiles = files.filter(f => f.endsWith('.json') && isWeekKey(f.replace('.json', ''))).sort();
     const selected = jsonFiles.slice(-weeks);
 
     const results = await Promise.all(
@@ -280,7 +284,8 @@ export function createStore(context) {
           return {
             _week: file.replace('.json', ''),
             // PR data not available in portfolio snapshots — only open issues tracked.
-            summary: { open_issues: repoData.open_issues },
+            // A number or null (unknown): the value is drawn on a chart.
+            summary: { open_issues: finiteOrNull(repoData.open_issues) },
           };
         } catch {
           return null;
@@ -363,7 +368,9 @@ export function createStore(context) {
   async function readRepoCache() {
     try {
       const content = await getLargeFileContent(gh, owner, repo, REPO_CACHE_PATH, { ref: DATA_BRANCH });
-      return content ? JSON.parse(content) : null;
+      // Type-checked on the way in: the branch is unprotected and these
+      // values are rendered into the public dashboard (see data-trust.js).
+      return content ? trustedRepoCache(JSON.parse(content)) : null;
     } catch (err) {
       console.warn(`Repo cache unreadable (${err.status ?? err.name}); every repo will be refetched.`);
       return null;

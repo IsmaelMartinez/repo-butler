@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildActionItems } from './report-repo.js';
 import { buildCampaignSection } from './report-portfolio.js';
 import { campaignsFor } from './mcp.js';
-import { generateHealthBadge, computeHealthTier, isReleaseExempt, isBugIssue, isFeatureIssue, CAMPAIGN_DEFS, buildRepoSnapshot, jsStr, escHtml, deployedLink, evaluateCampaign, autofixActive, isActionableBug, openIssuesOf } from './report-shared.js';
+import { generateHealthBadge, computeHealthTier, isReleaseExempt, isBugIssue, isFeatureIssue, CAMPAIGN_DEFS, buildRepoSnapshot, jsStr, escHtml, fmt, numOr, parseSpdxParts, MAX_SPDX_LENGTH, isCopyleft, isHighConcernLicense, describeLicenseConcern, deployedLink, evaluateCampaign, autofixActive, isActionableBug, openIssuesOf } from './report-shared.js';
 
 describe('jsStr', () => {
   it('quotes and escapes strings for inline <script> embedding', () => {
@@ -957,5 +957,89 @@ describe('shared report predicates', () => {
     const c = CAMPAIGN_DEFS.find(x => x.name === 'CI Reliability');
     const details = { a: { ciPassRate: 0.95 }, b: { ciPassRate: 0.95 }, c: { ciPassRate: 0.5 } };
     assert.equal(evaluateCampaign(c, [{ name: 'a' }, { name: 'b' }, { name: 'c' }], details).percentage, 67);
+  });
+});
+
+// Values read back from the unprotected data branch reach these helpers, and
+// their output is written into the page without further escaping.
+describe('fmt always returns a number string', () => {
+  it('formats finite numbers as before', () => {
+    assert.equal(fmt(0), '0');
+    assert.equal(fmt(12), '12');
+    assert.equal(fmt(999), '999');
+    assert.equal(fmt(1000), '1k');
+    assert.equal(fmt(1500), '1.5k');
+  });
+
+  it('renders anything that is not a finite number as 0', () => {
+    for (const v of ['0</script><script>alert(1)</script>', '<img src=x>', '12', null, undefined, NaN, Infinity, {}, []]) {
+      assert.equal(fmt(v), '0', String(v));
+    }
+  });
+});
+
+describe('numOr', () => {
+  it('passes a finite number through and substitutes the fallback otherwise', () => {
+    assert.equal(numOr(7), 7);
+    assert.equal(numOr(0, '—'), 0);
+    assert.equal(numOr('7'), 0);
+    assert.equal(numOr('</script>', '—'), '—');
+    assert.equal(numOr(null, 'null'), 'null');
+    assert.equal(numOr(NaN), 0);
+  });
+});
+
+describe('escHtml tolerates a missing value', () => {
+  it('renders null and undefined as nothing instead of throwing', () => {
+    assert.equal(escHtml(null), '');
+    assert.equal(escHtml(undefined), '');
+  });
+
+  it('escapes a non-string by its string form', () => {
+    assert.equal(escHtml(5), '5');
+    assert.equal(escHtml(['<a>']), '&lt;a&gt;');
+  });
+});
+
+describe('parseSpdxParts', () => {
+  it('splits on AND / OR, drops parentheses and WITH exceptions', () => {
+    assert.deepEqual(parseSpdxParts('MIT'), ['MIT']);
+    assert.deepEqual(parseSpdxParts('(MIT OR Apache-2.0)'), ['MIT', 'Apache-2.0']);
+    assert.deepEqual(parseSpdxParts('GPL-2.0-only WITH Classpath-exception-2.0'), ['GPL-2.0-only']);
+    assert.deepEqual(
+      parseSpdxParts('MIT AND (GPL-3.0-or-later WITH GCC-exception-3.1 OR BSD-3-Clause)'),
+      ['MIT', 'GPL-3.0-or-later', 'BSD-3-Clause'],
+    );
+    assert.deepEqual(parseSpdxParts('a  OR\tb'), ['a', 'b']);
+  });
+
+  it('treats a dangling operator as part of the text, as the old pattern did', () => {
+    assert.deepEqual(parseSpdxParts('MIT AND'), ['MIT AND']);
+    assert.deepEqual(parseSpdxParts('AND MIT'), ['AND MIT']);
+    assert.deepEqual(parseSpdxParts('X WITH'), ['X WITH']);
+  });
+
+  it('has no parts for an empty, non-string or over-long expression', () => {
+    for (const v of ['', null, undefined, 42, {}, 'x'.repeat(MAX_SPDX_LENGTH + 1)]) assert.deepEqual(parseSpdxParts(v), []);
+    assert.deepEqual(parseSpdxParts('x'.repeat(MAX_SPDX_LENGTH)), ['x'.repeat(MAX_SPDX_LENGTH)]);
+  });
+
+  it('stays fast on the whitespace runs that made the old pattern quadratic', () => {
+    const start = process.hrtime.bigint();
+    for (let i = 0; i < 200; i++) {
+      parseSpdxParts('a' + ' '.repeat(MAX_SPDX_LENGTH - 2) + 'b');
+      parseSpdxParts(' '.repeat(MAX_SPDX_LENGTH));
+      parseSpdxParts('a' + ' WITH'.repeat(200));
+    }
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 1000, `600 worst-case parses took ${ms.toFixed(0)} ms`);
+  });
+
+  it('still drives the licence checks', () => {
+    assert.equal(isCopyleft('MIT OR GPL-3.0-only'), true);
+    assert.equal(isCopyleft('MIT'), false);
+    assert.equal(isHighConcernLicense('(MIT AND AGPL-3.0-only)'), true);
+    assert.equal(describeLicenseConcern('GPL-2.0-only WITH Classpath-exception-2.0').level, 'low');
+    assert.equal(isCopyleft('GPL-3.0-only' + ' '.repeat(MAX_SPDX_LENGTH)), false);
   });
 });

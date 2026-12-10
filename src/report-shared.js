@@ -333,8 +333,10 @@ export function isBotAuthor(author = '') {
 // Escapes the single quote too, so a value stays inert in a single-quoted
 // attribute as well as a double-quoted one — every call site quotes with `"`
 // today, and nothing but this function would stop the first one that does not.
+// A null or undefined value renders as nothing rather than throwing: one alert
+// without a package name must not fail the whole report.
 export function escHtml(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // Render a repo's deployed-page link for the dashboard, or '' when no valid
@@ -361,8 +363,19 @@ export function jsStr(s) {
   return JSON.stringify(String(s)).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 }
 
+// Always a number string. Its output goes into the page unescaped, so a value
+// that is not a finite number (a string read back from the data branch, say)
+// renders as 0 instead of being passed through.
 export function fmt(n) {
-  return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n || 0);
+  const v = typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  return v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v);
+}
+
+// A count for direct interpolation into HTML or an inline script: the number
+// itself when it is finite, otherwise `fallback`. Counts are not escaped at
+// their render sites, so they are type-checked instead.
+export function numOr(v, fallback = 0) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 export function countBy(arr) {
@@ -775,15 +788,45 @@ const LICENSE_CONCERNS = {
   'EUPL-1.2': { level: 'low', note: 'EU copyleft similar to LGPL. Fine as a dependency.' },
 };
 
+// Longest licence expression parsed. A real one is a few identifiers; the
+// longest in the SPDX examples is well under this.
+export const MAX_SPDX_LENGTH = 1024;
+
 // Parse SPDX expression into individual license identifiers.
 // Handles AND/OR, parentheses, and WITH exceptions.
-function parseSpdxParts(license) {
-  if (!license) return [];
-  return license
-    .replace(/[()]/g, '')
-    .split(/\s+(?:AND|OR)\s+/)
-    .map(part => part.replace(/\s+WITH\s+.+$/, '').trim())
-    .filter(Boolean);
+//
+// Token by token rather than with `\s+(AND|OR)\s+` and `\s+WITH\s+.+$`, which
+// backtrack quadratically on a long run of whitespace (CodeQL
+// js/polynomial-redos); the string comes from a dependency's SBOM entry. An
+// expression over MAX_SPDX_LENGTH, or one that is not a string, has no parts.
+export function parseSpdxParts(license) {
+  if (typeof license !== 'string' || license.length === 0 || license.length > MAX_SPDX_LENGTH) return [];
+  const tokens = license.replace(/[()]/g, '').split(/\s/).filter(Boolean);
+  const parts = [];
+  let current = [];
+  let inException = false;
+  const flush = () => {
+    if (current.length > 0) parts.push(current.join(' '));
+    current = [];
+    inException = false;
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const between = current.length > 0 && i < tokens.length - 1;
+    if ((tok === 'AND' || tok === 'OR') && between) {
+      flush();
+      continue;
+    }
+    if (inException) continue;
+    // `X WITH exception`: the identifier is X, the rest of the part is dropped.
+    if (tok === 'WITH' && between) {
+      inException = true;
+      continue;
+    }
+    current.push(tok);
+  }
+  flush();
+  return parts;
 }
 
 export function describeLicenseConcern(license) {
