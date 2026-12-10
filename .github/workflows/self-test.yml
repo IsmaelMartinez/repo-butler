@@ -65,6 +65,32 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # `owner` keeps the token portfolio-wide (OBSERVE, GOVERNANCE and REPORT
+          # read every installed repo), but the permissions are named so it
+          # carries only what this entrypoint uses rather than everything the
+          # App holds. In particular it gets NO workflows permission and only
+          # READ on administration: it cannot push a workflow file, change a
+          # ruleset or flip a repo setting anywhere.
+          #   contents: write        data branch (store.js), the roadmap branch
+          #                          (update.js) and the auto-onboard branch
+          #                          (onboard.js)
+          #   pull-requests: write   roadmap PR, auto-onboard PR
+          #   issues: write          the private watch's tracking issue
+          #                          (private-notify.js); PROPOSE's label
+          #                          ensure and host issue (propose.js)
+          #   administration: read   traffic views/clones and the
+          #                          automated-security-fixes state, both GETs
+          #   the three alert reads  Dependabot, code scanning, secret scanning
+          # Every other read here is of a public repository and needs no grant.
+          # Requesting a permission the App does not hold fails this step, so
+          # add one here only together with the call that needs it.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-administration: read
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+          permission-secret-scanning-alerts: read
 
       - name: Run Repo Butler
         id: butler

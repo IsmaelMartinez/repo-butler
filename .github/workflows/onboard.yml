@@ -32,6 +32,14 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # `owner` keeps the token portfolio-wide (the repos input may name any
+          # installed repo), but the permissions are named so it carries only
+          # what onboarding uses: a branch and one AGENTS.md / CLAUDE.md commit
+          # (contents) and the PR (pull requests). No workflows, no
+          # administration. Requesting a permission the App does not hold fails
+          # this step, so add one here only together with the call that needs it.
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Onboard repos
         env:
