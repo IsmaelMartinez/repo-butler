@@ -29,6 +29,7 @@ const STATE_DIR = process.env.HERDR_PLUGIN_STATE_DIR || join(process.env.XDG_STA
 const SOURCE = 'repo-butler';
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000; // a token older than 6 h vanishes rather than mislead
 const ANALYSIS_TIMEOUT_MS = 10 * 60 * 1000;
+const APP_ANALYSIS_TIMEOUT_MS = 9 * 60 * 1000; // inside the app's 10-minute exec cap
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -158,7 +159,7 @@ function up() {
 // Runs Claude headless and read-only on one alert, so the notification can
 // carry a suggested next step. Only read tools are allowed; the prompt also
 // forbids writes, but the allow-list is what enforces it.
-function analyse(alert) {
+function analyse(alert, timeoutMs = ANALYSIS_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn('claude', [
       '-p', analysisPrompt(alert), '--output-format', 'json', '--permission-mode', 'dontAsk', '--no-session-persistence',
@@ -166,7 +167,7 @@ function analyse(alert) {
     ], { cwd: REPO_DIR, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
-    const timer = setTimeout(() => child.kill('SIGTERM'), ANALYSIS_TIMEOUT_MS);
+    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
     child.on('close', () => { clearTimeout(timer); resolve(parseAnalysis(out)); });
     child.on('error', () => { clearTimeout(timer); resolve(null); });
   });
@@ -199,6 +200,56 @@ async function watch() {
   }
 }
 
+// --- the Herdr desktop app -------------------------------------------------
+// The app draws native panels (mods) that read this JSON; it has no herdr TUI socket.
+
+function appSnapshot() {
+  const portfolio = tool('query_portfolio');
+  const findings = tool('get_governance_findings');
+  const order = { high: 0, medium: 1, low: 2 };
+  return {
+    week: portfolio.week || null,
+    status: statusLine(portfolio),
+    data_age_hours: portfolio.staleness?.data_age_hours ?? null,
+    warnings: portfolio.staleness?.warnings || [],
+    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) => ({
+      name: r.name, tier: r.tier, provisional: Boolean(r.tier_provisional), token: healthToken(r),
+      open_issues: r.open_issues || 0, open_bugs: r.open_bugs || 0,
+      ci: typeof r.ciPassRate === 'number' ? Math.round(r.ciPassRate * 100) : null,
+      commits_6mo: r.commits_6mo || 0, next_step: r.computed?.next_step || null,
+      url: `https://ismaelmartinez.github.io/repo-butler/${r.name}.html`,
+    })),
+    findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
+      .map((f) => ({ repo: f.repo, type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
+    prs: tool('get_open_governance_prs').prs || [],
+    stale: tool('list_stale_dependabot_prs').prs || [],
+    campaigns: (tool('get_campaign_status').campaigns || []).map((c) => ({ name: c.name, compliant: c.compliant, total: c.total, missing: c.non_compliant || [] })),
+    watchlist: tool('get_watchlist').total ?? 0,
+  };
+}
+
+// One poll for the app: analyse at most one alert (its exec is capped at 10
+// minutes) and print the notifications; alerts not looked at stay pending.
+async function watchJson() {
+  if (flag('--fetch')) fetchDataBranch();
+  const statePath = join(STATE_DIR, 'herdr-alerts.json');
+  let previous = null;
+  try { previous = JSON.parse(readFileSync(statePath, 'utf8')); } catch { /* first run */ }
+  const current = alertState(tool('query_portfolio'), tool('get_governance_findings'));
+  const alerts = newAlerts(previous, current);
+  const [now, later] = [alerts.slice(0, 1), alerts.slice(1)];
+  const saved = { ...current };
+  for (const a of later) { if (previous && a.key in previous) saved[a.key] = previous[a.key]; else delete saved[a.key]; }
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(statePath, JSON.stringify(saved, null, 1));
+  const notes = [];
+  for (const alert of now) {
+    const analysis = flag('--no-analyse') ? null : await analyse(alert, APP_ANALYSIS_TIMEOUT_MS);
+    notes.push({ ...notificationFor(alert, analysis), repo: alert.repo, analysed: Boolean(analysis) });
+  }
+  process.stdout.write(JSON.stringify({ notes, pending: later.length }) + '\n');
+}
+
 // --- main -----------------------------------------------------------------
 
 const cmd = argv[0];
@@ -211,9 +262,10 @@ else if (cmd === 'status') {
   run();
   if (every > 0) setInterval(run, every * 1000);
 } else if (cmd === 'up') up();
-else if (cmd === 'watch') watch();
+else if (cmd === 'watch') { if (flag('--once') || flag('--json')) watchJson(); else watch(); }
+else if (cmd === 'json') process.stdout.write(JSON.stringify(appSnapshot()) + '\n');
 else if (cmd === 'check') { loadConfig(); console.log('config/herdr.json is valid'); }
 else {
-  console.error('usage: herdr.js matrix|gaps|governance|monitor|repo <name>|status [--short]|tokens|up [--dry-run]|watch|check');
+  console.error('usage: herdr.js matrix|gaps|governance|monitor|repo <name>|status [--short]|tokens|up [--dry-run]|watch [--once --json]|json|check');
   process.exit(cmd ? 2 : 0);
 }
