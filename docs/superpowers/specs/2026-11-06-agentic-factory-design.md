@@ -31,7 +31,7 @@ The factory turns that sweep into data repo-butler already knows how to carry: g
 
 - Writing replies, reviews or fixes. The worker skills already do that, and this design does not change them.
 - Covering archived repos. All eight dormant repos in the sweep (logger-to-kibana, leapp-codeartifact-login-plugin, seagate-photos, votescot and others) are archived, so their roughly 30 bot PRs cannot act and are noise. `eligibleRepos` already drops archived repos, and the factory inherits that.
-- Replacing issue-factory. That system supplies verified issues to the upstream pr-agent project, under its own no-write constraints. It stays separate. Only its graduation rule is borrowed.
+- Replacing the separate issue-verification system. That system supplies verified issues to an upstream project, under its own no-write constraints. It stays separate. Only its graduation rule is borrowed.
 - Watching private repos. They stay out of the governance lane, as AGENTS.md and the guard in `governance.test.js` require.
 
 ## Anti-goals
@@ -186,7 +186,7 @@ Every dispatched action appends one line to `~/.local/state/repo-butler/approval
 
 `outcome` is one of `accepted-unchanged`, `edited`, `rejected` or `skipped`. The action classes are fixed strings, such as `prune-merged-worktree`, `release-reopen-for-ci` and `owner-move-reply`.
 
-The rule is borrowed from issue-factory's BUILD-PLAN. A class graduates after 8 consecutive `accepted-unchanged` outcomes, and any `edited` or `rejected` outcome resets its count. Graduation is a config change the owner makes by hand (`factory.graduated` in `~/.config/repo-butler/config.sh`), not something the skill does to itself.
+The rule is borrowed from the build plan of that separate issue-verification system. A class graduates after 8 consecutive `accepted-unchanged` outcomes, and any `edited` or `rejected` outcome resets its count. Graduation is a config change the owner makes by hand (`factory.graduated` in `~/.config/repo-butler/config.sh`), not something the skill does to itself.
 
 Only two classes are eligible:
 
@@ -219,7 +219,7 @@ Issues #424 to #426 are on hold, and #427 and #428 are settled according to #429
 
 The owner gave no direction beyond "build an agentic factory for repo-butler". These are the author's calls, for the owner to check:
 
-- it lives inside repo-butler, not issue-factory or a new repo;
+- it lives inside repo-butler, not the separate issue-verification system or a new repo;
 - dispatch extends `repo-butler-apply` rather than adding a skill;
 - local state stays off the data branch;
 - the two graduation-eligible classes are the ones listed in section 6;
