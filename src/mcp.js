@@ -351,14 +351,15 @@ const TOOLS = [
   },
   {
     name: 'trigger_refresh',
-    description: 'Trigger a fresh report regeneration via the GitHub Actions workflow. The report runs asynchronously and takes ~7 minutes. Returns a status message with a link to the Actions page.',
+    description: 'Trigger a fresh report regeneration via the GitHub Actions workflow. This is the one tool here that acts rather than reads: it dispatches a workflow run with your gh credentials. By default the run is a dry run, which still regenerates and publishes the dashboards but opens no pull request and files no issue. Pass live: true only when the user has asked for those writes too. The run is asynchronous and takes ~7 minutes. Returns a status message with a link to the Actions page.',
     inputSchema: {
       type: 'object',
       properties: {
         phase: { type: 'string', enum: ['report', 'all', 'monitor'], default: 'report', description: 'Pipeline phase to run. "report" regenerates dashboards only, "all" runs the full pipeline, "monitor" runs continuous event detection.' },
+        live: { type: 'boolean', default: false, description: 'false (default) dispatches a dry run: dashboards are regenerated, but the roadmap pull request, onboarding pull requests and private tracking issues are not written. true dispatches a live run that may open them. Only set true on an explicit request from the user.' },
       },
     },
-    handler: (args) => toolTriggerRefresh(args?.phase || 'report'),
+    handler: (args) => toolTriggerRefresh(args?.phase || 'report', { live: args?.live === true }),
     // Dispatches a workflow; reads nothing from the data branch, so a
     // staleness envelope on the response would describe nothing it returned.
     readsDataBranch: false,
@@ -637,7 +638,11 @@ function getRepoSlug() {
   return match ? match[1] : null;
 }
 
-function toolTriggerRefresh(phase) {
+// The server's one write. It defaults to a dry run because its caller is an
+// agent whose context holds text from the data branch (issue and PR titles
+// written by third parties): a refresh it was talked into should not also open
+// pull requests across the portfolio. `live` must be the boolean true.
+function toolTriggerRefresh(phase, { live = false } = {}) {
   const validPhases = ['report', 'all', 'monitor'];
   if (!validPhases.includes(phase)) {
     return { error: `Invalid phase "${phase}". Use "report", "all", or "monitor".` };
@@ -654,14 +659,15 @@ function toolTriggerRefresh(phase) {
       '--repo', repo,
       '--ref', 'main',
       '-f', `phase=${phase}`,
-      '-f', 'dry-run=false',
+      '-f', `dry-run=${live === true ? 'false' : 'true'}`,
       '-f', 'force-report=true',
     ]);
 
     return {
       status: 'triggered',
       phase,
-      message: `Report regeneration triggered (phase: ${phase}). Takes ~7 minutes. Check status at https://github.com/${repo}/actions`,
+      mode: live === true ? 'live' : 'dry-run',
+      message: `Report regeneration triggered (phase: ${phase}, ${live === true ? 'live: may open pull requests and issues' : 'dry run: dashboards only, no pull requests or issues'}). Takes ~7 minutes. Check status at https://github.com/${repo}/actions`,
       output: output.trim() || undefined,
     };
   } catch (err) {

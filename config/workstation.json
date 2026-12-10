@@ -19,7 +19,7 @@
         ],
         "env": {}
       },
-      "notes": "Read-only portfolio data from the repo-butler-data branch (ADR-006)."
+      "notes": "Portfolio data read from the repo-butler-data branch, plus one action: trigger_refresh dispatches the pipeline workflow with your gh credentials (a dry run unless asked for a live one). ADR-006."
     },
     {
       "kind": "plugin",
