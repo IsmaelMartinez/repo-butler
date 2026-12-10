@@ -91,7 +91,7 @@ describe('GitHub App tokens are minted with named permissions', () => {
     for (const file of ['self-test.yml', 'weekly-ideate.yml']) {
       const perms = permissionsOf(tokenJobs.find(t => t.file === file).token);
       assert.deepEqual(perms, {
-        contents: 'write', 'pull-requests': 'write', issues: 'write', administration: 'read',
+        contents: 'write', 'pull-requests': 'write', issues: 'read', administration: 'read',
         'security-events': 'read', 'vulnerability-alerts': 'read', 'secret-scanning-alerts': 'read',
       }, file);
     }

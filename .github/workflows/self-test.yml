@@ -86,7 +86,7 @@ jobs:
           # add one here only together with the call that needs it.
           permission-contents: write
           permission-pull-requests: write
-          permission-issues: write
+          permission-issues: read
           permission-administration: read
           permission-security-events: read
           permission-vulnerability-alerts: read
