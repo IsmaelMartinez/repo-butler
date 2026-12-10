@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-10T19:49:34.092Z",
+  "timestamp": "2026-12-10T23:42:44.152Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-10T19:49:22Z",
+    "pushed_at": "2026-12-10T19:52:08Z",
     "archived": false
   },
   "issues": {
@@ -1405,20 +1405,20 @@
     "max_severity": null
   },
   "code_scanning_alerts": {
-    "count": 2,
+    "count": 0,
     "critical": 0,
-    "high": 2,
+    "high": 0,
     "medium": 0,
     "low": 0,
-    "max_severity": "high"
+    "max_severity": null
   },
   "secret_scanning_alerts": {
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 0.9876543209876543,
-    "total_runs": 81,
-    "passed": 80,
+    "pass_rate": 0.9878048780487805,
+    "total_runs": 82,
+    "passed": 81,
     "failed": 1
   },
   "automated_security_fixes": {
@@ -1449,11 +1449,11 @@
     "community_health": 100,
     "dependabot_alert_count": 0,
     "dependabot_max_severity": null,
-    "code_scanning_alert_count": 2,
-    "code_scanning_max_severity": "high",
+    "code_scanning_alert_count": 0,
+    "code_scanning_max_severity": null,
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 0.9876543209876543,
+    "ci_pass_rate": 0.9878048780487805,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 1,
