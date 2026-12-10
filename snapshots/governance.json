@@ -1,113 +1,23 @@
 [
   {
-    "type": "tier-uplift",
-    "repo": "repo-butler",
-    "currentTier": "silver",
-    "targetTier": "gold",
-    "failingChecks": [
-      {
-        "name": "Zero critical/high security findings",
-        "required_for": "gold"
-      }
-    ],
-    "priority": "high",
-    "remediation": {
-      "executor": "agent",
-      "targetFiles": [],
-      "intent": "Uplift repo-butler from silver to gold",
-      "rationale": "1 check(s) block gold: Zero critical/high security findings.",
-      "acceptanceCriteria": [
-        "Check \"Zero critical/high security findings\" passes"
-      ],
-      "station": "agent-pr"
-    }
-  },
-  {
-    "type": "open-vulnerability",
-    "repo": "repo-butler",
-    "critical": 0,
-    "high": 2,
-    "secretScanning": 0,
-    "sources": [
-      "code-scanning"
-    ],
-    "max_severity": "high",
-    "priority": "medium",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Remediate open security alerts in repo-butler",
-      "rationale": "0 critical / 2 high open alert(s) from code-scanning.",
-      "acceptanceCriteria": [
-        "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
-    "type": "stalled-alert",
-    "repo": "bonnie-wee-plot",
-    "alerts": [
-      {
-        "number": 98,
-        "package": "minimatch",
-        "ecosystem": "npm",
-        "manifestPath": "package-lock.json",
-        "severity": "medium",
-        "ageDays": 31,
-        "classification": "disjoint-ranges",
-        "detail": "minimatch@11.0.1 sits outside the major line declared by @typescript-eslint/typescript-estree@^10.2.2, eslint-plugin-import@^3.1.2, eslint-plugin-jsx-a11y@^3.1.2, eslint-plugin-react@^3.1.2; an overri"
-      }
-    ],
-    "priority": "medium",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Unblock 1 stalled Dependabot alert(s) in bonnie-wee-plot",
-      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 31 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
-      "acceptanceCriteria": [
-        "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
-    "type": "tier-regression",
-    "repo": "repo-butler",
-    "previousTier": "gold",
-    "currentTier": "silver",
-    "priorWeek": "2026-W49",
-    "priority": "high",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Restore repo-butler to gold",
-      "rationale": "Health tier regressed from gold to silver since 2026-W49.",
-      "acceptanceCriteria": [
-        "repo-butler is back at gold in a subsequent weekly snapshot"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
     "type": "release-advice",
     "repo": "teams-for-linux",
     "owner": "IsmaelMartinez",
     "number": 3323,
     "version": "2.35.0",
     "verdict": "wait",
-    "reason": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6).",
+    "reason": "3 features and 4 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6).",
     "goodMomentInDays": 1,
     "daysSinceRelease": 5,
     "gapDays": 6,
     "gapSource": "history",
     "features": 3,
-    "fixes": 3,
+    "fixes": 4,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "516b114fc00b6be5af9da200255f9de045a54719",
+    "headSha": "f42390ac9a374dddbcbf6a61081241ad258343a0",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
@@ -121,7 +31,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.35.0: wait",
-      "rationale": "3 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s).",
+      "rationale": "3 features and 4 fixes queued; a good moment arrives in 1 day (this repo usually ships every 6). After the last release: v2.34.0 has been a pre-release for 5 day(s).",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3323"
       ],
