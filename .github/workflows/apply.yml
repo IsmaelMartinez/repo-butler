@@ -43,6 +43,30 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # `owner` keeps the token portfolio-wide (apply acts on any installed
+          # repo), but the permissions are named so it carries only what the
+          # apply phase uses rather than everything the App holds.
+          #   contents: write             the apply branch and template file,
+          #                               the lockfile-refresh branch, the
+          #                               squash-merge of a green apply PR
+          #   pull-requests: write        open and label the PR, the Dependabot
+          #                               rebase comment
+          #   workflows: write            most templates are files under
+          #                               .github/workflows/
+          #   administration: write       the settings writes: the Copilot
+          #                               review ruleset (ADR-009) and Dependabot
+          #                               security updates (ADR-012)
+          #   vulnerability-alerts: read  lockfile-update re-reads each
+          #                               Dependabot alert before it acts
+          # Governance findings come from this repo's data branch and CI state
+          # from public check runs; neither needs a further grant. Requesting a
+          # permission the App does not hold fails this step, so add one here
+          # only together with the call that needs it.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+          permission-administration: write
+          permission-vulnerability-alerts: read
 
       - name: Run apply phase
         id: apply
@@ -53,6 +77,9 @@ jobs:
           INPUT_DRY_RUN: ${{ github.event.inputs.dry-run || 'true' }}
           INPUT_TOOLS: ${{ github.event.inputs.tools || '' }}
           INPUT_MAX_APPLY_PER_RUN: ${{ github.event.inputs.max-apply-per-run || '5' }}
+          # The App's slug, so the auto-merge pass can verify that a PR it is
+          # about to merge was opened by this App's bot user (apply.js).
+          INPUT_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: node src/index.js
 
       - name: Run summary

@@ -534,3 +534,55 @@ describe('generateLightRepoReport — open issues', () => {
     assert.match(zero, /<h3>Open Issues<\/h3><div class="stat">0<\/div>/);
   });
 });
+
+// The per-repo page interpolates counts and chart labels without escaping. On
+// a cache hit they come from the unprotected data branch, so whatever their
+// type they must not be able to close the inline <script> or add markup.
+describe('generateRepoReport with values that are not what the pipeline wrote', () => {
+  const PAYLOAD = `0</script><script>alert(1)</script>`;
+  const MARK = '<script>alert(1)</script>';
+  const snapshot = () => ({
+    repository: 'owner/test', meta: { stars: PAYLOAD, forks: PAYLOAD, watchers: PAYLOAD },
+    issues: { open: [] }, releases: [{ tag: 'v1', published_at: new Date().toISOString() }],
+    community_profile: null, dependabot_alerts: null, code_scanning_alerts: null, secret_scanning_alerts: null,
+    ci_pass_rate: null, pushed_at: new Date().toISOString(), license: 'MIT', sbom: null,
+    summary: {
+      open_issues: PAYLOAD, open_bugs: PAYLOAD, blocked_issues: PAYLOAD, awaiting_feedback: PAYLOAD,
+      recently_merged_prs: PAYLOAD, human_prs: PAYLOAD, bot_prs: PAYLOAD, releases: PAYLOAD,
+      latest_release: 'v1', ci_workflows: PAYLOAD, bus_factor: 1, time_to_close_median: null,
+    },
+  });
+
+  it('renders no injected markup from counts, months, weeks or PR rows', async () => {
+    const { generateRepoReport } = await import('./report-repo.js');
+    const prActivity = [{ month: `Jan'</script>${MARK}`, count: PAYLOAD }];
+    const issueActivity = [{ month: `Feb'</script>${MARK}`, opened: PAYLOAD, closed: PAYLOAD }];
+    const trends = { direction: 'stable', weeks: [
+      { week: `W1'</script>${MARK}`, open_issues: PAYLOAD, merged_prs: PAYLOAD },
+      { week: 'W2', open_issues: 2, merged_prs: 3 },
+    ] };
+    const openPRs = [{ number: PAYLOAD, title: 't', author: 'dev', age_days: PAYLOAD, labels: [], draft: false, bot: false }];
+    const cycleTime = { median_hours: 2, p90_hours: 4, sample_size: PAYLOAD };
+    const html = generateRepoReport(snapshot(), prActivity, issueActivity, [], trends, openPRs, cycleTime, [1, PAYLOAD, 2], null, null, {});
+    assert.ok(!html.includes(MARK), 'injected script element reached the page');
+    assert.ok(!html.includes('alert(1)</script>'), 'a value closed the inline script');
+    // The genuine values beside them still render.
+    assert.ok(html.includes('"W2"'));
+    assert.ok(html.includes('data:[null,2]'), 'an unknown weekly count is a gap, a known one is drawn');
+  });
+
+  it('renders genuine numbers exactly as before', async () => {
+    const { generateRepoReport } = await import('./report-repo.js');
+    const snap = snapshot();
+    snap.meta = { stars: 1500, forks: 3, watchers: 2 };
+    snap.summary = { ...snap.summary, open_issues: 7, open_bugs: 1, blocked_issues: 2, awaiting_feedback: 3, recently_merged_prs: 10, human_prs: 8, bot_prs: 2, releases: 1, ci_workflows: 4 };
+    const openPRs = [{ number: 12, title: 't', author: 'dev', age_days: 5, labels: [], draft: false, bot: false }];
+    const html = generateRepoReport(snap, [{ month: 'Jan 26', count: 5 }], [{ month: 'Jan 26', opened: 2, closed: 3 }], [], null, openPRs, null, [], null, null, {});
+    assert.ok(html.includes('1.5k stars'));
+    assert.ok(html.includes('<div class="stat">7</div>'));
+    assert.ok(html.includes('2 blocked, 3 awaiting feedback'));
+    assert.ok(html.includes('pull/12">#12</a>'));
+    assert.ok(html.includes('>5d</td>'));
+    assert.ok(html.includes('labels:["Jan 26"]'));
+  });
+});

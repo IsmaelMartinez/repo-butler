@@ -49,7 +49,7 @@ Available tools:
 
 `list_stale_dependabot_prs` — Dependabot PRs that have been open longer than a minimum age.
 
-`trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline.
+`trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline. The run is a dry run unless you also pass `live: true`: the dashboards are regenerated either way, but only a live run opens the roadmap or onboarding pull requests.
 
 `get_monitor_events` — Events the monitor detected between pipeline runs (new issues and PRs, security alerts, CI failures), filterable by minimum severity.
 

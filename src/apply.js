@@ -1009,8 +1009,71 @@ export function isAutoMergeAllowed(automergeAllow, tool) {
   return (v === true || v === 'true') && Boolean(TEMPLATES[tool]);
 }
 
+// The login GitHub gives a GitHub App's bot user: `<app-slug>[bot]`. Returns
+// null for anything that is not a well-formed slug, so a missing or odd value
+// can only ever make the author guard below refuse.
+export function appBotLogin(slug) {
+  return typeof slug === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(slug) ? `${slug}[bot]` : null;
+}
+
+// True only when a PR's author is the App's own bot user. `type` is checked as
+// well as the login: a person cannot register a login ending in `[bot]`, and
+// GitHub sets `type` itself, so neither field can be chosen by whoever opened
+// the PR.
+export function isOpenedByApp(user, botLogin) {
+  return typeof botLogin === 'string' && botLogin.length > 0
+    && user?.type === 'Bot' && user?.login === botLogin;
+}
+
+// Whether an open apply PR changes exactly what the butler would generate for
+// it: one added file, at the template's path, whose content at the PR head is
+// byte-for-byte the template the butler generates for this repo right now.
+// Anything else — a second file, a modified file, different content, or any
+// read that fails — is not the butler's own PR as far as a merge is concerned.
+// Returns { ok: true } or { ok: false, reason }. Never throws.
+export async function verifyTemplateDiff(gh, owner, repo, tool, { number, headSha, baseRef, ecosystem = null } = {}) {
+  try {
+    // A second page would mean more than one file; ask for a few so an extra
+    // file is seen rather than paged away.
+    const files = await gh.paginate(`/repos/${owner}/${repo}/pulls/${number}/files`, { params: { per_page: 10 }, max: 10 });
+    if (!Array.isArray(files) || files.length !== 1) {
+      return { ok: false, reason: 'diff is not exactly one file' };
+    }
+
+    // Same root-listing evidence applyToRepo used to generate the template.
+    let rootFiles = null;
+    if (tool === 'dependabot-actions') {
+      try {
+        const listing = await gh.request(`/repos/${owner}/${repo}/contents/`, baseRef ? { params: { ref: baseRef } } : undefined);
+        if (Array.isArray(listing)) rootFiles = listing.map(f => f.name);
+      } catch (err) {
+        if (err.status === 404) rootFiles = [];
+      }
+    }
+    const template = generateTemplate(tool, ecosystem, owner, rootFiles);
+    if (!template) return { ok: false, reason: 'no template for this tool' };
+
+    const [file] = files;
+    if (file?.filename !== template.path || file?.status !== 'added') {
+      return { ok: false, reason: 'diff is not the added template file' };
+    }
+
+    const blob = await gh.request(`/repos/${owner}/${repo}/contents/${template.path}`, { params: { ref: headSha } });
+    if (typeof blob?.content !== 'string' || blob.encoding !== 'base64') {
+      return { ok: false, reason: 'template file content unreadable' };
+    }
+    const actual = Buffer.from(blob.content, 'base64').toString('utf8');
+    if (actual !== template.content) {
+      return { ok: false, reason: 'file content is not the generated template' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'diff unreadable' };
+  }
+}
+
 export async function autoMergeGovernancePRs(gh, owner, findings, config, options = {}) {
-  const { dryRun, maxPerRun = 5 } = options;
+  const { dryRun, maxPerRun = 5, botLogin = null } = options;
 
   // Master operating gate / system-wide kill switch (see header). Refuse unless
   // apply_enabled is true, exactly like every other apply action.
@@ -1037,7 +1100,7 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
         console.warn(`automerge: skipping repo with invalid name: ${repo}`);
         continue;
       }
-      candidates.push({ repo, tool: f.tool });
+      candidates.push({ repo, tool: f.tool, ecosystem: f.repoEcosystems?.[repo] || null });
     }
   }
 
@@ -1050,8 +1113,15 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
     return { status: 'completed', results: [], summary: { merged: 0, skipped: 0, errors: 0 } };
   }
 
+  // Without the App's bot login the author guard below cannot be evaluated, so
+  // nothing may merge. Said once here rather than once per candidate. The
+  // workflows pass it as INPUT_APP_SLUG, from the token step's `app-slug`.
+  if (!botLogin) {
+    console.warn('automerge: the App bot login is not known (INPUT_APP_SLUG unset or malformed); no PR author can be verified, so nothing will merge.');
+  }
+
   const results = [];
-  for (const { repo, tool } of capped) {
+  for (const { repo, tool, ecosystem } of capped) {
     try {
       const branchName = `repo-butler/apply-${tool}`;
       // No `.catch` swallow: a listing failure (rate limit, transient 5xx) must
@@ -1081,12 +1151,37 @@ export async function autoMergeGovernancePRs(gh, owner, findings, config, option
         results.push({ repo, tool, number: pr.number, status: 'skipped', reason: 'not a butler apply PR' });
         continue;
       }
+      // The marker is plain text and the branch name is a string, so anyone with
+      // push access to the target repo can produce both. The two checks below
+      // cannot be produced that way. First, the PR was opened by the App's own
+      // bot user, and from a branch of the target repo itself.
+      if (!isOpenedByApp(detail.user, botLogin)) {
+        results.push({ repo, tool, number: pr.number, status: 'skipped', reason: 'not opened by the butler app' });
+        continue;
+      }
+      if (detail.head?.repo?.full_name !== `${owner}/${repo}`) {
+        results.push({ repo, tool, number: pr.number, status: 'skipped', reason: 'head branch is not in the target repo' });
+        continue;
+      }
 
       // Preconditions: CI verifiably green AND GitHub reports the PR mergeable.
       // `mergeable` can be null while GitHub computes it — treated as not-ready
       // and skipped (not an error); it will be ready on a later reconcile pass.
       const headSha = pr.head?.sha;
-      const ciGreen = headSha ? await gh.prCiGreen(owner, repo, headSha) : false;
+      // Second, the head still carries exactly the generated template and
+      // nothing else: a commit pushed onto the butler's branch after it opened
+      // the PR must not ride the butler's merge. The content is read at
+      // `headSha`, the same SHA the merge below is pinned to.
+      if (!headSha || detail.head?.sha !== headSha) {
+        results.push({ repo, tool, number: pr.number, status: 'skipped', reason: 'head advanced while checking' });
+        continue;
+      }
+      const diff = await verifyTemplateDiff(gh, owner, repo, tool, { number: pr.number, headSha, baseRef: detail.base?.ref, ecosystem });
+      if (!diff.ok) {
+        results.push({ repo, tool, number: pr.number, status: 'skipped', reason: `not the generated template (${diff.reason})` });
+        continue;
+      }
+      const ciGreen = await gh.prCiGreen(owner, repo, headSha);
       const mergeable = detail.mergeable === true;
       if (!ciGreen || !mergeable) {
         results.push({ repo, tool, number: pr.number, status: 'skipped', reason: !ciGreen ? 'CI not green' : 'not mergeable' });

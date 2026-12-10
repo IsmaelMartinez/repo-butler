@@ -685,8 +685,24 @@ describe('MCP server', async () => {
       const gh = fixtureGh();
       const result = await withIo({ gh }, () => callTool('trigger_refresh', { phase: 'report' }));
       assert.equal(result.status, 'triggered');
+      assert.equal(result.mode, 'dry-run');
       assert.deepEqual(gh.calls, [['workflow', 'run', 'Repo Butler', '--repo', 'example-owner/repo-butler', '--ref', 'main',
-        '-f', 'phase=report', '-f', 'dry-run=false', '-f', 'force-report=true']]);
+        '-f', 'phase=report', '-f', 'dry-run=true', '-f', 'force-report=true']]);
+    });
+
+    it('trigger_refresh dispatches a live run only for the boolean live: true', async () => {
+      restoreStdout();
+      const dryRunArg = async (args) => {
+        const gh = fixtureGh();
+        const result = await withIo({ gh }, () => callTool('trigger_refresh', args));
+        return { arg: gh.calls[0].find(a => a.startsWith('dry-run=')), mode: result.mode };
+      };
+      assert.deepEqual(await dryRunArg({ phase: 'all', live: true }), { arg: 'dry-run=false', mode: 'live' });
+      // Anything short of the boolean stays a dry run: a string, a number, an
+      // absent or null argument, and no arguments at all.
+      for (const args of [{ phase: 'all', live: 'true' }, { phase: 'all', live: 1 }, { phase: 'all', live: null }, { phase: 'all' }, {}, undefined]) {
+        assert.deepEqual(await dryRunArg(args), { arg: 'dry-run=true', mode: 'dry-run' }, JSON.stringify(args));
+      }
     });
   });
 

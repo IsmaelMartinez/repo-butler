@@ -5,8 +5,23 @@ updates:
     schedule:
       interval: "weekly"
     target-branch: "main"
+    # A release must be a week old before Dependabot proposes it, so a
+    # compromised release has time to be noticed and pulled before a bump PR
+    # exists at all. Applies to version updates only; security updates are
+    # not delayed.
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types:
           - "minor"
           - "patch"
+        # The actions that run in a job holding the GitHub App token are kept
+        # out of the group, so each gets its own PR and the group stays
+        # auto-mergeable. dependabot-auto-merge.yml leaves those PRs for a
+        # human; keep the two lists in step.
+        exclude-patterns:
+          - "actions/checkout"
+          - "actions/setup-node"
+          - "actions/create-github-app-token"
+          - "actions/upload-pages-artifact"

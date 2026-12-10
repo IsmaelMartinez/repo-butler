@@ -18,9 +18,38 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Enable auto-merge on non-major updates
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+      # Auto-merge is an allow-list: only an update fetch-metadata classified as
+      # minor or patch. An empty or unknown update-type does not qualify.
+      #
+      # The actions below run in a job that holds the GitHub App token (the
+      # pipeline, apply, onboard and monitor workflows), so a bump of one is
+      # code that runs beside that token within hours of merging. Those PRs
+      # wait for a human. dependabot.yml keeps the same names out of the
+      # minor-and-patch group; keep the two lists in step.
+      - name: Enable auto-merge on minor and patch updates
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+        run: |
+          held='actions/checkout actions/setup-node actions/create-github-app-token actions/upload-pages-artifact'
+          names=$(printf '%s' "$DEPENDENCY_NAMES" | tr ',' ' ')
+          if [ -z "$names" ]; then
+            echo "No dependency names reported; leaving this PR for manual review."
+            exit 0
+          fi
+          for name in $names; do
+            for h in $held; do
+              # A sub-path of a held action (actions/checkout/sub) counts too.
+              case "$name" in
+                "$h"|"$h"/*)
+                  echo "$name runs beside the App token; leaving this PR for manual review."
+                  exit 0
+                  ;;
+              esac
+            done
+          done
+          gh pr merge --auto --squash "$PR_URL"

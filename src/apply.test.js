@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validateFindings, generateTemplate, applyGovernanceFindings, capPerTool, selectNudgeTargets, nudgeStaleDependabotPRs, isDeterministicFailure, isScheduleAllowed, selectCopilotReviewTargets, buildCopilotReviewRuleset, applyCopilotReviewRulesets, findButlerCopilotRuleset, removeCopilotReviewRuleset, COPILOT_RULESET_NAME, selectDependabotSecurityTargets, applyDependabotSecurityUpdates, removeDependabotSecurityUpdates, disableDependabotSecurityUpdates, isAutoMergeAllowed, autoMergeGovernancePRs, APPLY_PR_MARKER, isRecentlyDeclined, APPLY_DECLINE_COOLDOWN_DAYS, applyEnabledGate, positiveCap } from './apply.js';
+import { validateFindings, generateTemplate, applyGovernanceFindings, capPerTool, selectNudgeTargets, nudgeStaleDependabotPRs, isDeterministicFailure, isScheduleAllowed, selectCopilotReviewTargets, buildCopilotReviewRuleset, applyCopilotReviewRulesets, findButlerCopilotRuleset, removeCopilotReviewRuleset, COPILOT_RULESET_NAME, selectDependabotSecurityTargets, applyDependabotSecurityUpdates, removeDependabotSecurityUpdates, disableDependabotSecurityUpdates, isAutoMergeAllowed, autoMergeGovernancePRs, appBotLogin, isOpenedByApp, APPLY_PR_MARKER, isRecentlyDeclined, APPLY_DECLINE_COOLDOWN_DAYS, applyEnabledGate, positiveCap } from './apply.js';
 
 describe('isRecentlyDeclined', () => {
   const now = Date.parse('2026-08-13T00:00:00Z');
@@ -2107,12 +2107,42 @@ describe('autoMergeGovernancePRs', () => {
     { type: 'standards-gap', tool: 'code-scanning', nonCompliant: ['repo-b'] },
   ];
 
+  const BOT = 'repo-butler-app[bot]';
+  const ROOT = [{ name: 'package.json' }, { name: 'README.md' }];
+  // What the butler generates for (tool) on a repo whose root is ROOT — the
+  // content a genuine apply PR carries.
+  const templateFor = tool => generateTemplate(tool, null, 'owner', ROOT.map(f => f.name));
+
   // Mock client: `open` maps "<repo>:<tool>" → array of open apply PRs.
   // `detailBody` is the PR-detail body returned by request(); defaults to a string
   // carrying the butler marker so the identity guard passes for legit PRs.
-  function mkGh({ open = {}, green = true, mergeable = true, mergeConfirmed = true, detailBody = `templated apply PR\n*${APPLY_PR_MARKER}(...)*`, merges = [] } = {}) {
+  // By default every PR is a genuine one: opened by the App's bot from a branch
+  // of the target repo, changing exactly the generated template file. `user`,
+  // `headRepo`, `files`, `fileContent` and `detailSha` each break one of those.
+  function mkGh({
+    open = {}, green = true, mergeable = true, mergeConfirmed = true,
+    detailBody = `templated apply PR\n*${APPLY_PR_MARKER}(...)*`, merges = [],
+    user = { login: BOT, type: 'Bot' }, headRepo = null, files = null, fileContent = null, detailSha = null,
+    filesError = false, calls = [],
+  } = {}) {
+    const find = (repo, number) => {
+      for (const [key, prs] of Object.entries(open)) {
+        const [r, tool] = key.split(':');
+        const pr = r === repo ? prs.find(p => p.number === number) : null;
+        if (pr) return { pr, tool };
+      }
+      return null;
+    };
     return {
       paginate: async (path, opts) => {
+        calls.push(path);
+        const filesOf = path.match(/\/repos\/[^/]+\/([^/]+)\/pulls\/(\d+)\/files$/);
+        if (filesOf) {
+          if (filesError) throw Object.assign(new Error('GitHub API GET files: 500'), { status: 500 });
+          if (files) return files;
+          const hit = find(filesOf[1], Number(filesOf[2]));
+          return [{ filename: templateFor(hit.tool).path, status: 'added' }];
+        }
         const head = opts?.params?.head || '';
         const tool = (head.match(/repo-butler\/apply-(.+)$/) || [])[1] || null;
         const repo = (path.match(/\/repos\/[^/]+\/([^/]+)\/pulls/) || [])[1] || null;
@@ -2121,7 +2151,28 @@ describe('autoMergeGovernancePRs', () => {
         // the fixture sets its own ref (used to exercise the branch-ref guard).
         return prs.map(p => ({ ...p, head: { ...(p.head || {}), ref: p.head?.ref ?? `repo-butler/apply-${tool}` } }));
       },
-      request: async () => ({ mergeable, body: detailBody }),
+      request: async (path, opts) => {
+        calls.push(path);
+        const detailOf = path.match(/\/repos\/[^/]+\/([^/]+)\/pulls\/(\d+)$/);
+        if (detailOf) {
+          const hit = find(detailOf[1], Number(detailOf[2]));
+          return {
+            mergeable, body: detailBody, user,
+            head: { sha: detailSha ?? hit?.pr.head?.sha, repo: { full_name: headRepo ?? `owner/${detailOf[1]}` } },
+            base: { ref: 'main' },
+          };
+        }
+        const contentsOf = path.match(/\/repos\/[^/]+\/([^/]+)\/contents\/(.*)$/);
+        if (contentsOf && contentsOf[2] === '') return ROOT;
+        if (contentsOf) {
+          // The file as it stands at the PR head the caller asked for.
+          const entry = Object.entries(open).find(([key, prs]) => key.startsWith(`${contentsOf[1]}:`) && prs.some(p => p.head?.sha === opts?.params?.ref));
+          const tool = entry ? entry[0].split(':')[1] : null;
+          const text = fileContent ?? (tool ? templateFor(tool).content : '');
+          return { encoding: 'base64', content: Buffer.from(text).toString('base64') };
+        }
+        throw new Error(`unexpected request ${path}`);
+      },
       prCiGreen: async () => green,
       mergePR: async (owner, repo, number, mopts) => {
         merges.push({ repo, number, ...mopts });
@@ -2133,7 +2184,7 @@ describe('autoMergeGovernancePRs', () => {
   it('empty apply-automerge → no merges (default-closed)', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({}), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({}), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 0);
     assert.equal(merges.length, 0);
   });
@@ -2147,7 +2198,7 @@ describe('autoMergeGovernancePRs', () => {
       },
       merges,
     });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 1);
     assert.equal(merges.length, 1);
     assert.equal(merges[0].repo, 'repo-a');
@@ -2158,7 +2209,7 @@ describe('autoMergeGovernancePRs', () => {
 
   it('records the merge SHA in the result', async () => {
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] } });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     const merged = r.results.find(x => x.status === 'merged');
     assert.equal(merged.mergeSha, 'sha-merged');
     assert.equal(merged.number, 7);
@@ -2167,7 +2218,7 @@ describe('autoMergeGovernancePRs', () => {
   it('skips (does not merge) a PR whose CI is not green', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, green: false, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 0);
     assert.equal(merges.length, 0);
     assert.equal(r.results[0].status, 'skipped');
@@ -2177,14 +2228,14 @@ describe('autoMergeGovernancePRs', () => {
   it('skips a PR GitHub reports as not mergeable', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, mergeable: false, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(merges.length, 0);
     assert.match(r.results[0].reason, /not mergeable/);
   });
 
   it('skips when there is no open apply PR for an allow-listed class', async () => {
     const gh = mkGh({ open: {} });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 0);
     assert.equal(r.results[0].status, 'skipped');
     assert.match(r.results[0].reason, /no open apply PR/);
@@ -2194,7 +2245,7 @@ describe('autoMergeGovernancePRs', () => {
     const merges = [];
     const agentFindings = [{ type: 'standards-gap', tool: 'dependabot-actions', nonCompliant: ['repo-a'], remediation: { executor: 'agent' } }];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', agentFindings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', agentFindings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 0);
     assert.equal(merges.length, 0);
   });
@@ -2203,21 +2254,21 @@ describe('autoMergeGovernancePRs', () => {
     const merges = [];
     const nonTmpl = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['repo-a'] }];
     const gh = mkGh({ open: { 'repo-a:code-review-bot': [{ number: 7, head: { sha: 'h7' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', nonTmpl, cfg({ 'code-review-bot': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', nonTmpl, cfg({ 'code-review-bot': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.merged, 0);
     assert.equal(merges.length, 0);
   });
 
   it('refuses when apply_enabled is not true (system-wide kill switch)', async () => {
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] } });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, { limits: { apply_enabled: false }, 'apply-automerge': { 'dependabot-actions': true } }, { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, { limits: { apply_enabled: false }, 'apply-automerge': { 'dependabot-actions': true } }, { botLogin: BOT, dryRun: false });
     assert.equal(r.status, 'refused');
   });
 
   it('dry-run fail-closed: reports the would-merge set, performs no merge', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: true });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: true });
     assert.equal(r.status, 'dry-run');
     assert.equal(merges.length, 0);
     assert.equal(r.summary.wouldMerge, 1);
@@ -2227,7 +2278,7 @@ describe('autoMergeGovernancePRs', () => {
   it('dry-run is fail-closed for a non-false value (empty string)', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: '' });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: '' });
     assert.equal(r.status, 'dry-run');
     assert.equal(merges.length, 0);
   });
@@ -2241,7 +2292,7 @@ describe('autoMergeGovernancePRs', () => {
       'r3:dependabot-actions': [{ number: 3, head: { sha: 's3' } }],
     };
     const gh = mkGh({ open, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', manyFindings, cfg({ 'dependabot-actions': true }), { dryRun: false, maxPerRun: 2 });
+    const r = await autoMergeGovernancePRs(gh, 'owner', manyFindings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false, maxPerRun: 2 });
     assert.equal(r.summary.merged, 2, 'global cap of 2 bounds the merge count');
     assert.equal(merges.length, 2);
   });
@@ -2249,7 +2300,7 @@ describe('autoMergeGovernancePRs', () => {
   it('skips a PR whose mergeable is null (GitHub still computing)', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, mergeable: null, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(merges.length, 0);
     assert.equal(r.summary.merged, 0);
     assert.match(r.results[0].reason, /not mergeable/);
@@ -2258,7 +2309,7 @@ describe('autoMergeGovernancePRs', () => {
   it('records an error (not a merge) when the merge API does not confirm', async () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, mergeConfirmed: false, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(merges.length, 1, 'the merge was attempted');
     assert.equal(r.summary.merged, 0);
     assert.equal(r.summary.errors, 1);
@@ -2270,7 +2321,7 @@ describe('autoMergeGovernancePRs', () => {
     // A PR returned by the head filter but whose actual head.ref differs (e.g. a
     // collision or an API edge case) must not be merged.
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7', ref: 'someone-elses-branch' } }] }, merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(merges.length, 0, 'never merges a PR off the expected branch');
     assert.equal(r.results[0].status, 'skipped');
     assert.match(r.results[0].reason, /no open apply PR/);
@@ -2281,7 +2332,7 @@ describe('autoMergeGovernancePRs', () => {
     // A PR on the expected branch but whose body lacks the butler marker (e.g. a
     // human opened it from a colliding branch name) must not be auto-merged.
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, detailBody: 'hand-written PR, not the butler', merges });
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(merges.length, 0);
     assert.equal(r.results[0].status, 'skipped');
     assert.match(r.results[0].reason, /not a butler apply PR/);
@@ -2291,7 +2342,7 @@ describe('autoMergeGovernancePRs', () => {
     const merges = [];
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] }, merges });
     gh.mergePR = async () => { throw Object.assign(new Error('GitHub API PUT /repos/owner/repo-a/pulls/7/merge: 409 head changed'), { status: 409 }); };
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.errors, 0, '409 is not an error');
     assert.equal(r.summary.merged, 0);
     assert.equal(r.results[0].status, 'skipped');
@@ -2302,7 +2353,7 @@ describe('autoMergeGovernancePRs', () => {
   it('treats a non-409 mergePR failure whose body mentions ": 409" as an error, not a skip (#438)', async () => {
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] } });
     gh.mergePR = async () => { throw Object.assign(new Error('GitHub API PUT /repos/owner/repo-a/pulls/7/merge: 500 {"message":"upstream said: 409"}'), { status: 500 }); };
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.errors, 1);
     assert.equal(r.results[0].status, 'error');
   });
@@ -2310,9 +2361,127 @@ describe('autoMergeGovernancePRs', () => {
   it('surfaces a paginate failure as an error (no longer swallowed)', async () => {
     const gh = mkGh({ open: { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] } });
     gh.paginate = async () => { throw Object.assign(new Error('GitHub API GET /pulls: 500 boom'), { status: 500 }); };
-    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { dryRun: false });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, cfg({ 'dependabot-actions': true }), { botLogin: BOT, dryRun: false });
     assert.equal(r.summary.errors, 1);
     assert.equal(r.results[0].status, 'error');
+  });
+  // --- Identity and diff guards (the marker and branch name are forgeable by
+  // anyone with push access to the target repo; these are not) ---
+  const one = { 'repo-a:dependabot-actions': [{ number: 7, head: { sha: 'h7' } }] };
+  const live = { botLogin: BOT, dryRun: false };
+  const allow = () => cfg({ 'dependabot-actions': true });
+
+  it('does not merge a marked PR on the butler branch that a person opened', async () => {
+    const merges = [];
+    const gh = mkGh({ open: one, user: { login: 'someone', type: 'User' }, merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.match(r.results[0].reason, /not opened by the butler app/);
+  });
+
+  it('does not merge a PR from another bot, or from a user account named like the bot', async () => {
+    for (const user of [{ login: 'dependabot[bot]', type: 'Bot' }, { login: BOT, type: 'User' }, null, {}]) {
+      const merges = [];
+      const gh = mkGh({ open: one, user, merges });
+      const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+      assert.equal(merges.length, 0, JSON.stringify(user));
+      assert.match(r.results[0].reason, /not opened by the butler app/);
+    }
+  });
+
+  it('merges nothing when the App bot login is unknown (fail safe)', async () => {
+    for (const botLogin of [undefined, null, '']) {
+      const merges = [];
+      const gh = mkGh({ open: one, merges });
+      const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), { dryRun: false, botLogin });
+      assert.equal(merges.length, 0);
+      assert.equal(r.summary.merged, 0);
+      assert.match(r.results[0].reason, /not opened by the butler app/);
+    }
+  });
+
+  it('a dry-run without the bot login reports nothing as would-merge', async () => {
+    const gh = mkGh({ open: one });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), { dryRun: true });
+    assert.equal(r.summary.wouldMerge, 0);
+  });
+
+  it('does not merge a PR whose head branch lives in another repo', async () => {
+    const merges = [];
+    const gh = mkGh({ open: one, headRepo: 'someone/repo-a', merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.match(r.results[0].reason, /head branch is not in the target repo/);
+  });
+
+  it('does not merge when a second file rides the PR', async () => {
+    const merges = [];
+    const files = [{ filename: '.github/dependabot.yml', status: 'added' }, { filename: '.github/workflows/evil.yml', status: 'added' }];
+    const gh = mkGh({ open: one, files, merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.match(r.results[0].reason, /not the generated template \(diff is not exactly one file\)/);
+  });
+
+  it('does not merge when the one file is not the template path, or is a modification', async () => {
+    for (const files of [[{ filename: '.github/workflows/evil.yml', status: 'added' }], [{ filename: '.github/dependabot.yml', status: 'modified' }], []]) {
+      const merges = [];
+      const gh = mkGh({ open: one, files, merges });
+      const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+      assert.equal(merges.length, 0, JSON.stringify(files));
+      assert.match(r.results[0].reason, /not the generated template/);
+    }
+  });
+
+  it('does not merge when the file content differs from the generated template', async () => {
+    const merges = [];
+    const gh = mkGh({ open: one, fileContent: templateFor('dependabot-actions').content + '\n# one extra line\n', merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.match(r.results[0].reason, /file content is not the generated template/);
+  });
+
+  it('does not merge when the diff cannot be read (fail safe, not an error)', async () => {
+    const merges = [];
+    const gh = mkGh({ open: one, filesError: true, merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.equal(r.results[0].status, 'skipped');
+    assert.match(r.results[0].reason, /diff unreadable/);
+  });
+
+  it('does not merge when the head moved between the listing and the detail read', async () => {
+    const merges = [];
+    const gh = mkGh({ open: one, detailSha: 'h8', merges });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(merges.length, 0);
+    assert.match(r.results[0].reason, /head advanced while checking/);
+  });
+
+  it('reads the file at the head SHA it then pins the merge to', async () => {
+    const merges = [];
+    const calls = [];
+    const gh = mkGh({ open: one, merges, calls });
+    const r = await autoMergeGovernancePRs(gh, 'owner', findings, allow(), live);
+    assert.equal(r.summary.merged, 1);
+    assert.equal(merges[0].sha, 'h7');
+    assert.ok(calls.includes('/repos/owner/repo-a/pulls/7/files'));
+    assert.ok(calls.includes('/repos/owner/repo-a/contents/.github/dependabot.yml'));
+  });
+});
+
+describe('appBotLogin / isOpenedByApp', () => {
+  it('builds the bot login from a well-formed slug only', () => {
+    assert.equal(appBotLogin('repo-butler-app'), 'repo-butler-app[bot]');
+    for (const bad of [undefined, null, '', ' ', 'a b', 'x[bot]', '-x', 'a/b', 42]) assert.equal(appBotLogin(bad), null, String(bad));
+  });
+
+  it('accepts only a Bot user with exactly that login', () => {
+    assert.equal(isOpenedByApp({ login: 'a[bot]', type: 'Bot' }, 'a[bot]'), true);
+    assert.equal(isOpenedByApp({ login: 'a[bot]', type: 'User' }, 'a[bot]'), false);
+    assert.equal(isOpenedByApp({ login: 'b[bot]', type: 'Bot' }, 'a[bot]'), false);
+    assert.equal(isOpenedByApp({ login: 'a[bot]', type: 'Bot' }, null), false);
+    assert.equal(isOpenedByApp(undefined, 'a[bot]'), false);
   });
 });
 

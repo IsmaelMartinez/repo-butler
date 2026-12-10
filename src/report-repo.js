@@ -4,7 +4,7 @@ import { paginateIssues } from './github.js';
 import { htmlPage } from './report-styles.js';
 import {
   TIER_DISPLAY, COLOR_SUCCESS, COLOR_WARNING, COLOR_DANGER,
-  isBotAuthor, escHtml, jsStr, fmt, countBy, isBlocked,
+  isBotAuthor, escHtml, jsStr, fmt, numOr, countBy, isBlocked,
   daysAgoISO, last12Months, isReleaseExempt,
   colorByThreshold, nextTier, isCheckRequiredForTier, deployedLink, autofixActive, isScannerUnreadable,
   tierStatus, observedFailingChecks, unreadScannerNames,
@@ -199,7 +199,7 @@ function buildCycleTimeCard(cycleTime) {
   const p90 = cycleTime.p90_hours;
   const p90Display = p90 < 1 ? '<1h' : p90 < 24 ? `${Math.round(p90)}h` : `${(p90 / 24).toFixed(1)}d`;
   return `<div class="grid">
-  <div class="card"><h3>PR Cycle Time (median)</h3><div class="stat" style="color:${color}">${display}</div><div class="stat-label">${label} — p90: ${p90Display} — n=${cycleTime.sample_size}</div></div>
+  <div class="card"><h3>PR Cycle Time (median)</h3><div class="stat" style="color:${color}">${display}</div><div class="stat-label">${label} — p90: ${p90Display} — n=${numOr(cycleTime.sample_size)}</div></div>
 </div>`;
 }
 
@@ -311,7 +311,7 @@ export function buildActionItems(snapshot, openPRs) {
   const ss = snapshot.secret_scanning_alerts;
   if (ss && ss.count > 0) {
     items.push({
-      text: `Resolve ${ss.count} open <a href="https://github.com/${repo}/security/secret-scanning">secret scanning alerts</a>`,
+      text: `Resolve ${numOr(ss.count)} open <a href="https://github.com/${repo}/security/secret-scanning">secret scanning alerts</a>`,
       effort: 'low',
       impact: 'high',
       priority: 1,
@@ -428,7 +428,7 @@ function snapshotToTierInput(snapshot) {
 // Tier-table annotations for one scanner summary: null (not available) is
 // omitted, an unreadable read is named as unavailable, a read shows its count.
 const scannerLabel = (s, name) => (s == null ? null : isScannerUnreadable(s) ? `${name} unavailable` : name);
-const scannerCount = (s, noun) => (s == null ? null : isScannerUnreadable(s) ? `${noun} unavailable` : `${s.count} ${noun}`);
+const scannerCount = (s, noun) => (s == null ? null : isScannerUnreadable(s) ? `${noun} unavailable` : `${numOr(s.count)} ${noun}`);
 
 function buildHealthTierSection(snapshot, config, healthData = {}) {
   const input = snapshotToTierInput(snapshot);
@@ -532,10 +532,10 @@ function buildPRTriageSection(openPRs, repoFullName) {
     const draftBadge = pr.draft ? '<span class="muted" style="font-size:0.7rem"> draft</span>' : '';
 
     return `<tr>
-      <td><a href="https://github.com/${repoFullName}/pull/${pr.number}">#${pr.number}</a>${draftBadge}</td>
+      <td><a href="https://github.com/${repoFullName}/pull/${numOr(pr.number)}">#${numOr(pr.number)}</a>${draftBadge}</td>
       <td>${escHtml(pr.title.length > 60 ? pr.title.slice(0, 58) + '…' : pr.title)}</td>
       <td>${authorDisplay}</td>
-      <td style="color:${ageColor}">${pr.age_days}d</td>
+      <td style="color:${ageColor}">${numOr(pr.age_days)}d</td>
       <td>${labels || '—'}</td></tr>`;
   }).join('');
 
@@ -596,10 +596,10 @@ function buildStalenessSection(snapshot) {
     const feedbackRows = feedbackIssues.map(i => {
       const color = colorByThreshold(i.stale_days, STALE_DAYS_RANGES);
       return `<tr>
-        <td><a href="https://github.com/${snapshot.repository}/issues/${i.number}">#${i.number}</a></td>
+        <td><a href="https://github.com/${snapshot.repository}/issues/${numOr(i.number)}">#${numOr(i.number)}</a></td>
         <td>${escHtml(i.title.length > 55 ? i.title.slice(0, 53) + '…' : i.title)}</td>
-        <td style="color:${color}">${i.stale_days}d</td>
-        <td>${i.comments}</td></tr>`;
+        <td style="color:${color}">${numOr(i.stale_days)}d</td>
+        <td>${numOr(i.comments)}</td></tr>`;
     }).join('');
 
     html += `<div class="chart-container">
@@ -615,11 +615,11 @@ function buildStalenessSection(snapshot) {
       const color = colorByThreshold(i.age_days, BLOCKED_AGE_RANGES);
       const reasonColor = i.reason === 'upstream' ? 'var(--color-warning)' : i.reason === 'dependency' ? 'var(--link)' : 'var(--muted)';
       return `<tr>
-        <td><a href="https://github.com/${snapshot.repository}/issues/${i.number}">#${i.number}</a></td>
+        <td><a href="https://github.com/${snapshot.repository}/issues/${numOr(i.number)}">#${numOr(i.number)}</a></td>
         <td>${escHtml(i.title.length > 55 ? i.title.slice(0, 53) + '…' : i.title)}</td>
         <td style="color:${reasonColor}">${i.reason}</td>
-        <td style="color:${color}">${i.age_days}d</td>
-        <td>${i.comments}</td></tr>`;
+        <td style="color:${color}">${numOr(i.age_days)}d</td>
+        <td>${numOr(i.comments)}</td></tr>`;
     }).join('');
 
     const upstreamCount = classified.filter(i => i.reason === 'upstream').length;
@@ -649,7 +649,7 @@ function buildCalendarHeatmap(weeklyCommits) {
     return 'var(--hm4)';
   }
   const cells = weeklyCommits.map((count, i) =>
-    `<div class="heatmap-cell" style="background:${cellColor(count)}" title="Week ${i + 1}: ${count} commits"></div>`
+    `<div class="heatmap-cell" style="background:${cellColor(count)}" title="Week ${i + 1}: ${numOr(count)} commits"></div>`
   ).join('');
   const labels = weeklyCommits.map((_, i) => {
     if (i % 4 !== 0) return '<span></span>';
@@ -669,11 +669,14 @@ export function generateRepoReport(snapshot, prActivity, issueActivity, prAuthor
   const s = snapshot.summary;
   const releases = snapshot.releases || [];
 
-  const prMonths = prActivity.map(m => `'${m.month}'`).join(',');
-  const prCounts = prActivity.map(m => m.count).join(',');
-  const issueMonths = issueActivity.map(m => `'${m.month}'`).join(',');
-  const issueOpened = issueActivity.map(m => m.opened).join(',');
-  const issueClosed = issueActivity.map(m => m.closed).join(',');
+  // Everything below is written into an inline <script>. Labels go through
+  // jsStr and counts through numOr, so a value read back from the data branch
+  // cannot close the script element or carry markup, whatever its type.
+  const prMonths = prActivity.map(m => jsStr(m.month)).join(',');
+  const prCounts = prActivity.map(m => numOr(m.count)).join(',');
+  const issueMonths = issueActivity.map(m => jsStr(m.month)).join(',');
+  const issueOpened = issueActivity.map(m => numOr(m.opened)).join(',');
+  const issueClosed = issueActivity.map(m => numOr(m.closed)).join(',');
 
   const relData = releases.slice(0, 20).map(r => ({
     tag: r.tag, date: r.published_at?.split('T')[0] || '',
@@ -698,10 +701,10 @@ export function generateRepoReport(snapshot, prActivity, issueActivity, prAuthor
     : '';
 
   const hasMergedPrData = hasTrends && trends.weeks.some(w => w.merged_prs > 0);
-  const mergedPrDataset = hasMergedPrData ? `,{label:'Merged PRs',data:[${trends.weeks.map(w => w.merged_prs).join(',')}],borderColor:__C.line,backgroundColor:__C.line+'1a',fill:true,tension:0.3,pointRadius:4,yAxisID:'y1'}` : '';
+  const mergedPrDataset = hasMergedPrData ? `,{label:'Merged PRs',data:[${trends.weeks.map(w => numOr(w.merged_prs)).join(',')}],borderColor:__C.line,backgroundColor:__C.line+'1a',fill:true,tension:0.3,pointRadius:4,yAxisID:'y1'}` : '';
   const mergedPrScale = hasMergedPrData ? `,y1:{type:'linear',position:'right',beginAtZero:true,grid:{drawOnChartArea:false},title:{display:true,text:'Merged PRs'}}` : '';
   const trendsJs = hasTrends ? `
-new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${trends.weeks.map(w => `'${w.week}'`).join(',')}],datasets:[{label:'Open Issues',data:[${trends.weeks.map(w => w.open_issues ?? 'null').join(',')}],borderColor:__C.danger,backgroundColor:__C.danger+'1a',fill:true,tension:0.3,pointRadius:4,yAxisID:'y'}${mergedPrDataset}]},options:{responsive:true,plugins:{legend:{position:'top'}},scales:{y:{type:'linear',position:'left',beginAtZero:true,grid:{},title:{display:true,text:'Open Issues'}}${mergedPrScale},x:{grid:{display:false}}}}});` : '';
+new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${trends.weeks.map(w => jsStr(w.week)).join(',')}],datasets:[{label:'Open Issues',data:[${trends.weeks.map(w => numOr(w.open_issues, 'null')).join(',')}],borderColor:__C.danger,backgroundColor:__C.danger+'1a',fill:true,tension:0.3,pointRadius:4,yAxisID:'y'}${mergedPrDataset}]},options:{responsive:true,plugins:{legend:{position:'top'}},scales:{y:{type:'linear',position:'left',beginAtZero:true,grid:{},title:{display:true,text:'Open Issues'}}${mergedPrScale},x:{grid:{display:false}}}}});` : '';
 
   // Build healthData annotations for the tier table
   const cp = snapshot.community_profile;
@@ -714,11 +717,11 @@ new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${tr
     // and the check fails for want of evidence rather than because the repo has
     // no CI. Saying "0 workflows" there states a fact nobody observed — same
     // reason open_bugs renders 'unavailable' below.
-    'Has CI workflows (2+)': s.ci_workflows == null ? 'unavailable' : `${s.ci_workflows} workflows${cipr?.pass_rate != null ? ', ' + Math.round(cipr.pass_rate * 100) + '% pass' : ''}`,
-    'Has CI workflows': s.ci_workflows == null ? 'unavailable' : `${s.ci_workflows} workflows`,
+    'Has CI workflows (2+)': s.ci_workflows == null ? 'unavailable' : `${numOr(s.ci_workflows)} workflows${cipr?.pass_rate != null ? ', ' + Math.round(cipr.pass_rate * 100) + '% pass' : ''}`,
+    'Has CI workflows': s.ci_workflows == null ? 'unavailable' : `${numOr(s.ci_workflows)} workflows`,
     'Has a license': snapshot.license || '—',
-    'Fewer than 10 open bugs': s.open_bugs != null ? `${s.open_bugs} bugs` : 'unavailable',
-    'Fewer than 20 open issues': s.open_issues == null ? 'unavailable' : `${s.open_issues} issues`,
+    'Fewer than 10 open bugs': s.open_bugs != null ? `${numOr(s.open_bugs)} bugs` : 'unavailable',
+    'Fewer than 20 open issues': s.open_issues == null ? 'unavailable' : `${numOr(s.open_issues)} issues`,
     'Release in the last 90 days': s.latest_release !== 'none' ? s.latest_release : '—',
     'Community health above 80%': cp ? `${cp.health_percentage}%` : '—',
     'Community health above 50%': cp ? `${cp.health_percentage}%` : '—',
@@ -740,9 +743,9 @@ new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${tr
   const body = `<h1><a href="https://github.com/${snapshot.repository}" class="repo-link">${snapshot.repository} <svg height="24" width="24" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></h1>
 <div class="subtitle">${fmt(snapshot.meta?.stars)} stars · ${fmt(snapshot.meta?.forks)} forks · ${fmt(snapshot.meta?.watchers)} watchers — ${now} — <a href="index.html">portfolio</a> — <a href="digest.html">digest</a>${liveSite ? ` — ${liveSite}` : ''}</div>
 <div class="grid">
-  <div class="card"><h3>Open Issues</h3><div class="stat">${s.open_issues ?? '—'}</div><div class="stat-label">${s.blocked_issues} blocked, ${s.awaiting_feedback} awaiting feedback</div></div>
-  <div class="card"><h3>PRs Merged (90d)</h3><div class="stat">${s.recently_merged_prs}</div><div class="stat-label">${s.human_prs} human, ${s.bot_prs} bot</div></div>
-  <div class="card"><h3>Releases</h3><div class="stat">${s.releases}</div><div class="stat-label">Latest: ${escHtml(String(s.latest_release ?? 'none'))}</div></div>
+  <div class="card"><h3>Open Issues</h3><div class="stat">${numOr(s.open_issues, '—')}</div><div class="stat-label">${numOr(s.blocked_issues)} blocked, ${numOr(s.awaiting_feedback)} awaiting feedback</div></div>
+  <div class="card"><h3>PRs Merged (90d)</h3><div class="stat">${numOr(s.recently_merged_prs)}</div><div class="stat-label">${numOr(s.human_prs)} human, ${numOr(s.bot_prs)} bot</div></div>
+  <div class="card"><h3>Releases</h3><div class="stat">${numOr(s.releases)}</div><div class="stat-label">Latest: ${escHtml(String(s.latest_release ?? 'none'))}</div></div>
 </div>
 ${buildActionabilitySection(snapshot, openPRs)}
 ${buildHealthTierSection(snapshot, config, healthData)}

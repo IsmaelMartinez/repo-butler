@@ -14,6 +14,7 @@ import {
   applyDependabotSecurityUpdates,
   disableDependabotSecurityUpdates,
   autoMergeGovernancePRs,
+  appBotLogin,
 } from './apply.js';
 import { applyLockfileUpdates } from './lockfile-update.js';
 
@@ -141,7 +142,10 @@ export async function runApply(context) {
     // github.event_name == 'schedule') or an explicit `tools=automerge`, so a
     // normal live apply run never auto-merges by surprise.
     ['automerge', process.env.INPUT_AUTOMERGE === 'true' || tools.includes('automerge'),
-      () => autoMergeGovernancePRs(gh, owner, findings, config, { dryRun, maxPerRun })],
+      // The App's bot login, from the token step's `app-slug` output: the
+      // merge path verifies each PR's author against it and merges nothing
+      // when it is missing.
+      () => autoMergeGovernancePRs(gh, owner, findings, config, { dryRun, maxPerRun, botLogin: appBotLogin(process.env.INPUT_APP_SLUG) })],
   ];
 
   const results = {};

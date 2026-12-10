@@ -2,9 +2,12 @@
 #
 # Exclude test files from analysis. Test fixtures contain literal URL strings
 # and other patterns that CodeQL's "incomplete URL substring sanitization"
-# query flags as if they were production validators — they are not. The
-# production safety code lives in src/safety.js and is fully analysed.
+# query flags as if they were production validators — they are not.
+#
+# src/safety.js is deliberately NOT excluded. It holds the URL allow-list, the
+# mention and cross-reference validators and the prompt-defence code, so it is
+# the file this analysis most needs to read. (It is left out of the CI
+# secret-leak grep because its detection patterns look like secrets to a grep;
+# that reason does not apply to CodeQL.)
 paths-ignore:
   - "**/*.test.js"
-  - "src/safety.js"  # already excluded from CI secret-leak grep — contains the
-                     # detection patterns themselves, which look like literal secrets

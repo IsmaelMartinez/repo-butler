@@ -632,6 +632,35 @@ describe('readRepoCache', () => {
     assert.equal(asked.length, 1);
   });
 
+  // The branch is unprotected and the cache is rendered into the public
+  // dashboard, so what comes back is type-checked (data-trust.js).
+  it('type-checks the cache it reads: a count that is not a number is unknown', async () => {
+    const payload = '0</script><script>alert(1)</script>';
+    const tampered = { repos: { a: {
+      schemaVersion: 1, pushed_at: '2026-01-01T00:00:00Z', open_issues_count: payload,
+      details: { ci: payload, open_issues: payload, license: 'MIT', smuggled: payload },
+      chartData: { prActivity: [{ month: 'Jan 26', count: payload }], openIssueCount: payload },
+    } } };
+    const { gh } = largeFileGh({
+      contents: { encoding: 'base64', content: b64(JSON.stringify(tampered)), sha: BLOB_SHA },
+      blob: httpError(500),
+    });
+    const cache = await store(gh).readRepoCache();
+    assert.equal(cache.repos.a.open_issues_count, null);
+    assert.deepEqual(cache.repos.a.details, { ci: null, open_issues: null, license: 'MIT' });
+    assert.deepEqual(cache.repos.a.chartData.prActivity, [{ month: 'Jan 26', count: 0 }]);
+    assert.equal(cache.repos.a.chartData.openIssueCount, null);
+    assert.ok(!JSON.stringify(cache).includes('script'));
+  });
+
+  it('reads a file that is not a cache as a miss', async () => {
+    const { gh } = largeFileGh({
+      contents: { encoding: 'base64', content: b64(JSON.stringify({ repos: 'nope' })), sha: BLOB_SHA },
+      blob: httpError(500),
+    });
+    assert.equal(await store(gh).readRepoCache(), null);
+  });
+
   // Every failure below is a cache miss (a full refetch), never a throw out of
   // readRepoCache: that was the behaviour before #449 and is the safe direction.
   it('returns null for a genuine 404', async () => {
@@ -670,5 +699,44 @@ describe('readRepoCache', () => {
   it('returns null for a directory listing at the path', async () => {
     const { gh } = largeFileGh({ contents: [{ name: 'x.json' }], blob: httpError(500) });
     assert.equal(await store(gh).readRepoCache(), null);
+  });
+});
+
+// The weekly file name becomes a chart label and its counts are drawn on the
+// chart, both inside an inline <script>; the data branch is unprotected.
+describe('weekly history is type-checked on read', () => {
+  const PAYLOAD = '0</script><script>alert(1)</script>';
+  function weeklyGh(filesByDir) {
+    const gh = makeFakeGh();
+    gh.listDir = async (_o, _r, dir) => Object.keys(filesByDir[dir] || {});
+    gh.getFileContent = async (_o, _r, path) => {
+      const dir = path.slice(0, path.lastIndexOf('/'));
+      return filesByDir[dir]?.[path.slice(dir.length + 1)] ?? null;
+    };
+    return gh;
+  }
+  const store = (gh) => createStore({ owner: 'o', repo: 'r', token: 't', gh });
+
+  it('readWeeklyHistory ignores a file whose name is not a week key', async () => {
+    const gh = weeklyGh({ 'snapshots/weekly': {
+      '2026-W07.json': JSON.stringify({ summary: { open_issues: 1 } }),
+      "2026-W08'</script>.json": JSON.stringify({ summary: { open_issues: 2 } }),
+      'notes.json': JSON.stringify({ summary: { open_issues: 3 } }),
+    } });
+    const weeks = await store(gh).readWeeklyHistory();
+    assert.deepEqual(weeks.map(w => w._week), ['2026-W07']);
+  });
+
+  it('readRepoWeeklyHistory gives a number or null for open issues, and skips odd file names', async () => {
+    const gh = weeklyGh({ 'snapshots/portfolio-weekly': {
+      '2026-W07.json': JSON.stringify({ repos: { a: { open_issues: 4 } } }),
+      '2026-W08.json': JSON.stringify({ repos: { a: { open_issues: PAYLOAD } } }),
+      '<img src=x>.json': JSON.stringify({ repos: { a: { open_issues: 9 } } }),
+    } });
+    const weeks = await store(gh).readRepoWeeklyHistory('a');
+    assert.deepEqual(weeks, [
+      { _week: '2026-W07', summary: { open_issues: 4 } },
+      { _week: '2026-W08', summary: { open_issues: null } },
+    ]);
   });
 });
