@@ -316,6 +316,43 @@ describe('illustrate', () => {
     }
   });
 
+  it('keeps the block art\'s sound effect off a silent face too', () => {
+    const two = panel({ scene: 'kitchen', sfx: 'SIZZLE!', cast: [{ who: 'cook' }, { who: 'under-butler' }], say: [{ who: 'cook', text: 'The kitchen is red again, sir.' }] });
+    const drawn = paintPanel(two, 'p');
+    assert.deepEqual(drawn.problems, []);
+    assert.match(textOf(drawn), /SIZZLE!/);
+    const withSfx = cellsOf(drawn);
+    const without = cellsOf(paintPanel({ ...two, sfx: undefined }, 'p'));
+    // the under-butler stands at columns 22 to 36; his head fills rows 12 to 17
+    for (let r = 12; r <= 17; r++) for (let col = 23; col <= 35; col++) assert.deepEqual(withSfx[r * PANEL_COLS + col], without[r * PANEL_COLS + col], `cell ${col},${r}`);
+  });
+
+  it('breaks a word wider than its balloon instead of running off the panel', () => {
+    const wide = panel({ say: [{ who: 'reginald', text: 'W'.repeat(24) }] });
+    const drawn = illustratePanel(wide, 'p');
+    const bare = illustratePanel({ ...wide, say: [] }, 'p').rgba;
+    // nothing lettered in the last columns before the frame
+    for (let y = 14; y < 150; y++) for (let x = PANEL_W - 13; x < PANEL_W - 12; x++) {
+      const i = (y * PANEL_W + x) * 4;
+      assert.equal(drawn.rgba[i], bare[i], `edge pixel ${x},${y}`);
+    }
+    assert.notDeepEqual(drawn.rgba, bare);
+  });
+
+  it('keeps the cat in the picture in a close-up of the cat', () => {
+    const shot = (mood) => illustratePanel(panel({ shot: 'close', cast: [{ who: 'cat', mood }], say: [] }), 'p');
+    assert.deepEqual(shot('smug').problems, []);
+    assert.notDeepEqual(shot('smug').rgba, shot('alarmed').rgba);
+  });
+
+  it('draws the ASCII sound effect over rain instead of dropping it', () => {
+    const script = { title: 'T', date: 'D', stats: 's', panels: [
+      panel({ scene: 'storm', sfx: 'CRASH!', cast: [{ who: 'gardener' }, { who: 'reginald' }], say: [{ who: 'gardener', text: 'A leak, sir.' }] }), panel(), panel()] };
+    const drawn = ascii.renderComic(script);
+    assert.deepEqual(drawn.problems, []);
+    assert.match(drawn.text, /\* CRASH! \*/);
+  });
+
   it('carries a glyph for every printable character in the lettering faces', () => {
     assert.ok(ATLAS.length > 1000);
     for (const face of ['body', 'caption']) {

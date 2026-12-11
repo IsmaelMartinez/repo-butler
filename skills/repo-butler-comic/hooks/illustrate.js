@@ -307,7 +307,16 @@ function wrapText(face, text, width) {
   const words = toPlain(text).split(' ').filter(Boolean);
   const lines = [];
   let line = '';
-  for (const word of words) {
+  for (let word of words) {
+    // a word wider than the line is broken where it stops fitting, so a long
+    // repository name wraps instead of running off the panel
+    while (measure(face, word) > width) {
+      let n = 1;
+      while (n < word.length - 1 && measure(face, word.slice(0, n + 1)) <= width) n++;
+      if (line) lines.push(line), (line = '');
+      lines.push(word.slice(0, n));
+      word = word.slice(n);
+    }
     const next = line ? `${line} ${word}` : word;
     if (!line || measure(face, next) <= width) line = next;
     else lines.push(line), (line = word);
@@ -1500,7 +1509,7 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
     const pose = POSES.includes(m.pose) ? m.pose : 'stand';
     const s = m.who === 'cat' ? (closeUp ? 2.3 : 1) : (closeUp ? 2.6 : STAGE) * PEOPLE[m.who].height;
     const x = closeUp ? W / 2 : two ? (i === 0 ? 94 : 266) : 124;
-    const base = closeUp ? 262 + 186 * s : m.who === 'cat' ? FLOOR + 6 : HEAD_LINE + 214 * (1 - PEOPLE[m.who].height) - (PEOPLE[m.who].hat ?? 0) - PEOPLE[m.who].top * s;
+    const base = m.who === 'cat' ? (closeUp ? 250 + 45 * s : FLOOR + 6) : closeUp ? 262 + 186 * s : HEAD_LINE + 214 * (1 - PEOPLE[m.who].height) - (PEOPLE[m.who].hat ?? 0) - PEOPLE[m.who].top * s;
     const flip = two && i === 1;
     const p = pen(c, x, base, s, flip);
     let top;

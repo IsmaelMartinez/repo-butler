@@ -279,7 +279,7 @@ function inBounds(c, x, y) {
 
 // Draws a sprite with transparent edges. With `onlyClear`, refuses (returns
 // false, draws nothing) unless every cell it would touch is blank.
-function blit(c, x, y, lines, { onlyClear = false } = {}) {
+function blit(c, x, y, lines, { onlyClear = false, over = '' } = {}) {
   const cells = [];
   lines.forEach((line, dy) => {
     const first = line.search(/\S/);
@@ -287,7 +287,7 @@ function blit(c, x, y, lines, { onlyClear = false } = {}) {
     const last = line.length - 1 - [...line].reverse().join('').search(/\S/);
     for (let dx = first; dx <= last; dx++) cells.push([x + dx, y + dy, line[dx]]);
   });
-  if (onlyClear && cells.some(([cx, cy]) => !inBounds(c, cx, cy) || c[cy][cx] !== ' ')) return false;
+  if (onlyClear && cells.some(([cx, cy]) => !inBounds(c, cx, cy) || (c[cy][cx] !== ' ' && !over.includes(c[cy][cx])))) return false;
   for (const [cx, cy, ch] of cells) if (inBounds(c, cx, cy)) c[cy][cx] = ch;
   return true;
 }
@@ -431,8 +431,19 @@ function renderPanel(panel, w, label, problems) {
   else if (sfx) {
     const art = [' ' + '*'.repeat(sfx.length + 2) + ' ', '* ' + sfx + ' *', ' ' + '*'.repeat(sfx.length + 2) + ' '];
     const xs = [w - art[0].length - 2, Math.floor((w - art[0].length) / 2), castRight + 2];
+    // Rain is weather, not drawing: the burst may sit over it. Where the room
+    // is full, the panel grows a band at its top for the burst alone.
+    let placed = false;
     placeSfx: for (let top = y; top <= ground - 3; top++) {
-      for (const x of xs) if (x > 0 && blit(c, x, top, art, { onlyClear: true })) break placeSfx;
+      for (const x of xs) if (x > 0 && blit(c, x, top, art, { onlyClear: true, over: '/' })) {
+        placed = true;
+        break placeSfx;
+      }
+    }
+    if (!placed) {
+      const x = Math.max(1, Math.floor((w - art[0].length) / 2));
+      if (x + art[0].length > w) problems.push(`${label}: no room for the sfx; shorten it or drop it`);
+      else c.splice(0, 0, ...art.map(l => [...' '.repeat(x) + l.padEnd(w - x).slice(0, w - x)]));
     }
   }
 

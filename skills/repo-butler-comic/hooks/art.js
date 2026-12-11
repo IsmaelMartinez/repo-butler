@@ -1296,17 +1296,24 @@ export function paintPanel(panel, label = 'panel', opts = {}) {
     const boxes = balloons.map(b => [b.c0 - 3, b.r0 - 1, b.c1 + 3, b.r1 + 1]);
     const tails = balloons.map(b => [b.tx - 2, b.r1, b.tx + 3, Math.ceil(b.who.top / 2)]);
     if (captionLines.length) boxes.push([0, 0, W, captionLines.length + 1]);
+    // Every face in the panel, speaking or not: a burst may cross a coat,
+    // never a face. A close-up's face is its middle; its hair may be crossed.
+    const faces = cells.map(p => {
+      const r = Math.ceil(p.top / 2);
+      return shot === 'wide' ? [p.left + 1, r, p.right - 1, r + 5] : [p.left + 5, r + 2, p.right - 5, r + 9];
+    });
     const len = sfxText.length;
-    const candidates = [[W - len - 4, 9], [W - len - 4, 13], [W - len - 4, 5], [4, 9], [Math.floor((W - len) / 2), 12], [4, 14]];
+    const right = W - len - 4;
+    const candidates = [[right, 9], [right, 13], [right, 5], [4, 9], [Math.floor((W - len) / 2), 12], [4, 14], [right, 7], [4, 7], [right, 4], [4, 4], [right, 20], [4, 20], [Math.floor((W - len) / 2), 20]];
     for (const [col, r] of candidates) {
       const box = [col - 3, r - 2, col + len + 2, r + 2];
-      const hit = [...boxes, ...tails].some(o => box[0] <= o[2] && box[2] >= o[0] && box[1] <= o[3] && box[3] >= o[1]);
+      const hit = [...boxes, ...tails, ...faces].some(o => box[0] <= o[2] && box[2] >= o[0] && box[1] <= o[3] && box[3] >= o[1]);
       if (!hit && r >= row) {
         sfx = { col, row: r, text: sfxText };
         break;
       }
     }
-    if (!sfx) problems.push(`${label}: no room for the sfx beside the balloons; shorten the words or drop it`);
+    if (!sfx) problems.push(`${label}: no room for the sfx clear of the balloons and faces; shorten the words or drop it`);
   }
   if (sfx) {
     paintSfx(c, sfx);
