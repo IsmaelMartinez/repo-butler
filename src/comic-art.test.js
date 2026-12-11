@@ -1,10 +1,13 @@
-// The pixel-art core lives in the repo-butler-comic mod (a plugin can only
+// The pixel-art core (art.js) and the smooth illustration (illustrate.js) live in the repo-butler-comic mod (a plugin can only
 // load files from its own folder); its engine-level tests run under
 // `claude plugin test skills/repo-butler-comic`. These cover the pure core,
 // so CI exercises it without Claude Code.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAST_IDS, MOODS, PANEL_COLS, PANEL_ROWS, SCENE_IDS, paintPanel, paintStrip, toPlain } from '../skills/repo-butler-comic/hooks/art.js';
+import { BALLOON_STYLES, CAST_IDS, FX, MOODS, PANEL_COLS, PANEL_ROWS, POSES, SCENE_IDS, SHOTS, TIMES, paintPanel, paintStrip, toPlain } from '../skills/repo-butler-comic/hooks/art.js';
+import * as ascii from './comic.js';
+import { PANEL_H, PANEL_W, checkStrip, illustratePanel, illustrateStrip, measure } from '../skills/repo-butler-comic/hooks/illustrate.js';
+import { ATLAS, FACES } from '../skills/repo-butler-comic/hooks/font.js';
 
 const panel = (over = {}) => ({
   scene: 'fireside',
@@ -107,5 +110,217 @@ describe('paintStrip', () => {
 
   it('folds typographic marks out of the frame text', () => {
     assert.equal(toPlain('Reginald’s “briefing” — done…'), 'Reginald\'s "briefing" - done...');
+  });
+});
+
+describe('acting', () => {
+  const staff = CAST_IDS.filter(who => who !== 'cat');
+
+  it('paints every pose and every fx on every member of staff without a problem', () => {
+    for (const who of staff) {
+      for (const pose of POSES) {
+        for (const fx of FX) {
+          const p = paintPanel(panel({ cast: [{ who, mood: 'neutral', pose, fx }], say: [{ who, text: 'Sir.' }] }));
+          assert.deepEqual(p.problems, [], `${who} / ${pose} / ${fx}`);
+        }
+      }
+    }
+  });
+
+  it('moves the arms with the pose and marks the head with the fx', () => {
+    const base = paintPanel(panel({ say: [] }));
+    for (const pose of POSES.filter(x => x !== 'stand')) {
+      assert.notDeepEqual(paintPanel(panel({ cast: [{ who: 'reginald', pose }], say: [] })).cells, base.cells, pose);
+    }
+    for (const fx of FX) assert.notDeepEqual(paintPanel(panel({ cast: [{ who: 'reginald', fx }], say: [] })).cells, base.cells, fx);
+  });
+
+  it('gives every mood its own face', () => {
+    const faces = MOODS.map(mood => Buffer.from(paintPanel(panel({ cast: [{ who: 'reginald', mood }], say: [] })).cells.buffer).toString('base64'));
+    assert.equal(new Set(faces).size, MOODS.length);
+  });
+
+  it('names an unknown mood, pose, fx, shot, time or balloon style rather than guessing', () => {
+    const p = paintPanel(panel({
+      shot: 'aerial', time: 'teatime',
+      cast: [{ who: 'reginald', mood: 'peckish', pose: 'pirouette', fx: 'confetti' }],
+      say: [{ who: 'reginald', text: 'Sir.', style: 'sing' }],
+    }), 'panel 2');
+    const all = p.problems.join('\n');
+    for (const word of ['peckish', 'pirouette', 'confetti', 'aerial', 'teatime', 'sing']) assert.match(all, new RegExp(`panel 2: .*"${word}" is unknown`));
+  });
+
+  it('cuts to a close-up of one cast member, and refuses a close-up of two', () => {
+    for (const shot of SHOTS) {
+      const one = paintPanel(panel({ shot, cast: [{ who: 'postmaster', mood: 'alarmed' }], say: [{ who: 'postmaster', text: 'Letters!', style: 'shout' }] }));
+      assert.deepEqual(one.problems, [], shot);
+    }
+    const two = paintPanel(panel({ shot: 'close', cast: [{ who: 'reginald' }, { who: 'cook' }], say: [] }), 'panel 3');
+    assert.match(two.problems.join('\n'), /panel 3: a close shot holds one cast member/);
+  });
+
+  it('letters every balloon style, a whisper in grey and a shout in red', () => {
+    for (const style of BALLOON_STYLES) {
+      const p = paintPanel(panel({ say: [{ who: 'reginald', text: 'Quite so.', style }] }));
+      assert.deepEqual(p.problems, [], style);
+      assert.match(textOf(p), /Quite so\./);
+    }
+    const fg = (style) => {
+      const p = paintPanel(panel({ say: [{ who: 'reginald', text: 'Q', style }] }));
+      return cellsOf(p).find(([ch]) => ch === 0x51)[1];
+    };
+    assert.notEqual(fg('whisper'), fg('say'));
+    assert.notEqual(fg('shout'), fg('say'));
+  });
+
+  it('paints a sound effect where it clears the balloons, and refuses one too long', () => {
+    const p = paintPanel(panel({ sfx: 'sizzle!', say: [{ who: 'reginald', text: 'The kitchen, sir.' }] }));
+    assert.deepEqual(p.problems, []);
+    assert.match(textOf(p), /SIZZLE!/);
+    assert.match(textOf(p), /The kitchen, sir\./);
+    const long = paintPanel(panel({ sfx: 'KABOOMSKILOOSH' }), 'panel 1');
+    assert.match(long.problems.join('\n'), /panel 1: the sfx is 14 chars; keep it to 12/);
+  });
+
+  it('lights the panel by the time of day', () => {
+    const lit = TIMES.map(time => Buffer.from(paintPanel(panel({ scene: 'garden-clear', time, say: [] })).cells.buffer).toString('base64'));
+    assert.equal(new Set(lit).size, TIMES.length);
+  });
+
+  it('furnishes a strip by its date: the same date draws the same strip, another date may not', () => {
+    const strip = (date) => paintStrip({ title: 'The Daily Butler Briefing', date, stats: 's', panels: [panel(), panel({ scene: 'study' }), panel({ scene: 'hallway' })] });
+    const same = [strip('Monday 7 December 2026'), strip('Monday 7 December 2026')];
+    assert.deepEqual(same[0].panels.map(p => p.cells), same[1].panels.map(p => p.cells));
+    const dates = ['1', '2', '3', '4', '5', '6', '7', '8'].map(d => `Tuesday ${d} December 2026`);
+    const looks = new Set(dates.map(d => strip(d).panels.map(p => Buffer.from(p.cells.buffer).toString('base64')).join('|')));
+    assert.ok(looks.size > 1, 'every date furnished alike');
+  });
+});
+
+describe('the two renderers', () => {
+  it('know the same scenes and the same cast', () => {
+    assert.deepEqual([...SCENE_IDS].sort(), [...ascii.SCENE_IDS].sort());
+    assert.deepEqual([...CAST_IDS].sort(), [...ascii.CAST_IDS].sort());
+  });
+
+  it('both accept a script that uses all the acting, and hold the footnote to the same limit', () => {
+    const script = {
+      title: 'The Evening Debrief', date: 'Friday 11 December 2026', time: 'night', stats: 's',
+      footnote: 'Reginald\'s note: the almanac is a week old.',
+      panels: [
+        panel({ scene: 'kitchen', sfx: 'SIZZLE!', cast: [{ who: 'cook', mood: 'exasperated', pose: 'shrug', fx: 'steam' }], say: [{ who: 'cook', text: 'Red again.', style: 'shout' }] }),
+        panel({ scene: 'cellar', cast: [{ who: 'reginald', mood: 'triumphant', pose: 'dram' }, { who: 'cat', mood: 'smug' }], say: [{ who: 'cat', text: 'Mrrp.', style: 'think' }] }),
+        panel({ scene: 'hallway', shot: 'dramatic', cast: [{ who: 'postmaster', mood: 'alarmed' }], say: [{ who: 'postmaster', text: 'Letters!', style: 'whisper' }] }),
+      ],
+    };
+    assert.deepEqual(paintStrip(script).problems, []);
+    const drawn = ascii.renderComic(script);
+    assert.deepEqual(drawn.problems, []);
+    assert.match(drawn.text, /SIZZLE!/);
+    assert.match(drawn.text, /almanac is a week old/);
+    const tooLong = { ...script, footnote: 'F'.repeat(161) };
+    assert.notDeepEqual(paintStrip(tooLong).problems, []);
+    assert.notDeepEqual(ascii.renderComic(tooLong).problems, []);
+  });
+});
+
+describe('illustrate', () => {
+  const strip = (panels) => ({ title: 'The Daily Butler Briefing', date: '11 December 2026', panels, stats: '10 repos' });
+  const distinct = (rgba) => {
+    const seen = new Set();
+    for (let i = 0; i < rgba.length; i += 4) seen.add((rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2]);
+    return seen.size;
+  };
+
+  it('paints an opaque RGBA panel of the fixed size, every scene in every light', () => {
+    for (const scene of SCENE_IDS) {
+      for (const time of TIMES) {
+        const p = illustratePanel(panel({ scene, time }), scene);
+        assert.deepEqual(p.problems, [], `${scene} ${time}`);
+        assert.equal(p.width, PANEL_W);
+        assert.equal(p.height, PANEL_H);
+        assert.equal(p.rgba.length, PANEL_W * PANEL_H * 4);
+        for (let i = 3; i < p.rgba.length; i += 4) assert.equal(p.rgba[i], 255);
+      }
+    }
+  });
+
+  it('is anti-aliased: a panel holds far more colours than a palette', () => {
+    // the block art draws from a palette of a few dozen; smooth edges and
+    // gradients are what the person asked for
+    assert.ok(distinct(illustratePanel(panel(), 'p').rgba) > 2000);
+  });
+
+  it('draws every cast member, pose and fx, and each changes the picture', () => {
+    const base = illustratePanel(panel({ say: [] }), 'p').rgba;
+    for (const who of CAST_IDS) {
+      const p = illustratePanel(panel({ cast: [{ who, mood: 'neutral' }], say: [] }), who);
+      assert.deepEqual(p.problems, []);
+      if (who !== 'reginald') assert.notDeepEqual(p.rgba, base, who);
+    }
+    for (const pose of POSES.filter(x => x !== 'stand')) {
+      assert.notDeepEqual(illustratePanel(panel({ cast: [{ who: 'reginald', mood: 'pleased', pose }], say: [] }), pose).rgba, base, pose);
+    }
+    for (const fx of FX) {
+      assert.notDeepEqual(illustratePanel(panel({ cast: [{ who: 'reginald', mood: 'pleased', fx }], say: [] }), fx).rgba, base, fx);
+    }
+    for (const mood of MOODS.filter(m => m !== 'pleased')) {
+      assert.notDeepEqual(illustratePanel(panel({ cast: [{ who: 'reginald', mood }], say: [] }), mood).rgba, base, mood);
+    }
+  });
+
+  it('redraws the same script identically, and the date reseeds the furniture', () => {
+    const one = panel({ scene: 'study' });
+    const a = illustrateStrip(strip([one, one, one]));
+    const b = illustrateStrip(strip([one, one, one]));
+    assert.deepEqual(a.panels[0].rgba, b.panels[0].rgba);
+    const c = illustrateStrip({ ...strip([one, one, one]), date: '12 December 2026' });
+    assert.notDeepEqual(a.panels[0].rgba, c.panels[0].rgba);
+  });
+
+  it('refuses words too tall for the panel, naming it, and an unknown scene by name', () => {
+    const long = 'Sir, '.repeat(90);
+    assert.match(illustratePanel(panel({ say: [{ who: 'reginald', text: long }] }), 'panel 2').problems.join(), /panel 2: the words are too tall/);
+    assert.match(illustratePanel(panel({ scene: 'ballroom' }), 'panel 1').problems.join(), /unknown scene "ballroom"/);
+  });
+
+  it('checks a script without painting it, to the same verdict', () => {
+    const ok = strip([panel(), panel({ scene: 'kitchen' }), panel({ scene: 'cellar' })]);
+    const bad = strip([panel({ say: [{ who: 'reginald', text: 'Sir, '.repeat(90) }] }), panel(), panel()]);
+    assert.deepEqual(checkStrip(ok), illustrateStrip(ok).problems);
+    assert.deepEqual(checkStrip(bad), illustrateStrip(bad).problems);
+    assert.ok(checkStrip(bad).length > 0);
+  });
+
+  it('accepts every script the block art accepts, so either renderer draws it', () => {
+    const script = strip([
+      panel({ scene: 'garden-pests', count: 6, time: 'night', sfx: 'THUD', cast: [{ who: 'gardener', mood: 'alarmed', pose: 'point', fx: 'sweat' }, { who: 'reginald', mood: 'worried' }],
+        say: [{ who: 'gardener', text: 'Six beetles in the website bed, sir!', style: 'shout' }, { who: 'reginald', text: 'A dreich morning.' }] }),
+      panel({ scene: 'post-room', count: 9, shot: 'dramatic', cast: [{ who: 'postmaster', mood: 'alarmed', fx: 'exclaim' }], say: [{ who: 'postmaster', text: 'Twelve letters!', style: 'shout' }] }),
+      panel({ scene: 'cellar', cast: [{ who: 'reginald', mood: 'smug', pose: 'dram' }, { who: 'cat', mood: 'smug' }], say: [{ who: 'reginald', text: 'All Gold.', style: 'whisper' }] }),
+    ]);
+    assert.deepEqual(paintStrip(script).problems, []);
+    assert.deepEqual(illustrateStrip(script).problems, []);
+  });
+
+  it('keeps a sound effect off every face', () => {
+    // the burst once landed on the under-butler's face in a two-hander
+    const two = panel({ scene: 'kitchen', sfx: 'SIZZLE!', cast: [{ who: 'cook', mood: 'worried' }, { who: 'under-butler', mood: 'observant' }],
+      say: [{ who: 'cook', text: 'Third red build. I blame the oven.' }, { who: 'under-butler', text: 'The oven passed lint.' }] });
+    const without = illustratePanel({ ...two, sfx: undefined }, 'p').rgba;
+    const withSfx = illustratePanel(two, 'p').rgba;
+    // the under-butler's face, at x 266 with his head top near y 207
+    for (let y = 215; y < 270; y++) for (let x = 245; x < 290; x++) {
+      const i = (y * PANEL_W + x) * 4;
+      assert.equal(withSfx[i], without[i], `face pixel ${x},${y}`);
+    }
+  });
+
+  it('carries a glyph for every printable character in the lettering faces', () => {
+    assert.ok(ATLAS.length > 1000);
+    for (const face of ['body', 'caption']) {
+      for (let c = 32; c < 127; c++) assert.ok(FACES[face].glyphs[String.fromCharCode(c)], `${face} ${c}`);
+    }
+    assert.ok(measure('body', 'Reginald') > measure('body', 'R'));
   });
 });

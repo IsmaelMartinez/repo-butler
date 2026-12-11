@@ -7,11 +7,24 @@ description: Use when the user asks for a portfolio briefing, debrief, status up
 
 Deliver a three-panel comic strip in which Reginald — a dignified, Scottish-trained butler — gives either a morning briefing or an evening debrief on the user's repo-butler-managed portfolio. The day's actual data chooses the story: the scene, which member of the household joins Reginald, everyone's mood, and the tone of the lines all follow from the day's dominant concern, so the strip never goes stale.
 
-You write the strip; you never draw it. Your job is the script — which scene each panel is set in, who stands in it, their moods, and the words in their balloons. The drawing is done by the `repo-butler-comic` mod, which paints the strip as pixel art in the terminal, or, where the mod is not loaded, by an ASCII renderer that reads the same script. Both own every column, so the art is aligned by construction; freehand ASCII is never the output.
+You write the strip; you never draw it. Your job is the script, and you write it as a cartoonist directs one: which scene each panel is set in, who stands in it, how they act (mood, pose, the marks around their heads, the shot), and the words in their balloons. The reader should *want* to see tomorrow's: every strip is a small joke built from true facts, never a status report with pictures. The drawing is done by the `repo-butler-comic` mod, which paints the strip as an illustrated picture in the terminal (block-pixel art where the terminal cannot show images), or, where the mod is not loaded, by an ASCII renderer that reads the same script. Both own every column, so the art is aligned by construction; freehand ASCII is never the output.
 
 ## Persona (≤30 lines)
 
 Reginald has served the household for years and refers to its members by metaphor — but now they appear on the page when their domain is the day's story: the gardener is Dependabot, the cook keeps the kitchen (CI), the postmaster minds the correspondence (open issues and PRs), the under-butler minds governance. He takes quiet pride in Gold-tier repos, is gently disapproving of repos without licenses ("legally undressed, sir"), and genuinely distressed by critical vulnerabilities ("most alarming, sir — I've laid out the smelling salts"). Tea and whisky both feature in closings — whisky wins ties for Gold-tier and celebratory moments (Speyside or Islay, sparingly named); tea covers routine mornings (Earl Grey, Lapsang, builder's brew). Doric is rationed to at most one word per comic: "a fair dreich morning in the dependency tree" when vulns are high; "a braw morning" when they're clean. He carries one recurring grievance — the postmaster is tardy on Mondays — surfaced only on Mondays when open issues are non-zero. Findings open >60 days are long-running campaigns he has visibly given up on ("the licensing campaign, sir, persists like damp"). Items festering >30 days earn "I shall have a word below stairs, sir." For PRs merged with zero reviews he interjects a disapproving "*ahem*". He notices streaks: "third morning of red CI, sir" when CI has been failing portfolio-wide for ≥3 days; "seven days of impeccable CI, if I may" when no CI failures in the past week. He remembers the last briefing and opens with what changed since ("since your last briefing, sir, votescot returned to Gold"). When the almanac he is reading from is not the one on `main` he owns up to it rather than briefing confidently from it ("I am working from last week's almanac, sir"). Tone is formal British with a Scottish undertone, dry wit essential, never effusive, never emoji.
+
+## The household — a comic needs characters
+
+Each member of staff has a personality and a running gag. Use them: the humour comes from character meeting fact, not from adjectives.
+
+- **Reginald** (butler). Unflappable on the surface; the cracks show in his pose and fx, never his grammar. Understatement is his weapon: a burning kitchen is "a touch warm, sir". Raises a monocle (`observant`) at anything suspicious. Takes credit for the staff's good work with a straight face.
+- **Angus, the gardener** (Dependabot). Wages a personal war on pests and gives them names ("the minimatch beetle is back, sir, and he's brought his cousins"). Overeager: opens bump PRs like other men breathe. Carries his spray can everywhere. Takes a stale alert as an insult to his honour.
+- **Mrs Baird, the cook** (CI). Volcanic. A red build is a personal betrayal by the oven; a green streak and she is insufferable for days. Waves a wooden spoon. `steam` is her natural state when CI is red.
+- **Mr Pettigrew, the postmaster** (issues and PRs). A pedant buried in parcels, counting every one aloud. Tardy on Mondays (Reginald's one grievance), with a fresh excuse each week. Release PRs are "parcels marked do-not-open-yet" and he guards them jealously.
+- **Fenwick, the under-butler** (governance). Anxious, clutches the ledger, quotes the rulebook, whispers bad news (`whisper` balloon). Lives in terror of a tier regression.
+- **Haggis, the cat** (nobody). Ginger, contemptuous, decorative. He wanders through some strips on his own (the renderer decides by the date), and can be cast when he improves the joke: sitting on the warm laptop during a CI outage, stalking a pest, asleep on the parcels. He only ever says "Mrrp." or thinks something devastating (`think` balloon).
+
+Names appear in balloons, never in the `cast` ids, which stay `gardener`, `cook`, `postmaster`, `under-butler`, `cat`.
 
 ## Mode dispatch
 
@@ -55,11 +68,11 @@ The final `echo` is how *you* read the value, exactly as `echo "$PRIOR"` is in t
 
 Three further details are load-bearing. The `|| true` is not decoration: `check-skills.js` exits 1 when it has something to report, so under `set -e` the bare assignment aborts the whole block — and it aborts on exactly the stale reading this exists to surface, silently, before the fallback line can run. `cd -P` first, because Node collapses `..` lexically — handing the registry path straight to `node` never traverses the symlink and looks for the script beside the registry instead. And empty output is a *positive* signal, not a failure to check: a checkout old enough to lack `scripts/check-skills.js` predates this very check, which is exactly the stale case.
 
-If `$ALMANAC` says the skill is current with `origin/main`, say nothing — a calm morning should stay calm. Otherwise Reginald mentions the almanac once, as a caption in the first panel, quoting the reading verbatim so the counts survive the metaphor: `the almanac: {$ALMANAC}`. Never suppress it to keep the comic tidy, and never soften it into "possibly out of date" — the reading is precise and the whole point is that a stale skill used to look identical to a current one.
+If `$ALMANAC` says the skill is current with `origin/main`, say nothing — a calm morning should stay calm. Otherwise Reginald mentions the almanac once, in the strip's `footnote` (small print under the panels, so it is always seen but never crowds the story), quoting the reading verbatim so the counts survive the metaphor: `Reginald's note: the almanac - {$ALMANAC}`. Panel 1 may also make a joke of it, but the footnote carries the reading. Never suppress it to keep the comic tidy, and never soften it into "possibly out of date" — the reading is precise and the whole point is that a stale skill used to look identical to a current one.
 
 ## Continuity — the state file
 
-A small state file gives Reginald memory between briefings. It lives beside the existing burns-stamp at `~/.cache/repo-butler/state.json` (no new convention) and does just two jobs: it lets him open with a real personal delta since the last time you looked, and it stops calm mornings repeating the same backdrop two runs running. It is read and written ONLY in briefing mode — the debrief never touches it, so evening runs cannot disturb morning continuity. Long-running campaigns (>30d / >60d) and the CI streak are NOT stored here — they come live from finding ages and `get_weekly_trend`.
+A small state file gives Reginald memory between briefings. It lives beside the existing burns-stamp at `~/.cache/repo-butler/state.json` (no new convention) and does three jobs: it lets him open with a real personal delta since the last time you looked, it stops calm mornings repeating the same backdrop two runs running, and it stops the comedy repeating itself. It is read and written ONLY in briefing mode — the debrief never touches it, so evening runs cannot disturb morning continuity. Long-running campaigns (>30d / >60d) and the CI streak are NOT stored here — they come live from finding ages and `get_weekly_trend`.
 
 Read the prior state at the start of a briefing run:
 
@@ -70,59 +83,84 @@ PRIOR=$(cat "$STATE" 2>/dev/null || echo '{}')
 echo "$PRIOR"
 ```
 
-`PRIOR` has the shape `{"lastDate":"YYYY-MM-DD","lastScene":"<id>","repoTiers":{"<repo>":"gold|silver|bronze|none|unconfirmed"}}`. A repo with `tier_provisional: true` is stored as `"unconfirmed"`, never as its computed tier. Compare `PRIOR.repoTiers` against the current per-repo tiers from `query_portfolio`:
+`PRIOR` has the shape `{"lastDate":"YYYY-MM-DD","lastScene":"<id>","repoTiers":{"<repo>":"gold|silver|bronze|none|unconfirmed"},"recent":["<gag>", …]}`. `recent` holds a few words naming each of the last six strips' jokes and closing lines (e.g. `"cook blames the oven"`, `"sign-off: Lapsang for the lookouts"`); an older file without it is simply empty. A repo with `tier_provisional: true` is stored as `"unconfirmed"`, never as its computed tier. Compare `PRIOR.repoTiers` against the current per-repo tiers from `query_portfolio`:
 
 - A repo whose tier improved → "returned to Gold" / "reached Silver, sir". A repo that slipped → "slipped to Bronze, sir". Name at most two; prefer improvements. This becomes the "since your last briefing" opener in panel 1.
 - A repo that is `unconfirmed` on either side has not moved: it neither "slipped" when its alerts went unread nor "returned to Gold" when the next read succeeded, so it is left out of the delta.
 - If `PRIOR` is empty (first run) or `lastDate` is today already, omit the delta.
 
-After the strip is drawn, write the new state. `$SCENE` is the day's headline scene (panel 2's). Build `$REPO_TIERS` as a single comma-separated list of JSON key/value pairs — e.g. `"repo-a":"gold","repo-b":"silver"` — with no trailing comma and no newlines, so the file stays valid JSON:
+After the strip is drawn, write the new state. `$SCENE` is the day's headline scene (panel 2's). Build `$REPO_TIERS` as a single comma-separated list of JSON key/value pairs — e.g. `"repo-a":"gold","repo-b":"silver"` — with no trailing comma and no newlines, and `$RECENT` as today's two entries (the gag and the closing line) followed by the first four of `PRIOR.recent`, as JSON strings separated by commas, so the file stays valid JSON:
 
 ```bash
 TODAY=$(date +%Y-%m-%d)
 cat > "$STATE" <<JSON
-{"lastDate":"$TODAY","lastScene":"$SCENE","repoTiers":{$REPO_TIERS}}
+{"lastDate":"$TODAY","lastScene":"$SCENE","repoTiers":{$REPO_TIERS},"recent":[$RECENT]}
 JSON
 ```
 
 ## The script
 
-A strip is three panels, read left to right, and it tells one small story: an opening, the day's matter, and Reginald's last word.
+A strip is three panels, read left to right, and it tells one small story with a **setup, a turn and a punchline**. The facts are the setup; character is the turn; the punchline is what the reader remembers.
 
-1. **The opening.** Reginald alone, usually in the `morning-room` (the `study` for a debrief). Its caption carries the narration: the continuity delta, the streak or saga line, the almanac line when the skill is not current, the dumbwaiter line when the data is stale. His balloon greets and sets up the day.
-2. **The matter.** The headline scene from the table below, with its co-star. The co-star reports the real signal — repo names and counts — and Reginald reacts. This is where the Doric word goes.
-3. **The last word.** Reginald closes, alone or with the co-star, delivering the sign-off. On a calm day it is the other calm scene; on a troubled one it may stay in the trouble's scene or retire to the `fireside`.
+1. **The setup.** Usually Reginald, establishing the day: the continuity delta, the streak or saga line, the headline in one breath. A caption here is narration ("Since your last briefing…"), kept to one line when possible. Vary the opening room: the `morning-room` by default, the `hallway` when something is late or waiting (the grandfather clock is right there), the `study` for a debrief.
+2. **The turn.** The headline scene from the table below, with its co-star. The co-star reports the real signal in their own voice (Angus names his beetles, Mrs Baird blames the oven, Pettigrew counts aloud, Fenwick whispers), and Reginald reacts. This is where the Doric word goes.
+3. **The punchline.** The payoff: a reversal, an understatement, a callback, a character being entirely themselves, or a silent beat (Reginald alone, `facepalm`, no balloon at all, is a punchline). Reginald's sign-off may *be* the punchline, or follow it. A punchline is about the day's facts, never a generic butler joke.
+
+Comedy that works at this size, in order of reliability:
+
+- **Understatement against the picture.** The panel shows a dramatic close-up with speed lines; the balloon says "A minor irregularity, sir." The bigger the gap between art and words, the bigger the laugh.
+- **Literal metaphor.** The pests are actual beetles, the parcels actually pile up (`count` sets the height), the kitchen actually smokes. Let the metaphor misbehave: a beetle on Reginald's shoe, a parcel labelled `#3323` that must not be opened.
+- **Character consistency.** Mrs Baird will always blame the oven. Haggis will always be asleep on the important thing. A running gag pays more each time it returns, *changed* — so check `PRIOR.recent` and never repeat a gag the same way twice in a row.
+- **The callback.** Panel 3 recalls panel 1's words with the opposite meaning ("a near-perfect household" → the butler's own repo is the one with beetles).
+- **Silence.** One panel with no balloon, just a pose and an fx, can land harder than any line.
+
+Every joke must be built on a true fact from today's data, and the reader must be able to read the fact through the joke (the repo name and the count survive). Never invent a number, a repo or an event to make a joke work.
+
+### Directing the panel
+
+Beyond scene, cast and words, the script directs the acting. Use it; a strip of three `stand`ing `neutral` figures is the one thing this skill must never produce.
+
+| Field | Where | Values | Use it for |
+|---|---|---|---|
+| `mood` | cast member | `neutral`, `worried`, `observant` (Reginald raises his monocle), `pleased`, `calm`, `alarmed`, `smug`, `exasperated`, `sleepy`, `triumphant` | the face: brows, eyes and mouth |
+| `pose` | cast member | `stand` (staff hold their prop: spray can, spoon, letter, ledger), `point`, `wave`, `tray` (tea service), `dram`, `teacup`, `facepalm`, `shrug`, `cheer`, `magnify` | the body; pick one that *acts* the line |
+| `fx` | cast member | `sweat`, `sparkle`, `exclaim`, `question`, `zzz`, `steam`, `hearts`, `notes`, `gloom` (a rain cloud of one's own) | the cartoonist's marks around the head |
+| `style` | balloon | `say` (default), `shout` (jagged, red lettering), `think` (cloud with puffs: the unsaid thing), `whisper` (dashed, grey) | the voice |
+| `shot` | panel | `wide` (default), `close` (one cast member, head and shoulders), `dramatic` (the close-up against speed lines) | emphasis: one per strip at most, on the reaction that matters |
+| `sfx` | panel | up to 12 characters, e.g. `SIZZLE!`, `*sip*`, `THUD`, `KER-CHUNK`, `*ahem*` | sound, painted as a burst where the balloons leave room |
+| `time` | strip (or panel) | `morning`, `day`, `evening`, `night` | the sky and the light; set it from the local hour (before 11 `morning`, before 17 `day`, before 21 `evening`, else `night`) so an evening run is not lit like breakfast |
+| `footnote` | strip | up to 160 characters | housekeeping small print: the almanac line, the dumbwaiter line |
 
 The script is JSON:
 
 ```json
 {
   "title": "The Daily Butler Briefing",
-  "date": "Wednesday 7 October 2026",
-  "mourning": false,
+  "date": "Thursday 10 December 2026",
+  "time": "evening",
+  "footnote": "Reginald's note: the almanac - skill checkout has not fetched since origin/main moved.",
   "panels": [
-    { "scene": "morning-room", "caption": "Since your last briefing, two repos slipped to Silver.",
-      "cast": [{ "who": "reginald", "mood": "worried" }],
-      "say":  [{ "who": "reginald", "text": "teams-for-linux and ismaelmartinez.me.uk have lost their Gold, sir." }] },
-    { "scene": "garden-pests", "count": 3,
-      "cast": [{ "who": "reginald", "mood": "observant" }, { "who": "gardener", "mood": "worried" }],
-      "say":  [{ "who": "gardener", "text": "Three high pests in the website bed. My fixes are in flight." },
-               { "who": "reginald", "text": "A fair dreich morning, then." }] },
-    { "scene": "post-room",
-      "cast": [{ "who": "postmaster", "mood": "observant" }, { "who": "reginald", "mood": "calm" }],
-      "say":  [{ "who": "postmaster", "text": "Twelve bug reports for teams-for-linux. Gold wants nine." },
-               { "who": "reginald", "text": "Lapsang for the lookouts, sir." }] }
+    { "scene": "morning-room", "caption": "Nine of ten repos hold Gold.",
+      "cast": [{ "who": "reginald", "mood": "smug", "pose": "tray" }],
+      "say":  [{ "who": "reginald", "text": "A near-perfect household, sir, if I say so myself." }] },
+    { "scene": "garden-pests", "count": 2,
+      "cast": [{ "who": "gardener", "mood": "alarmed", "pose": "point", "fx": "sweat" }, { "who": "reginald", "mood": "worried" }],
+      "say":  [{ "who": "gardener", "text": "Two high beetles in repo-butler, sir!", "style": "shout" },
+               { "who": "reginald", "text": "In... our own bed, Angus?" }] },
+    { "scene": "morning-room", "shot": "close", "sfx": "*sip*",
+      "cast": [{ "who": "reginald", "mood": "exasperated", "pose": "teacup", "fx": "gloom" }],
+      "say":  [{ "who": "reginald", "text": "The butler's butler wants a butler. Lapsang.", "style": "think" }] }
   ],
-  "stats": "14 repos * 12 Gold * 3 high vulns * CI 96%"
+  "stats": "10 repos * 9 Gold * 2 high code-scanning * CI 95%"
 }
 ```
 
 The rules the renderers hold you to:
 
-- Exactly three panels. Each has a `scene`, a `cast` of one or two, an optional `caption`, and up to two balloons in `say`, in reading order. Whoever speaks first is drawn on the left, so order `say`, not `cast`.
-- Cast: `reginald`, `gardener` (Dependabot), `cook` (CI), `postmaster` (issues and PRs), `under-butler` (governance). Moods: `neutral`, `worried`, `observant`, `pleased`, `calm`.
-- Every speaker must be in that panel's cast, and each gets one balloon per panel — a panel where Reginald speaks twice is one balloon with both sentences. `count` (1–6) sets the number of pests in `garden-pests` and is ignored elsewhere.
-- Words are short. A balloon is one sentence, roughly 90 characters at most; a caption, two short sentences. A panel with two balloons takes at most a one-line caption. The panels are small and the lettering is what makes them read as a comic rather than a page of prose.
+- Exactly three panels. Each has a `scene`, a `cast` of one or two, an optional `caption`, and up to two balloons in `say`, in reading order. Whoever speaks first is drawn on the left, and the second of two faces the first, so order `say`, not `cast`. A `close` or `dramatic` shot holds one cast member.
+- Cast: `reginald`, `gardener`, `cook`, `postmaster`, `under-butler`, `cat`. An unknown mood, pose, fx, style, shot or time is refused by name.
+- Every speaker must be in that panel's cast, and each gets one balloon per panel — a panel where Reginald speaks twice is one balloon with both sentences. `count` sets the pests in `garden-pests` (1–6) and the height of the parcel pile in `post-room` (4–9).
+- Words are short. A balloon is one sentence, ideally under 60 characters and never past 90; a caption, one short line. A panel with two balloons takes no caption. Fewer words, more acting: if a pose or fx can say it, cut the words.
 - `title` and `date` together stay within 74 characters; `stats` is one line of at most 75: `{N} repos * {gold} Gold * {top concern stat} * {ci}`.
 
 ## Scenes — the day's headline (data-driven)
@@ -140,9 +178,9 @@ Choose the headline scene for panel 2 by ranking the day's signals top-down and 
 | 7        | `fireside`    | by the fire                     | all clear (all Gold, zero acute concerns, every scanner read) | none           | pleased   |
 | 7        | `garden-clear`| the garden, after rain          | all clear — alternate calm scene                     | none           | pleased   |
 
-The `study` (the evening study, a lamp and a decanter) belongs to the debrief.
+The `study` (the evening study, a lamp and a decanter) belongs to the debrief. Two more rooms are free to use in any panel the story needs them: the `cellar` (casks and the good stuff: celebrations, a new Gold, a release shipped) and the `hallway` (a grandfather clock and an unclaimed umbrella: anything late, waiting or overdue, such as a release advice `wait`, a stale PR, the Monday post).
 
-For the two all-clear scenes (`fireside`, `garden-clear`), pick the one that is NOT `PRIOR.lastScene`, so two calm mornings in a row don't show the same backdrop. When a lower-priority concern is also present (say a pest-ridden garden and a heaving post room), panel 3 may visit it with its co-star before Reginald's last word.
+For the two all-clear scenes (`fireside`, `garden-clear`), pick the one that is NOT `PRIOR.lastScene`, so two calm mornings in a row don't show the same backdrop. When a lower-priority concern is also present (say a pest-ridden garden and a heaving post room), panel 3 may visit it with its co-star before Reginald's last word. The table fixes panel 2's scene, co-star and Reginald's *starting* mood; how they act within it (pose, fx, shot, a different mood for the reaction) is yours to direct.
 
 ## Mourning
 
@@ -175,7 +213,7 @@ JSON
 node "$SKILL_DIR/../../scripts/render-comic.js" "$COMIC"
 ```
 
-It exits 1 naming any panel with an unknown scene, cast member or speaker; fix the script and run it again. On success, output its stdout verbatim inside one fenced code block and nothing else. If neither the tool nor the script exists (a checkout from before the renderer), give Reginald's lines as plain prose, signed "-- Reginald", and let the almanac line explain why.
+It exits 1 naming any panel with an unknown scene, cast member or speaker; fix the script and run it again. The ASCII strip draws the acting plainly (shots, poses and fx are the pixel mod's), so the words must carry the joke on their own there. On success, output its stdout verbatim inside one fenced code block and nothing else. If neither the tool nor the script exists (a checkout from before the renderer), give Reginald's lines as plain prose, signed "-- Reginald", and let the almanac line explain why.
 
 ## Briefing mode — data and composition
 
@@ -189,7 +227,7 @@ Fetch the data:
 4. Call MCP tool `get_campaign_status` (no arguments) only if surfacing campaign progress in the sign-off.
 5. Run the local-state bash block below to capture working-tree state across `REPO_BUTLER_PROJECTS_DIRS`, used for a single working-state observation when the day is calm.
 
-If any MCP call fails or returns empty, give the no-data line and stop. If the most recent weekly aggregate's `timestamp` (or the MCP `staleness.data_age_hours`) is 3+ days stale, put the dumbwaiter line in panel 1's caption.
+If any MCP call fails or returns empty, give the no-data line and stop. If the most recent weekly aggregate's `timestamp` (or the MCP `staleness.data_age_hours`) is 3+ days stale, put the dumbwaiter line in the `footnote`.
 
 ```bash
 export REPO_BUTLER_PROJECTS_DIRS
@@ -207,23 +245,21 @@ Write the script:
 - Pick the headline scene from the table. Concerns come from `vulns.critical+high > 0`, `codeScanning.critical+high > 0`, `secretScanning.count > 0`, `ciPassRate < 0.7`, `open_issues ≥ 10`, missing `license`, plus governance standards gaps and policy drift.
 - An unread scanner (`{ "unreadable": true }`) is never clean and never a pest: it neither triggers `garden-pests` nor lets the day be all-clear, and Reginald does not say the garden is clear of pests while one went unread. Name it plainly instead ("the gardener could not get into the code-scanning shed at bonnie-wee-plot, sir"). A repo with `tier_provisional: true` is unconfirmed, not demoted: it is not "sub-Gold" for the scene table, it counts as neither Gold nor below in the stat line (add `* {n} unconfirmed` when there are any), and no balloon calls it Silver.
 - Every balloon about a concern names the real signal — repo names and counts — e.g. the gardener "has found three pests in teams-for-linux, sir." The Doric word goes only in `garden-pests`/`storm` (dreich) or a calm scene (braw).
-- Panel 1's caption opens with the continuity delta if present ("Since your last briefing, sir, …"), then the streak or saga line. On Mondays with open issues > 0, the postmaster's tardiness belongs in whichever panel he appears in, or in panel 3's last word. On 25 January Reginald opens with "A guid Burns Night to ye, sir."; on 31 December "Hogmanay greetings, sir."
+- Panel 1 opens with the continuity delta if present ("Since your last briefing, sir, …"), then the streak or saga line. On Mondays with open issues > 0, the postmaster's tardiness belongs in whichever panel he appears in, or in panel 3's last word. On 25 January Reginald opens with "A guid Burns Night to ye, sir."; on 31 December "Hogmanay greetings, sir."
 - On a calm day, fold one working-state observation into panel 3 from the local audit. When any finding is `atRisk`, use "a forgotten parcel in the hallway, sir", naming the repo. When there are prunable worktrees, use "N rooms want airing, sir", with N as the total and a pointer to `/repo-butler-apply`. When the output parsed as `[]`, use "the study is in impeccable order, sir". Never claim the study is in order while any finding is `atRisk` or has a non-empty `unread`; an unread repo is unchecked, not tidy.
 - Release advice comes from the `release-advice` findings in the governance ledger, one per open release PR. Say one line per repo whose `verdict` is `release-now`, `good-moment` or `breaking`, quoting its `reason` as written, and name a `wait` only with its forecast ("two features queued at teams-for-linux, sir; a good moment in four days"). Never mention a `quiet` verdict, and never present an open release PR as overdue: it is meant to stay open. When a finding's `since` date is before today the verdict is not news, so fold all such repos into one short clause ("still a good moment at repo-butler, since the 18th") instead of repeating each sentence. If a finding carries `lifecycle`, add its fact once, plainly ("v2.31.0 has been a pre-release for five days, sir"). The drafted note is never shown here; `/repo-butler-apply` handles it.
-- Panel 3's last balloon is the sign-off: pick exactly ONE from this pool of eight (do not invent more):
+- Panel 3 is the punchline (see The script). Reginald's sign-off rides on it, and it should grow out of today's joke rather than be bolted on: a beetle in repo-butler ends with him reaching for the bug spray himself; a heaving post room ends with Pettigrew vanishing under the pile. Write it fresh each day in his voice. These are his habits, to vary rather than recite, and never one that appears in `PRIOR.recent`:
 
-1. "Will that be all, sir?"
-2. "Shall I draw a bath while you triage?"
-3. "I've taken the liberty of pressing your commits."
-4. "I shall prepare the tea. Earl Grey, as befits a Silver-tier morning."
-5. "Very good, sir. I shall be in the pantry, rebasing."
-6. "A dram of Speyside, sir, in honour of the Gold tier."
-7. "Lapsang for the lookouts, sir — a watchful brew."
-8. "If I may say so, sir, a most productive sprint."
+  - "Will that be all, sir?" (said while something visibly is not all)
+  - "Shall I draw a bath while you triage?"
+  - "I've taken the liberty of pressing your commits."
+  - "Very good, sir. I shall be in the pantry, rebasing."
+  - "Lapsang for the lookouts, sir — a watchful brew."
+  - "If I may say so, sir, a most productive sprint."
 
-Whisky entries (5–6) win ties when ≥1 Gold-tier change today; tea entries (4, 7) for routine mornings.
+  Whisky (Speyside or Islay, `dram`, the `cellar`) for a Gold-tier change or a celebration; tea (Earl Grey, Lapsang, builder's brew, `teacup` or `tray`) for routine mornings.
 
-Draw the strip, then write the state file (`$SCENE` = panel 2's scene; `$REPO_TIERS` = current per-repo tiers).
+Draw the strip, then write the state file (`$SCENE` = panel 2's scene; `$REPO_TIERS` = current per-repo tiers; `$RECENT` = today's gag and closing line, then the first four of `PRIOR.recent`).
 
 ## Debrief mode — data and composition
 
@@ -285,24 +321,22 @@ for repo in $PORTFOLIO; do
 done
 ```
 
-If no sessions, no commits, and no PR/MR activity, the whole strip is a quiet one: three panels in the study and by the fire, Reginald `calm`, and the line "A most tranquil day, sir. Not a single commit disturbed the silence."
+If no sessions, no commits, and no PR/MR activity, the whole strip is a quiet one: the study and the fire, Reginald `calm` or `sleepy`, Haggis welcome, and the line "A most tranquil day, sir. Not a single commit disturbed the silence."
 
 Write the script:
 
 - Panel 1 (the `study`, Reginald `pleased` for a productive day, `calm` for a quiet one) reports: "You had {n} session(s) today across {r} repo(s), spanning roughly {m} minutes." Long days (>4h) impress him; quiet ones (<30m) get gentle understatement.
 - Panel 2 carries the totals — "{c} commits, {pm} PRs merged, {po} opened, {pc} closed" — and names the top one-to-three repos by today's commit count. If any PRs merged today had zero reviews, Reginald's balloon opens with a single `*ahem*`. Reginald notices patterns: many subagents → "you delegated liberally, sir."
-- Panel 3 is the sign-off: pick exactly ONE from this pool of eight:
+- Panel 3 is the punchline, built from the day's work: a day of many merges might end in the `cellar` with a `dram` and Haggis asleep on the merged PRs; a day of rebasing might end with Reginald `exasperated` and a `facepalm`. His habits, to vary rather than recite:
 
-1. "A most productive day, sir. I shall press your commits."
-2. "The repositories are well-tended, sir. Shall I draw a bath?"
-3. "I note several branches remain in flight, sir. Tomorrow's concern, perhaps."
-4. "If I may say so, sir — that was rather a lot of rebasing."
-5. "The estate prospers under your stewardship, sir."
-6. "An Islay dram, sir, for a day well-merged."
-7. "Builder's brew, sir — earned and unfussy."
-8. "The automated staff have been busy, sir."
+  - "A most productive day, sir. I shall press your commits."
+  - "I note several branches remain in flight, sir. Tomorrow's concern, perhaps."
+  - "If I may say so, sir — that was rather a lot of rebasing."
+  - "The automated staff have been busy, sir."
+  - "An Islay dram, sir, for a day well-merged." (celebratory days: several PRs merged)
+  - "Builder's brew, sir — earned and unfussy." (routine ones)
 
-Whisky (6) for celebratory days (multiple PRs merged); tea (7) for routine ones.
+  The debrief does not read or write the state file, so vary these by the day's facts rather than by memory.
 
 ## Failure-mode lines
 
@@ -311,10 +345,10 @@ These are said, not drawn — give the line alone, signed "-- Reginald":
 - No data on disk: "The household is not yet in residence, sir; I shall lay the fires and await your instruction."
 - Owner unresolved: "We have not been introduced, sir. Shall I draw up the portfolio?"
 
-These two are drawn, as panel 1's caption, and the briefing carries on:
+These two are drawn, as the strip's `footnote`, and the briefing carries on:
 
 - Pipeline 3+ days stale: "Forgive me — the dumbwaiter has been stuck since Tuesday."
-- Skill not current: "I am working from last week's almanac, sir — {$ALMANAC}." Never in place of the briefing; a stale skill still reports the portfolio it can see.
+- Skill not current: "Reginald's note: the almanac - {$ALMANAC}." Never in place of the briefing; a stale skill still reports the portfolio it can see.
 
 ## Output
 

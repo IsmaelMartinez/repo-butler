@@ -19,6 +19,11 @@ export const MOODS = {
   observant: 'o o',
   pleased: '^ ^',
   calm: '- -',
+  alarmed: 'O O',
+  smug: '= =',
+  exasperated: '@ @',
+  sleepy: 'u u',
+  triumphant: '* *',
 };
 
 // Sprites are drawn with `{E}` (three columns) where the eyes go. Leading and
@@ -85,6 +90,16 @@ const SPRITES = {
    |___|
    _| |_`,
   },
+};
+
+// Haggis, the household cat. Nobody's employee.
+SPRITES.cat = {
+  head: 2,
+  art: String.raw`
+ /\_/\
+( {E} )
+ > ^ <  ~
+(_____)/`,
 };
 
 const ART = {
@@ -170,6 +185,21 @@ _|_|_`,
 (|____|)
  |    |
  '    '`,
+  casks: String.raw`
+  .--.  .--.
+ ( () )( () )
+  '--'  '--'
+   .--.
+  ( () )
+   '--'`,
+  clock: String.raw`
+ .---.
+ | o |
+ |/  |
+ |   |
+ | | |
+ |_|_|
+ [___]`,
   desk: String.raw`
    ___
   /   \     _
@@ -193,6 +223,8 @@ const SCENES = {
   'morning-room': { ground: '=~', props: [['window', 3], ['teatable']] },
   fireside: { ground: '=~', props: [['fireplace'], ['armchair']] },
   study: { ground: '=~', props: [['desk']] },
+  cellar: { ground: '_.', props: [['casks'], ['candle', 4]] },
+  hallway: { ground: '=:', props: [['clock'], ['window', 3]] },
 };
 
 export const SCENE_IDS = Object.keys(SCENES);
@@ -393,6 +425,17 @@ function renderPanel(panel, w, label, problems) {
     y = bottom + 1;
   }
 
+  // A sound effect, in a burst of asterisks, where the canvas is still clear.
+  const sfx = toAscii(panel.sfx ?? '').toUpperCase();
+  if (sfx.length > 12) problems.push(`${label}: the sfx is ${sfx.length} chars; keep it to 12`);
+  else if (sfx) {
+    const art = [' ' + '*'.repeat(sfx.length + 2) + ' ', '* ' + sfx + ' *', ' ' + '*'.repeat(sfx.length + 2) + ' '];
+    const xs = [w - art[0].length - 2, Math.floor((w - art[0].length) / 2), castRight + 2];
+    placeSfx: for (let top = y; top <= ground - 3; top++) {
+      for (const x of xs) if (x > 0 && blit(c, x, top, art, { onlyClear: true })) break placeSfx;
+    }
+  }
+
   for (const name of scene.sky ?? []) {
     const art = toLines(ART[name]);
     blit(c, w - art.width - 2, 1, art.lines, { onlyClear: true });
@@ -401,8 +444,11 @@ function renderPanel(panel, w, label, problems) {
   return c.map(r => r.join(''));
 }
 
-// spec: { title, date, mourning?, panels: [p1, p2, p3], stats }
-// panel: { scene, caption?, count?, cast: [{ who, mood }], say: [{ who, text }] }
+// spec: { title, date, mourning?, time?, footnote?, panels: [p1, p2, p3], stats }
+// panel: { scene, caption?, count?, shot?, time?, sfx?, cast: [{ who, mood, pose?, fx? }],
+//          say: [{ who, text, style? }] }
+// Shots, poses, fx, balloon styles and time are the pixel mod's acting; the
+// ASCII strip accepts them and draws the panel plainly, so one script serves both.
 // Returns { text, problems }. A non-empty `problems` means the strip is not
 // fit to show: the caller should shorten or fix the spec and render again.
 export function renderComic(spec) {
@@ -433,5 +479,8 @@ export function renderComic(spec) {
   out.push(rule('-'), row(' ' + stats.padEnd(inner - 1)), rule(heavy));
   const sig = '-- Reginald';
   out.push(' '.repeat(W - sig.length - 1) + sig);
+  const footnote = toAscii(spec?.footnote);
+  if (footnote.length > 160) problems.push(`footnote is ${footnote.length} chars; keep it to 160`);
+  else if (footnote) out.push(...wrap(footnote, W));
   return { text: out.join('\n'), problems };
 }
