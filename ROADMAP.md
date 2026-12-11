@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-06
+**Last Updated:** 2026-12-09
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -59,9 +59,7 @@ Section-edit mode (PR #231, May 2026) is worth calling out separately, as the me
 
 **2026-09** — 18 entries (#391, #396, #398, #400, #405, #419, #431, #432, #434, #436, #437, #443, #444, #445, #446, #448, #450, #451, #453, #455, #456, #458, #465, #466, #467, #468, #469, #470). Full details in git history.
 
-**2026-10** — 11 entries (#423, #452, #471, #472, #474, #476, #479, #480, #482, #484, #485, #486, #488, #489, #491, #492, #493). Full details in git history.
-
-Roadmap Next Up documentation aligned with active simplification planning 2026-10-08 (PR #495). Brings the "Next Up" roadmap entry for the simplification pass up to date, ensuring the public-facing planning documentation accurately reflects current project status before executing the next phase of development.
+**2026-10** — 12 entries (#423, #452, #471, #472, #474, #476, #479, #480, #482, #484, #485, #486, #488, #489, #491, #492, #493, #495). Full details in git history.
 
 Evidence-based fix in flight and stuck security PR governance shipped 2026-10-15 (PR #499). Enhances governance logic to detect stuck security PRs and track evidence for fixes in flight, supporting multi-copy vulnerability verification across the repository tree.
 
@@ -78,6 +76,14 @@ Security review hardening shipped 2026-11-22 (PR #515). Addresses validator bypa
 Release advisor replaces the release-pending detector shipped 2026-12-02 (PR #514). Upgrades the governance and internal agent mechanics, enhancing how the agent evaluates release readiness in alignment with its continuous roadmap planning mandate.
 
 Routing table, shared track record, and per-cause work orders shipped 2026-12-03 (PR #518). Implements Phase 3 of ADR-016, advancing the factory routing capabilities for the agent's internal mechanics and owner-move handling.
+
+Manifest schema, committed public manifest, and loader (ADR-017) shipped 2026-12-09 (PR #524). Establishes a foundational workstation manifest schema alongside a public loader to codify workstation configuration.
+
+Strict Content-Security-Policy for generated reports shipped 2026-12-09 (PR #526). Enhances the security posture of generated HTML reports by enforcing a strict CSP.
+
+ADR-018 privacy boundaries shipped 2026-12-09 (PR #525). Codifies privacy boundaries ensuring private data is rendered only on demand, behind owner auth, and never at rest.
+
+Render-api facade for the private view shipped 2026-12-09 (PR #527). Introduces a dedicated render facade backed by ADR-018 to encapsulate and clarify the rendering logic for private repository views.
 
 ---
 
