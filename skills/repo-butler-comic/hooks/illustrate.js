@@ -2,15 +2,21 @@
 // that show real images (Ghostty, kitty, iTerm2 3.5+).
 //
 // Pure: no engine, no I/O. It reads the same script as art.js (the block-pixel
-// renderer, kept for terminals without images) and paints each panel as RGBA:
-// every shape is a signed-distance function, so edges are anti-aliased,
-// outlines are exact, a close-up is a scale rather than doubled pixels, and
-// light is gradients and soft glows. Lettering comes from a glyph atlas
-// rendered from Inter (font.js). Layout problems are reported in art.js's
-// words, so the model meets one vocabulary whichever renderer draws.
+// renderer, kept for terminals without images) and paints each panel as RGBA.
+// The household and its rooms are pictures: sprites and backdrops from
+// ../assets (drawn by a local image model, indexed in sprite-index.js), which
+// the caller reads and hands in as `pictures`. Balloons, captions, sound
+// effects, marks and light are painted over them as signed-distance shapes,
+// so their edges are anti-aliased; lettering comes from a glyph atlas
+// rendered from Inter (font.js). A picture that was not handed in is drawn
+// instead, by the shape painters this file started with, in the same place:
+// layout never depends on which, so checkStrip needs no pictures. Layout
+// problems are reported in art.js's words, so the model meets one vocabulary
+// whichever renderer draws.
 
 import { ATLAS, FACES } from './font.js';
 import { BALLOON_STYLES, CAST_IDS, FX, MOODS, POSES, SCENE_IDS, SHOTS, TIMES, toPlain } from './art.js';
+import { BACKDROPS, SPRITES, STATURE } from './sprite-index.js';
 
 export const PANEL_W = 360;
 export const PANEL_H = 432;
@@ -1458,6 +1464,104 @@ function paintSfx(c, text, cx, cy) {
   return [cx - rx * 1.2, cy - ry * 1.2, cx + rx * 1.2, cy + ry * 1.2];
 }
 
+// ---- pictures -------------------------------------------------------------
+
+// A pose has a sprite of its own; standing, the moods that move more than the
+// face have one too, and the rest stand as they are.
+const MOOD_SPRITES = { worried: 'worried', alarmed: 'alarmed', smug: 'smug', exasperated: 'exasperated', sleepy: 'sleepy', triumphant: 'cheer' };
+
+function spriteName(who, mood, pose) {
+  const name = `${who}-${pose !== 'stand' ? pose : MOOD_SPRITES[mood] ?? 'stand'}`;
+  return SPRITES[name] ? name : SPRITES[`${who}-stand`] ? `${who}-stand` : null;
+}
+
+const spritePath = (name) => `assets/cast/${name}.png`;
+const backdropPath = (scene) => `assets/bg/${scene}.png`;
+
+// The picture files a script draws from, as paths inside the mod's folder.
+// The caller reads and decodes them (png.js) and passes them back keyed by
+// these paths; any it leaves out is drawn as shapes instead.
+export function picturesFor(spec) {
+  const paths = new Set();
+  for (const panel of Array.isArray(spec?.panels) ? spec.panels.slice(0, 3) : []) {
+    if (BACKDROPS[panel?.scene]) paths.add(backdropPath(panel.scene));
+    for (const m of Array.isArray(panel?.cast) ? panel.cast : []) {
+      const name = spriteName(m?.who, MOODS.includes(m?.mood) ? m.mood : 'neutral', POSES.includes(m?.pose) ? m.pose : 'stand');
+      if (name) paths.add(spritePath(name));
+    }
+  }
+  return [...paths];
+}
+
+// A picture is used only when it is the one the index describes.
+function picture(pictures, path, [width, height]) {
+  const pic = pictures?.[path];
+  return pic && pic.width === width && pic.height === height && pic.rgba?.length === width * height * 4 ? pic : null;
+}
+
+// A backdrop is wider than a panel, so each panel shows its own stretch of the room.
+function paintBackdrop(c, pic, pan) {
+  if (dry) return;
+  const x0 = Math.round(clamp(pan, 0, 1) * Math.max(0, pic.width - W));
+  for (let y = 0; y < H; y++) {
+    const sy = Math.min(y, pic.height - 1);
+    for (let x = 0; x < W; x++) {
+      const k = (sy * pic.width + Math.min(x0 + x, pic.width - 1)) * 4;
+      const i = (y * W + x) * 3;
+      c.px[i] = pic.rgba[k];
+      c.px[i + 1] = pic.rgba[k + 1];
+      c.px[i + 2] = pic.rgba[k + 2];
+    }
+  }
+}
+
+// Paint a sprite at `scale`, its centre line on `x` and its crown on `top`,
+// mirrored when `flip` is set so the figure faces the other way.
+function paintSprite(c, pic, [width, , centre, crown], x, top, scale, flip) {
+  if (dry) return;
+  const left = x - (flip ? width - centre : centre) * scale;
+  const up = top - crown * scale;
+  const { width: sw, height: sh, rgba } = pic;
+  const x0 = Math.max(0, Math.floor(left));
+  const x1 = Math.min(W, Math.ceil(left + sw * scale));
+  const y0 = Math.max(0, Math.floor(up));
+  const y1 = Math.min(H, Math.ceil(up + sh * scale));
+  for (let y = y0; y < y1; y++) {
+    const fy = (y + 0.5 - up) / scale - 0.5;
+    const ya = Math.floor(fy);
+    const ty = fy - ya;
+    for (let px = x0; px < x1; px++) {
+      const across = (px + 0.5 - left) / scale - 0.5;
+      const fx = flip ? sw - 1 - across : across;
+      const xa = Math.floor(fx);
+      const tx = fx - xa;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let j = 0; j < 2; j++) {
+        const sy = ya + j;
+        if (sy < 0 || sy >= sh) continue;
+        for (let i = 0; i < 2; i++) {
+          const sx = xa + i;
+          if (sx < 0 || sx >= sw) continue;
+          const k = (sy * sw + sx) * 4;
+          const wgt = (i ? tx : 1 - tx) * (j ? ty : 1 - ty) * rgba[k + 3] / 255;
+          r += rgba[k] * wgt;
+          g += rgba[k + 1] * wgt;
+          b += rgba[k + 2] * wgt;
+          a += wgt;
+        }
+      }
+      if (a <= 0.004) continue;
+      const o = (y * W + px) * 3;
+      c.px[o] = r + c.px[o] * (1 - a);
+      c.px[o + 1] = g + c.px[o + 1] * (1 - a);
+      c.px[o + 2] = b + c.px[o + 2] * (1 - a);
+    }
+  }
+}
+
 // ---- panel ----------------------------------------------------------------
 
 function speakingOrder(panel) {
@@ -1486,7 +1590,9 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
   const time = TIMES.includes(panel?.time) ? panel.time : TIMES.includes(opts.time) ? opts.time : 'day';
   const shot = SHOTS.includes(panel?.shot) ? panel.shot : 'wide';
   const rand = rng(hashString(`${opts.seed ?? ''}|${label}|${panel?.scene}`));
-  (painter ?? SCENES.fireside)(c, { count: Number(panel?.count) || undefined, time, rand, burning: true });
+  const backdrop = painter && BACKDROPS[panel.scene] ? picture(opts.pictures, backdropPath(panel.scene), BACKDROPS[panel.scene]) : null;
+  if (backdrop) paintBackdrop(c, backdrop, rng(hashString(`${opts.seed ?? ''}|${label}|${panel.scene}|pan`))());
+  else (painter ?? SCENES.fireside)(c, { count: Number(panel?.count) || undefined, time, rand, burning: true });
 
   const cast = speakingOrder(panel).filter(m => CAST_IDS.includes(m?.who)).slice(0, 2);
   const two = cast.length === 2;
@@ -1517,13 +1623,19 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
       drawCat(p, mood, 'sitting');
       top = base - 86 * s;
     } else {
-      drawPerson(p, m.who, mood, pose);
       top = base + PEOPLE[m.who].top * s;
+      const name = spriteName(m.who, mood, pose);
+      const sprite = name && picture(opts.pictures, spritePath(name), SPRITES[name]);
+      // The sprite stands where the drawn figure would: same crown, same
+      // centre line, the same height from crown to sole.
+      if (sprite) paintSprite(c, sprite, SPRITES[name], x, top, (closeUp ? 2.6 : STAGE) * -PEOPLE.reginald.top / STATURE, flip);
+      else drawPerson(p, m.who, mood, pose);
     }
     placed.push({ who: m.who, x, top: Math.max(top, 6), s, fx: FX.includes(m.fx) ? m.fx : undefined });
   });
 
-  if (panel?.scene === 'garden-pests' && !closeUp) {
+  // The painted garden is already overrun; the drawn one gets its pests here.
+  if (panel?.scene === 'garden-pests' && !closeUp && !backdrop) {
     const n = clamp(Number(panel?.count) || 3, 1, 6);
     const spots = [[320, FLOOR + 14], [40, FLOOR + 22], [200, FLOOR + 10], [150, FLOOR + 26], [300, FLOOR - 70], [250, FLOOR - 92]];
     for (let i = 0; i < n; i++) pest(c, spots[i][0], spots[i][1], 1.1);
@@ -1613,14 +1725,14 @@ const CAT_CAMEOS = ['sleeping', 'sitting', 'stalking'];
 
 // The same cameo draw as art.js, from the same seed, so both renderers agree
 // on whether Haggis is in today's strip and where.
-export function illustrateStrip(spec) {
+export function illustrateStrip(spec, pictures) {
   const panels = Array.isArray(spec?.panels) ? spec.panels.slice(0, 3) : [];
   const seed = `${toPlain(spec?.date)}|${toPlain(spec?.title)}`;
   const r = rng(hashString(seed));
   const castsCat = panels.some(p => Array.isArray(p?.cast) && p.cast.some(m => m?.who === 'cat'));
   const cameoPanel = !castsCat && r() < 0.55 ? Math.floor(r() * 3) : -1;
   const cameo = CAT_CAMEOS[Math.floor(r() * CAT_CAMEOS.length)];
-  const painted = panels.map((p, i) => illustratePanel(p, `panel ${i + 1}`, { time: spec?.time, seed, mourning: spec?.mourning === true, cameo: i === cameoPanel ? cameo : undefined }));
+  const painted = panels.map((p, i) => illustratePanel(p, `panel ${i + 1}`, { time: spec?.time, seed, mourning: spec?.mourning === true, cameo: i === cameoPanel ? cameo : undefined, pictures }));
   return { panels: painted, problems: painted.flatMap(p => p.problems) };
 }
 
