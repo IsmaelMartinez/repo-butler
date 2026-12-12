@@ -6,7 +6,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BALLOON_STYLES, CAST_IDS, FX, MOODS, PANEL_COLS, PANEL_ROWS, POSES, SCENE_IDS, SHOTS, TIMES, paintPanel, paintStrip, toPlain } from '../skills/repo-butler-comic/hooks/art.js';
 import * as ascii from './comic.js';
-import { PANEL_H, PANEL_W, checkStrip, illustratePanel, illustrateStrip, measure } from '../skills/repo-butler-comic/hooks/illustrate.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
+import { PANEL_H, PANEL_W, checkStrip, illustratePanel, illustrateStrip, measure, picturesFor } from '../skills/repo-butler-comic/hooks/illustrate.js';
+import { decodePng, inflate } from '../skills/repo-butler-comic/hooks/png.js';
+import { BACKDROPS, SPRITES, SPRITE_KEYS, STATURE } from '../skills/repo-butler-comic/hooks/sprite-index.js';
 import { ATLAS, FACES } from '../skills/repo-butler-comic/hooks/font.js';
 
 const panel = (over = {}) => ({
@@ -359,5 +363,109 @@ describe('illustrate', () => {
       for (let c = 32; c < 127; c++) assert.ok(FACES[face].glyphs[String.fromCharCode(c)], `${face} ${c}`);
     }
     assert.ok(measure('body', 'Reginald') > measure('body', 'R'));
+  });
+});
+
+// The household's sprites and backdrops: PNG files beside the mod, decoded
+// by the mod's own inflater, indexed by a generated module.
+describe('pictures', () => {
+  const MOD = new URL('../skills/repo-butler-comic/', import.meta.url);
+  const read = (path) => decodePng(new Uint8Array(readFileSync(new URL(path, MOD))));
+  const load = (spec) => Object.fromEntries(picturesFor(spec).map(path => [path, read(path)]));
+  const strip = (panels) => ({ title: 'The Daily Butler Briefing', date: '12 December 2026', panels, stats: '10 repos' });
+  const staff = CAST_IDS.filter(who => who !== 'cat');
+
+  it('inflates what zlib deflates, at every level, and refuses damage', () => {
+    const data = new Uint8Array(70000);
+    for (let i = 0; i < data.length; i++) data[i] = i % 7 === 0 ? (i * 31) & 255 : (i >> 6) & 255;
+    for (const level of [0, 1, 6, 9]) {
+      assert.deepEqual(inflate(new Uint8Array(deflateSync(data, { level })), data.length), data, `level ${level}`);
+    }
+    const packed = new Uint8Array(deflateSync(data));
+    assert.throws(() => inflate(packed.subarray(0, packed.length >> 1), data.length), /png:/);
+    assert.throws(() => inflate(packed, data.length - 1), /png:/);
+    assert.throws(() => inflate(packed, data.length + 1), /png:/);
+  });
+
+  it('refuses bytes that are not a PNG it reads', () => {
+    assert.throws(() => decodePng(new Uint8Array(64)), /not a PNG/);
+    assert.throws(() => decodePng('assets/bg/study.png'), /not a PNG/);
+    const whole = new Uint8Array(readFileSync(new URL('assets/bg/study.png', MOD)));
+    assert.throws(() => decodePng(whole.subarray(0, whole.length >> 1)), /png:/);
+  });
+
+  it('holds a sprite for every member of staff in every pose, and a backdrop for every scene', () => {
+    for (const who of staff) for (const key of SPRITE_KEYS) assert.ok(SPRITES[`${who}-${key}`], `${who}-${key}`);
+    for (const pose of POSES) assert.ok(SPRITE_KEYS.includes(pose), pose);
+    assert.deepEqual(Object.keys(BACKDROPS).sort(), [...SCENE_IDS].sort());
+  });
+
+  it('keeps the files and the index in step', () => {
+    const files = (dir) => readdirSync(new URL(`assets/${dir}/`, MOD)).map(f => f.replace(/\.png$/, '')).sort();
+    assert.deepEqual(files('cast'), Object.keys(SPRITES).sort());
+    assert.deepEqual(files('bg'), Object.keys(BACKDROPS).sort());
+    for (const [name, [width, height, centre, crown]] of Object.entries(SPRITES)) {
+      const pic = read(`assets/cast/${name}.png`);
+      assert.deepEqual([pic.width, pic.height], [width, height], name);
+      assert.ok(centre > 0 && centre < width && crown >= 0 && height - crown <= STATURE + 2, name);
+      // a cut-out: clear at the corners, solid somewhere
+      assert.equal(pic.rgba[3], 0, name);
+      assert.ok(pic.rgba.some((v, i) => i % 4 === 3 && v === 255), name);
+    }
+    for (const [scene, [width, height]] of Object.entries(BACKDROPS)) {
+      const pic = read(`assets/bg/${scene}.png`);
+      assert.deepEqual([pic.width, pic.height], [width, height], scene);
+      assert.ok(width >= PANEL_W && height === PANEL_H, scene);
+    }
+  });
+
+  it('names the pictures a script draws from, once each, and none for the cat', () => {
+    const spec = strip([
+      panel({ scene: 'kitchen', cast: [{ who: 'cook', mood: 'triumphant' }, { who: 'reginald', pose: 'dram', mood: 'sleepy' }] }),
+      panel({ scene: 'kitchen', cast: [{ who: 'cook', pose: 'cheer' }, { who: 'cat' }] }),
+      panel({ scene: 'ballroom', cast: [{ who: 'footman' }, { who: 'gardener', mood: 'calm', pose: 'juggle' }] }),
+    ]);
+    assert.deepEqual(picturesFor(spec).sort(), ['assets/bg/kitchen.png', 'assets/cast/cook-cheer.png', 'assets/cast/gardener-stand.png', 'assets/cast/reginald-dram.png']);
+    assert.deepEqual(picturesFor(null), []);
+  });
+
+  it('paints the pictures it is handed and draws the rest, with the same layout either way', () => {
+    const spec = strip([
+      panel({ scene: 'garden-pests', count: 6, time: 'night', sfx: 'SNIP!', cast: [{ who: 'gardener', mood: 'alarmed', pose: 'point', fx: 'sweat' }, { who: 'reginald', mood: 'worried' }],
+        say: [{ who: 'gardener', text: 'Three pests in the website bed!' }, { who: 'reginald', text: 'Dreich.' }] }),
+      panel({ scene: 'kitchen', shot: 'dramatic', cast: [{ who: 'cook', mood: 'exasperated' }], say: [{ who: 'cook', text: 'Red again!', style: 'shout' }] }),
+      panel({ scene: 'cellar', cast: [{ who: 'reginald', mood: 'smug', pose: 'dram' }, { who: 'cat', mood: 'smug' }], say: [{ who: 'reginald', text: 'All Gold.' }] }),
+    ]);
+    const pictures = load(spec);
+    const drawn = illustrateStrip(spec);
+    const painted = illustrateStrip(spec, pictures);
+    assert.deepEqual(painted.problems, []);
+    assert.deepEqual(drawn.problems, []);
+    painted.panels.forEach((p, i) => {
+      assert.equal(p.rgba.length, PANEL_W * PANEL_H * 4);
+      for (let k = 3; k < p.rgba.length; k += 4) assert.equal(p.rgba[k], 255);
+      assert.notDeepEqual(p.rgba, drawn.panels[i].rgba, `panel ${i + 1}`);
+    });
+    assert.deepEqual(illustrateStrip(spec, pictures).panels[0].rgba, painted.panels[0].rgba);
+    // one picture short: that figure is drawn, the room is still painted
+    const { 'assets/cast/cook-exasperated.png': _, ...rest } = pictures;
+    const partial = illustrateStrip(spec, rest);
+    assert.deepEqual(partial.problems, []);
+    assert.notDeepEqual(partial.panels[1].rgba, painted.panels[1].rgba);
+    assert.notDeepEqual(partial.panels[1].rgba, drawn.panels[1].rgba);
+    assert.deepEqual(partial.panels[0].rgba, painted.panels[0].rgba);
+  });
+
+  it('ignores a picture that is not the one the index describes', () => {
+    const spec = strip([panel({ scene: 'study' }), panel(), panel()]);
+    const wrong = { width: 4, height: 4, rgba: new Uint8Array(64).fill(255) };
+    const bad = Object.fromEntries(picturesFor(spec).map(path => [path, wrong]));
+    assert.deepEqual(illustrateStrip(spec, bad).panels[0].rgba, illustrateStrip(spec).panels[0].rgba);
+  });
+
+  it('refuses the same words with pictures as without, so the check needs none', () => {
+    const long = strip([panel({ say: [{ who: 'reginald', text: 'Sir, '.repeat(80) }] }), panel(), panel()]);
+    assert.deepEqual(illustrateStrip(long, load(long)).problems, checkStrip(long));
+    assert.match(checkStrip(long).join(), /panel 1: the words are too tall/);
   });
 });

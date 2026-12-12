@@ -1,6 +1,7 @@
-// repo-butler-comic — draws Reginald's briefing as a comic strip: a smooth
-// illustration (illustrate.js) on terminals that show images (Ghostty, kitty),
-// and block-pixel art (art.js) everywhere else.
+// repo-butler-comic — draws Reginald's briefing as a comic strip: an
+// illustration (illustrate.js) composed from the household's sprites and
+// backdrops (../assets) on terminals that show images (Ghostty, kitty), and
+// block-pixel art (art.js) everywhere else.
 //
 // The /repo-butler skill gathers the portfolio data and writes the script (the
 // scene, cast, moods and words of three panels); this mod owns the drawing. It
@@ -9,7 +10,8 @@
 // and draws the accepted strip in place of the tool's result in the transcript.
 
 import { BALLOON_STYLES, CAST_IDS, FX, MOODS, PANEL_COLS, PANEL_ROWS, PALETTE, POSES, SCENE_IDS, SHOTS, TIMES, paintStrip } from './art.js';
-import { PANEL_H, PANEL_W, checkStrip, illustrateStrip } from './illustrate.js';
+import { PANEL_H, PANEL_W, checkStrip, illustrateStrip, picturesFor } from './illustrate.js';
+import { decodePng } from './png.js';
 
 const PLUGIN = 'repo-butler-comic';
 const NAME = 'strip';
@@ -100,13 +102,40 @@ async function detectPictures($) {
     Boolean(await $.env.get('KITTY_WINDOW_ID'));
 }
 
-// Painting a strip takes most of a second; a redraw of the same script reuses it.
+function fromBase64(base64) {
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// The sprites and backdrops a script draws from, read from the mod's own
+// folder and decoded once. One that cannot be read or decoded is left out,
+// and illustrate.js draws that figure or room as shapes instead.
+const decoded = new Map();
+async function loadPictures($, script) {
+  const pictures = {};
+  await Promise.all(picturesFor(script).map(async (path) => {
+    if (!decoded.has(path)) {
+      const pic = await $.fs.read(`${$.plugin.root}/${path}`, { as: 'bytes' })
+        .then(({ base64 }) => decodePng(fromBase64(base64)))
+        .catch(() => null);
+      if (pic) decoded.set(path, pic);
+    }
+    if (decoded.has(path)) pictures[path] = decoded.get(path);
+  }));
+  return pictures;
+}
+
+// A redraw of the same script reuses the painted panels.
 const drawn = new Map();
-function illustrated(script) {
+async function illustrated($, script) {
   const key = JSON.stringify(script);
   if (!drawn.has(key)) {
+    const pictures = await loadPictures($, script).catch(() => ({}));
     if (drawn.size > 8) drawn.delete(drawn.keys().next().value);
-    drawn.set(key, illustrateStrip(script).panels.map(p => toBase64(p.rgba)));
+    drawn.set(key, illustrateStrip(script, pictures).panels.map(p => toBase64(p.rgba)));
   }
   return drawn.get(key);
 }
@@ -191,7 +220,7 @@ async function drawPictures(h, { Box, Text, Image }, strip, script, e, $) {
   const rows = Math.max(8, Math.round(columns * ratio * (PANEL_H / PANEL_W)));
   const width = wide ? 3 * columns + 2 * gap : columns;
   const line = wide ? { width, justifyContent: 'space-between' } : { width, flexDirection: 'column' };
-  const panels = illustrated(script);
+  const panels = await illustrated($, script);
   const alt = (i) => {
     const p = script.panels?.[i] ?? {};
     return [p.caption, ...(p.say ?? []).map(s => `${s.who}: ${s.text}`)].filter(Boolean).join(' / ') || ' ';

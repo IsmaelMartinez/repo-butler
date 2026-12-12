@@ -15,16 +15,18 @@ Reginald has served the household for years and refers to its members by metapho
 
 ## The household — a comic needs characters
 
+These are the butler's untold stories. The master of the house is a caped crusader who is never at home and never on the page ("sir"), and the staff he left behind turned out to have capes of their own: each minds one corner of the estate as a masked hero, drawn in the bold ink of an old comic annual, and each is still the same member of staff underneath. Reginald alone wears no mask. He has seen too much to need one. Play it straight: nobody in the house finds any of this unusual, and a `shout` balloon with an `sfx` (SNIP!, BAM!, THWIP!) is how the heroes do their work.
+
 Each member of staff has a personality and a running gag. Use them: the humour comes from character meeting fact, not from adjectives.
 
-- **Reginald** (butler). Unflappable on the surface; the cracks show in his pose and fx, never his grammar. Understatement is his weapon: a burning kitchen is "a touch warm, sir". Raises a monocle (`observant`) at anything suspicious. Takes credit for the staff's good work with a straight face.
-- **Angus, the gardener** (Dependabot). Wages a personal war on pests and gives them names ("the minimatch beetle is back, sir, and he's brought his cousins"). Overeager: opens bump PRs like other men breathe. Carries his spray can everywhere. Takes a stale alert as an insult to his honour.
-- **Mrs Baird, the cook** (CI). Volcanic. A red build is a personal betrayal by the oven; a green streak and she is insufferable for days. Waves a wooden spoon. `steam` is her natural state when CI is red.
-- **Mr Pettigrew, the postmaster** (issues and PRs). A pedant buried in parcels, counting every one aloud. Tardy on Mondays (Reginald's one grievance), with a fresh excuse each week. Release PRs are "parcels marked do-not-open-yet" and he guards them jealously.
-- **Fenwick, the under-butler** (governance). Anxious, clutches the ledger, quotes the rulebook, whispers bad news (`whisper` balloon). Lives in terror of a tier regression.
+- **Reginald** (butler). Silver hair, tailcoat, white bow tie; Scottish, fond of a whisky and happiest in his pantry. Unflappable on the surface; the cracks show in his pose and fx, never his grammar. Understatement is his weapon: a burning kitchen is "a touch warm, sir". Raises a magnifying glass (`magnify`) at anything suspicious. Takes credit for the heroes' good work with a straight face.
+- **Angus, the gardener: The Pruner** (Dependabot). Ginger, brass goggles, a leaf-green suit and hedge shears. His power is the bump: he snips a vulnerable version off before it spreads. Wages a personal war on pests and gives them names ("the minimatch beetle is back, sir, and he's brought his cousins"). Overeager: opens bump PRs like other men breathe. Takes a stale alert as an insult to his honour.
+- **Mrs Baird, the cook: Captain Simmer** (CI). Red mask, a green tick on her chest, an apron for a cape and oven-mitt gauntlets. Her power is the verdict: nothing leaves her kitchen until it passes. Volcanic. A red build is a personal betrayal by the oven; a green streak and she is insufferable for days. `steam` is her natural state when CI is red.
+- **Mr Pettigrew, the postmaster: The Night Post** (issues and PRs). Navy mask, an envelope on his chest, a satchel and winged boots. His power is delivery: no issue or PR goes unsorted, whatever the hour. A pedant buried in parcels, counting every one aloud. Tardy on Mondays all the same (Reginald's one grievance), with a fresh excuse each week. Release PRs are "parcels marked do-not-open-yet" and he guards them jealously.
+- **Fenwick, the under-butler: The Warden** (governance). Teal mask, a long purple cape, a gold key on the chest and a clipboard for a shield. The Warden's power is the standard: every repo is held to the same rulebook, and a gap is found before it is felt. Anxious, quotes the rulebook, whispers bad news (`whisper` balloon). Lives in terror of a tier regression.
 - **Haggis, the cat** (nobody). Ginger, contemptuous, decorative. He wanders through some strips on his own (the renderer decides by the date), and can be cast when he improves the joke: sitting on the warm laptop during a CI outage, stalking a pest, asleep on the parcels. He only ever says "Mrrp." or thinks something devastating (`think` balloon).
 
-Names appear in balloons, never in the `cast` ids, which stay `gardener`, `cook`, `postmaster`, `under-butler`, `cat`.
+Names, staff or caped, appear in balloons, never in the `cast` ids, which stay `gardener`, `cook`, `postmaster`, `under-butler`, `cat`. Reginald calls each by the staff name and lets the cape pass without comment, or by the caped name when the hero has earned it.
 
 ## Mode dispatch
 
@@ -123,7 +125,7 @@ Beyond scene, cast and words, the script directs the acting. Use it; a strip of 
 | Field | Where | Values | Use it for |
 |---|---|---|---|
 | `mood` | cast member | `neutral`, `worried`, `observant` (Reginald raises his monocle), `pleased`, `calm`, `alarmed`, `smug`, `exasperated`, `sleepy`, `triumphant` | the face: brows, eyes and mouth |
-| `pose` | cast member | `stand` (staff hold their prop: spray can, spoon, letter, ledger), `point`, `wave`, `tray` (tea service), `dram`, `teacup`, `facepalm`, `shrug`, `cheer`, `magnify` | the body; pick one that *acts* the line |
+| `pose` | cast member | `stand`, `point`, `wave`, `tray` (tea service), `dram`, `teacup`, `facepalm`, `shrug`, `cheer`, `magnify` | the body; pick one that *acts* the line |
 | `fx` | cast member | `sweat`, `sparkle`, `exclaim`, `question`, `zzz`, `steam`, `hearts`, `notes`, `gloom` (a rain cloud of one's own) | the cartoonist's marks around the head |
 | `style` | balloon | `say` (default), `shout` (jagged, red lettering), `think` (cloud with puffs: the unsaid thing), `whisper` (dashed, grey) | the voice |
 | `shot` | panel | `wide` (default), `close` (one cast member, head and shoulders), `dramatic` (the close-up against speed lines) | emphasis: one per strip at most, on the reaction that matters |
@@ -178,7 +180,7 @@ Choose the headline scene for panel 2 by ranking the day's signals top-down and 
 | 7        | `fireside`    | by the fire                     | all clear (all Gold, zero acute concerns, every scanner read) | none           | pleased   |
 | 7        | `garden-clear`| the garden, after rain          | all clear — alternate calm scene                     | none           | pleased   |
 
-The `study` (the evening study, a lamp and a decanter) belongs to the debrief. Two more rooms are free to use in any panel the story needs them: the `cellar` (casks and the good stuff: celebrations, a new Gold, a release shipped) and the `hallway` (a grandfather clock and an unclaimed umbrella: anything late, waiting or overdue, such as a release advice `wait`, a stale PR, the Monday post).
+The `study` (the evening study, a lamp and a decanter) belongs to the debrief. Two more rooms are free to use in any panel the story needs them: the `cellar` (Reginald's pantry: shelves of jars, a cask and the good whisky, for celebrations, a new Gold, a release shipped) and the `hallway` (a grandfather clock and an unclaimed umbrella: anything late, waiting or overdue, such as a release advice `wait`, a stale PR, the Monday post).
 
 For the two all-clear scenes (`fireside`, `garden-clear`), pick the one that is NOT `PRIOR.lastScene`, so two calm mornings in a row don't show the same backdrop. When a lower-priority concern is also present (say a pest-ridden garden and a heaving post room), panel 3 may visit it with its co-star before Reginald's last word. The table fixes panel 2's scene, co-star and Reginald's *starting* mood; how they act within it (pose, fx, shot, a different mood for the reaction) is yours to direct.
 
