@@ -124,6 +124,22 @@ export function inflate(src, size) {
     }
   }
   if (n !== size) throw new Error('png: fewer pixels than the header says');
+  // The stream ends with an Adler-32 of what it held. A damaged file can
+  // still inflate to the right length, and would be painted as it is.
+  if (pos + 4 > src.length) throw new Error('png: data ends early');
+  let lo = 1;
+  let hi = 0;
+  for (let i = 0; i < size;) {
+    const end = Math.min(size, i + 3800);
+    while (i < end) {
+      lo += out[i++];
+      hi += lo;
+    }
+    lo %= 65521;
+    hi %= 65521;
+  }
+  const sum = ((src[pos] << 24) | (src[pos + 1] << 16) | (src[pos + 2] << 8) | src[pos + 3]) >>> 0;
+  if (sum !== ((hi << 16) | lo) >>> 0) throw new Error('png: checksum does not match');
   return out;
 }
 

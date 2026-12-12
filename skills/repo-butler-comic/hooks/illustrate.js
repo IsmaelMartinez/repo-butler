@@ -1515,10 +1515,11 @@ function paintBackdrop(c, pic, pan) {
   }
 }
 
-// Paint a sprite at `scale`, its centre line on `x` and its crown on `top`.
-function paintSprite(c, pic, [, , centre, crown], x, top, scale) {
+// Paint a sprite at `scale`, its centre line on `x` and its crown on `top`,
+// mirrored when `flip` is set so the figure faces the other way.
+function paintSprite(c, pic, [width, , centre, crown], x, top, scale, flip) {
   if (dry) return;
-  const left = x - centre * scale;
+  const left = x - (flip ? width - centre : centre) * scale;
   const up = top - crown * scale;
   const { width: sw, height: sh, rgba } = pic;
   const x0 = Math.max(0, Math.floor(left));
@@ -1530,7 +1531,8 @@ function paintSprite(c, pic, [, , centre, crown], x, top, scale) {
     const ya = Math.floor(fy);
     const ty = fy - ya;
     for (let px = x0; px < x1; px++) {
-      const fx = (px + 0.5 - left) / scale - 0.5;
+      const across = (px + 0.5 - left) / scale - 0.5;
+      const fx = flip ? sw - 1 - across : across;
       const xa = Math.floor(fx);
       const tx = fx - xa;
       let r = 0;
@@ -1626,7 +1628,7 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
       const sprite = name && picture(opts.pictures, spritePath(name), SPRITES[name]);
       // The sprite stands where the drawn figure would: same crown, same
       // centre line, the same height from crown to sole.
-      if (sprite) paintSprite(c, sprite, SPRITES[name], x, top, (closeUp ? 2.6 : STAGE) * -PEOPLE.reginald.top / STATURE);
+      if (sprite) paintSprite(c, sprite, SPRITES[name], x, top, (closeUp ? 2.6 : STAGE) * -PEOPLE.reginald.top / STATURE, flip);
       else drawPerson(p, m.who, mood, pose);
     }
     placed.push({ who: m.who, x, top: Math.max(top, 6), s, fx: FX.includes(m.fx) ? m.fx : undefined });

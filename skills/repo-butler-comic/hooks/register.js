@@ -128,16 +128,19 @@ async function loadPictures($, script) {
   return pictures;
 }
 
-// A redraw of the same script reuses the painted panels.
+// A redraw of the same script reuses the painted panels, unless a picture
+// was missing: that strip is painted again next time, when it may load.
 const drawn = new Map();
 async function illustrated($, script) {
   const key = JSON.stringify(script);
-  if (!drawn.has(key)) {
-    const pictures = await loadPictures($, script).catch(() => ({}));
+  if (drawn.has(key)) return drawn.get(key);
+  const pictures = await loadPictures($, script).catch(() => ({}));
+  const panels = illustrateStrip(script, pictures).panels.map(p => toBase64(p.rgba));
+  if (picturesFor(script).every(path => pictures[path])) {
     if (drawn.size > 8) drawn.delete(drawn.keys().next().value);
-    drawn.set(key, illustrateStrip(script, pictures).panels.map(p => toBase64(p.rgba)));
+    drawn.set(key, panels);
   }
-  return drawn.get(key);
+  return panels;
 }
 
 function scriptFromOutput(output) {

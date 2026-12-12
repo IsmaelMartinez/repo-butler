@@ -387,6 +387,38 @@ describe('pictures', () => {
     assert.throws(() => inflate(packed, data.length + 1), /png:/);
   });
 
+  it('refuses a stream that inflates to the right length with the wrong bytes', () => {
+    const data = new Uint8Array(5000).map((_, i) => (i * 13) & 255);
+    const packed = new Uint8Array(deflateSync(data, { level: 0 }));
+    packed[packed.length >> 1] ^= 1;
+    assert.throws(() => inflate(packed, data.length), /png: checksum/);
+  });
+
+  it('mirrors the second figure, so a pointing arm reaches inward', () => {
+    const spec = strip([0, 1, 2].map(() => ({
+      scene: 'kitchen',
+      cast: [{ who: 'cook' }, { who: 'reginald', pose: 'point' }],
+      say: [{ who: 'cook', text: 'Soup.' }],
+    })));
+    const pictures = load(spec);
+    const path = 'assets/cast/reginald-point.png';
+    const { width, height } = pictures[path];
+    const blank = { ...pictures, [path]: { width, height, rgba: new Uint8Array(width * height * 4) } };
+    const a = illustrateStrip(spec, pictures).panels[0];
+    const b = illustrateStrip(spec, blank).panels[0];
+    let min = a.width;
+    let max = -1;
+    for (let k = 0; k < a.rgba.length; k += 4) {
+      if (a.rgba[k] === b.rgba[k] && a.rgba[k + 1] === b.rgba[k + 1] && a.rgba[k + 2] === b.rgba[k + 2]) continue;
+      const x = (k / 4) % a.width;
+      if (x < min) min = x;
+      if (x > max) max = x;
+    }
+    // He stands right of centre; unmirrored, the arm ran off the right edge.
+    assert.ok(min < 200, `his arm reaches left to ${min}`);
+    assert.ok(max < a.width - 20, `nothing of him at the right edge (${max})`);
+  });
+
   it('refuses bytes that are not a PNG it reads', () => {
     assert.throws(() => decodePng(new Uint8Array(64)), /not a PNG/);
     assert.throws(() => decodePng('assets/bg/study.png'), /not a PNG/);
