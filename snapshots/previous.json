@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-10T23:42:44.152Z",
+  "timestamp": "2026-12-12T00:04:26.777Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-10T19:52:08Z",
+    "pushed_at": "2026-12-11T22:33:37Z",
     "archived": false
   },
   "issues": {
@@ -540,6 +540,13 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 536,
+        "title": "feat(comic): illustrated anime-style strip with acting",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-11T22:01:52Z"
+      },
       {
         "number": 535,
         "title": "Scope App tokens per job, verify auto-merge identity, treat data-branch content as untrusted",
@@ -1433,9 +1440,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 34,
-    "recently_merged_prs": 90,
+    "recently_merged_prs": 91,
     "bot_prs": 11,
-    "human_prs": 79,
+    "human_prs": 80,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
