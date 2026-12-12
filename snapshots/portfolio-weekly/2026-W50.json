@@ -211,20 +211,20 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 22,
+      "open_issues": 21,
       "open_bugs": 9,
-      "commits_6mo": 423,
-      "stars": 5297,
+      "commits_6mo": 424,
+      "stars": 5299,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9565217391304348,
+      "ciPassRate": 0.875,
       "vulns": {
-        "count": 0,
+        "count": 3,
         "critical": 0,
         "high": 0,
-        "medium": 0,
+        "medium": 3,
         "low": 0,
-        "max_severity": null
+        "max_severity": "medium"
       },
       "codeScanning": {
         "count": 0,
@@ -238,16 +238,16 @@
         "count": 0
       },
       "ci": 20,
-      "released_at": "2026-12-05T09:11:20Z",
-      "pushed_at": "2026-12-11T22:00:02Z",
+      "released_at": "2026-12-12T08:03:25Z",
+      "pushed_at": "2026-12-12T08:03:24Z",
       "traffic": {
         "views_14d": {
-          "count": 9038,
-          "uniques": 3906
+          "count": 8539,
+          "uniques": 3811
         },
         "clones_14d": {
-          "count": 10853,
-          "uniques": 778
+          "count": 11269,
+          "uniques": 883
         }
       },
       "computed": {
@@ -343,15 +343,15 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-11T08:58:28Z",
+      "pushed_at": "2026-12-12T05:10:27Z",
       "traffic": {
         "views_14d": {
-          "count": 28,
-          "uniques": 12
+          "count": 23,
+          "uniques": 11
         },
         "clones_14d": {
-          "count": 887,
-          "uniques": 255
+          "count": 1032,
+          "uniques": 320
         }
       },
       "computed": {
@@ -737,7 +737,7 @@
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9878048780487805,
+      "ciPassRate": 0.9879518072289156,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-11T22:33:37Z",
+      "pushed_at": "2026-12-12T15:33:30Z",
       "traffic": {
         "views_14d": {
-          "count": 19,
-          "uniques": 14
+          "count": 22,
+          "uniques": 16
         },
         "clones_14d": {
-          "count": 2068,
-          "uniques": 678
+          "count": 2227,
+          "uniques": 728
         }
       },
       "computed": {
