@@ -19,9 +19,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callTool } from '../src/mcp.js';
+import { isExcludedRepo } from '../src/report-shared.js';
 import {
   alertState, analysisPrompt, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout,
-  renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine, validateHerdrConfig,
+  findingTarget, renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine, validateHerdrConfig,
 } from '../src/herdr.js';
 
 const REPO_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,7 +55,17 @@ const workspaces = () => herdr(['workspace', 'list'])?.result?.workspaces || nul
 
 // --- data -----------------------------------------------------------------
 
-const tool = (name, args = {}) => callTool(name, args);
+// query_portfolio drops archived repos and forks, not test or shadow repos, so the
+// cockpit filters it here once: panes, tokens, spaces and alerts all see one set.
+const tool = (name, args = {}) => {
+  const answer = callTool(name, args);
+  if (name !== 'query_portfolio' || !Array.isArray(answer?.repos)) return answer;
+  const repos = answer.repos.filter((r) => !isExcludedRepo(r.name));
+  return { ...answer, repos, count: repos.length };
+};
+// Today's tier and checks per repo; the portfolio's `computed` block is snapshot-time.
+const healthOf = (portfolio) => Object.fromEntries((portfolio?.repos || []).map((r) => [r.name, tool('get_health_tier', { repo: r.name })]));
+const TOKEN_MAX_DATA_AGE_H = 48; // older than this, let tokens expire rather than renew stale health
 
 function fetchDataBranch() {
   try {
@@ -72,13 +83,13 @@ function loadConfig() {
 
 const PANES = {
   matrix: () => renderMatrix(tool('query_portfolio'), paint),
-  gaps: () => renderGaps(tool('get_governance_findings'), tool('query_portfolio'), paint),
+  gaps: () => { const portfolio = tool('query_portfolio'); return renderGaps(tool('get_governance_findings'), portfolio, paint, healthOf(portfolio)); },
   governance: () => renderGovernance(tool('get_open_governance_prs'), tool('list_stale_dependabot_prs'), paint),
   monitor: () => renderMonitor(tool('get_monitor_events', { min_severity: 'low' }), tool('get_watchlist'), tool('get_campaign_status'), paint),
   repo: () => {
     const name = argv[1];
     const repo = tool('query_portfolio').repos?.find((r) => r.name === name);
-    return renderRepo(repo, repo ? tool('get_weekly_trend', { repo: name, weeks: 12 }) : null, paint);
+    return renderRepo(repo, repo ? tool('get_weekly_trend', { repo: name, weeks: 12 }) : null, paint, repo ? tool('get_health_tier', { repo: name }) : null);
   },
 };
 
@@ -102,6 +113,10 @@ function pushTokens() {
   if (!live) return 0;
   const byLabel = new Map(live.map((w) => [w.label, w.workspace_id]));
   const portfolio = tool('query_portfolio');
+  // When freshness can't be shown (the fetch failed or the pipeline stopped
+  // writing), don't renew: the tokens' TTL lets them vanish instead.
+  const age = portfolio?.staleness?.data_age_hours;
+  if (typeof age !== 'number' || age > TOKEN_MAX_DATA_AGE_H) return 0;
   let pushed = 0;
   for (const repo of portfolio.repos || []) {
     const id = byLabel.get(repo.name);
@@ -158,12 +173,17 @@ function up() {
 // --- watch ----------------------------------------------------------------
 
 // Runs Claude headless and read-only on one alert, so the notification can
-// carry a suggested next step. Only read tools are allowed; the prompt also
-// forbids writes, but the allow-list is what enforces it.
+// carry a suggested next step. It is isolated from the owner's setup: no
+// settings files (so no inherited permission grants), only the repo-butler MCP
+// server, and Bash as the only built-in tool. In dontAsk mode anything outside
+// the allow-list is refused, so the allow-list is what it can do.
+const ANALYSIS_MCP = JSON.stringify({ mcpServers: { 'repo-butler': { command: process.execPath, args: [join(REPO_DIR, 'src', 'mcp.js')] } } });
+
 function analyse(alert, timeoutMs = ANALYSIS_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn('claude', [
       '-p', analysisPrompt(alert), '--output-format', 'json', '--permission-mode', 'dontAsk', '--no-session-persistence',
+      '--setting-sources', '', '--strict-mcp-config', '--mcp-config', ANALYSIS_MCP, '--tools', 'Bash',
       '--allowedTools', 'mcp__repo-butler__query_portfolio,mcp__repo-butler__get_health_tier,mcp__repo-butler__get_governance_findings,mcp__repo-butler__get_weekly_trend,mcp__repo-butler__get_snapshot_diff,mcp__repo-butler__get_monitor_events,Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh run list:*),Bash(gh run view:*)',
     ], { cwd: REPO_DIR, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
@@ -179,17 +199,31 @@ async function watchOnce() {
   const statePath = join(STATE_DIR, 'herdr-alerts.json');
   let previous = null;
   try { previous = JSON.parse(readFileSync(statePath, 'utf8')); } catch { /* first run */ }
-  const current = alertState(tool('query_portfolio'), tool('get_governance_findings'));
-  const alerts = newAlerts(previous, current);
-  mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(statePath, JSON.stringify(current, null, 1));
+  const current = alertState(tool('query_portfolio'), tool('get_governance_findings'), previous);
   pushTokens();
+  if (!current) { console.error('watch: portfolio or findings unavailable; keeping the last baseline'); return; }
+  const alerts = newAlerts(previous, current);
+  // Each alert is acknowledged only once its notification is shown: until then
+  // the saved state keeps its old value, so a restart or a failed show retries it.
+  const saved = withheld(current, previous, alerts);
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(statePath, JSON.stringify(saved, null, 1));
   for (const alert of alerts) { // one at a time: never more than one agent running
     const analysis = flag('--no-analyse') ? null : await analyse(alert);
     const note = flag('--no-analyse') ? { title: alert.text.slice(0, 80), body: 'Open the portfolio space for details.' } : notificationFor(alert, analysis);
-    herdr(['notification', 'show', note.title, '--body', note.body, '--sound', 'request']);
+    if (!herdr(['notification', 'show', note.title, '--body', note.body, '--sound', 'request'])) continue;
+    saved[alert.key] = current[alert.key];
+    writeFileSync(statePath, JSON.stringify(saved, null, 1));
     console.log(`${new Date().toISOString()} ${note.title} — ${note.body}`);
   }
+}
+
+// The state to save before alerts are delivered: the current one, with each
+// pending alert's key put back to what it was (or left out if it is new).
+function withheld(current, previous, alerts) {
+  const saved = { ...current };
+  for (const a of alerts) { if (previous && a.key in previous) saved[a.key] = previous[a.key]; else delete saved[a.key]; }
+  return saved;
 }
 
 async function watch() {
@@ -224,7 +258,7 @@ function appSnapshot() {
       url: `${SITE_URL}${r.name}.html`,
     })),
     findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
-      .map((f) => ({ repo: f.repo, type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
+      .map((f) => ({ repo: findingTarget(f), type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
     prs: tool('get_open_governance_prs').prs || [],
     stale: tool('list_stale_dependabot_prs').prs || [],
     campaigns: (tool('get_campaign_status').campaigns || []).map((c) => ({ name: c.name, compliant: c.compliant, total: c.total, missing: c.non_compliant || [] })),
@@ -239,17 +273,25 @@ async function watchJson() {
   const statePath = join(STATE_DIR, 'herdr-alerts.json');
   let previous = null;
   try { previous = JSON.parse(readFileSync(statePath, 'utf8')); } catch { /* first run */ }
-  const current = alertState(tool('query_portfolio'), tool('get_governance_findings'));
+  const current = alertState(tool('query_portfolio'), tool('get_governance_findings'), previous);
+  if (!current) {
+    process.stdout.write(JSON.stringify({ notes: [], pending: 0, error: 'portfolio or findings unavailable; baseline kept' }) + '\n');
+    process.exitCode = 1;
+    return;
+  }
   const alerts = newAlerts(previous, current);
   const [now, later] = [alerts.slice(0, 1), alerts.slice(1)];
-  const saved = { ...current };
-  for (const a of later) { if (previous && a.key in previous) saved[a.key] = previous[a.key]; else delete saved[a.key]; }
+  // Nothing is acknowledged until it has been analysed: if the app kills this
+  // run mid-analysis, the alert is still pending next time.
+  const saved = withheld(current, previous, alerts);
   mkdirSync(STATE_DIR, { recursive: true });
   writeFileSync(statePath, JSON.stringify(saved, null, 1));
   const notes = [];
   for (const alert of now) {
     const analysis = flag('--no-analyse') ? null : await analyse(alert, APP_ANALYSIS_TIMEOUT_MS);
     notes.push({ ...notificationFor(alert, analysis), repo: alert.repo, analysed: Boolean(analysis) });
+    saved[alert.key] = current[alert.key];
+    writeFileSync(statePath, JSON.stringify(saved, null, 1));
   }
   process.stdout.write(JSON.stringify({ notes, pending: later.length }) + '\n');
 }

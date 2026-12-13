@@ -1,11 +1,11 @@
-import { test } from 'node:test';
+import { test, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   alertState, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
-  renderMatrix, renderMonitor, renderRepo, sparkline, statusLine, validateHerdrConfig, visibleLength, TOKEN_MAX,
+  renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine, validateHerdrConfig, visibleLength, TOKEN_MAX,
 } from './herdr.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -95,7 +95,7 @@ test('planLayout keeps existing spaces, creates missing ones and skips repos wit
   assert.deepEqual(steps.map((s) => `${s.kind}:${s.label}`), ['keep:portfolio', 'keep:have', 'create:open', 'skip:gone']);
   const open = steps.find((s) => s.label === 'open');
   assert.equal(open.cwd, '/p/open');
-  assert.ok(open.tabs.some((t) => t.panes.includes('node /r/scripts/herdr.js repo open --every 1800')));
+  assert.ok(open.tabs.some((t) => t.panes.includes("node '/r'/scripts/herdr.js repo open --every 1800")));
 });
 
 test('newAlerts is silent on the first poll and flags drops, new highs and new high findings', () => {
@@ -120,4 +120,59 @@ test('notificationFor leads with the next step, and says so when analysis failed
   const alert = { repo: 'a', text: 'a dropped from gold to silver' };
   assert.equal(notificationFor(alert, { summary: 's', next_step: 'Fix CI', confidence: 6 }).title, 'a: Fix CI');
   assert.match(notificationFor(alert, null).body, /did not finish/);
+});
+
+describe('review fixes', () => {
+  const p = painter(false);
+
+  it('alertState returns null on an unavailable answer, so the baseline is kept', () => {
+    assert.equal(alertState({ error: 'no snapshot' }, { findings: [] }), null);
+    assert.equal(alertState({ repos: [] }, { message: 'no data' }), null);
+  });
+
+  it('alertState carries the last confirmed tier over a provisional one', () => {
+    const portfolio = { repos: [{ name: 'a', tier: 'silver', tier_provisional: true }] };
+    const state = alertState(portfolio, { findings: [] }, { 'tier:a': 'gold' });
+    assert.equal(state['tier:a'], 'gold');
+    assert.deepEqual(newAlerts({ 'tier:a': 'gold' }, state), []);
+  });
+
+  it('portfolio-wide findings get a distinct key and a named target', () => {
+    const findings = { findings: [
+      { type: 'standards-gap', priority: 'high', tool: 'codeql', scope: 'public' },
+      { type: 'standards-gap', priority: 'high', tool: 'license' },
+    ] };
+    const state = alertState({ repos: [] }, findings);
+    assert.ok(state['finding:standards-gap:codeql/public']);
+    assert.ok(state['finding:standards-gap:license']);
+    const alerts = newAlerts({}, state);
+    assert.ok(alerts.every((a) => a.repo && !a.text.includes('undefined')));
+  });
+
+  it('gaps never shows an all-clear for an unavailable or provisional portfolio', () => {
+    assert.match(renderGaps({ findings: [] }, { error: 'boom' }, p), /portfolio unavailable: boom/);
+    const provisional = { repos: [{ name: 'a', tier: 'silver', tier_provisional: true }] };
+    assert.doesNotMatch(renderGaps({ findings: [] }, provisional, p), /top tier/);
+    const stale = { repos: [{ name: 'a', tier: 'gold', computed: {} }] };
+    const today = { a: { tier: 'silver', tier_provisional: false, needed_for_next: ['Release in the last 90 days'] } };
+    assert.match(renderGaps({ findings: [] }, stale, p, today), /Release in the last 90 days/);
+  });
+
+  it('governance uses pr_number and tool, and does not call a failed listing clean', () => {
+    const out = renderGovernance({ count: 1, prs: [{ repo: 'a', pr_number: 7, tool: 'codeql' }] }, { message: 'no governance data', prs: [] }, p);
+    assert.match(out, /#7 codeql/);
+    assert.doesNotMatch(out, /none ✓/);
+    assert.match(out, /unavailable: no governance data/);
+  });
+
+  it('repo panes must be non-empty strings, and a quoted checkout path stays one word', () => {
+    const bad = validateHerdrConfig({ version: 1, home: { label: 'portfolio', tabs: [{ name: 'm', panes: ['shell'] }] },
+      repos: { from: 'portfolio', checkout: '${PROJECTS_DIR}/{name}', tabs: [{ name: 'c', panes: [42] }] } });
+    assert.ok(bad.errors?.some((e) => e.includes('repos.tabs[0]')));
+    assert.equal(shellQuote("/a b/it's"), `'/a b/it'\\''s'`);
+  });
+
+  it('the repo pane marks a provisional tier as unconfirmed', () => {
+    assert.match(renderRepo({ name: 'a', tier: 'silver' }, null, p, { tier: 'silver', tier_provisional: true, checks: [] }), /silver\? \(unconfirmed\)/);
+  });
 });

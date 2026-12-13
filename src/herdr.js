@@ -90,6 +90,7 @@ export function validateHerdrConfig(raw) {
   for (const [i, tab] of (repos?.tabs || []).entries()) {
     if (!LABEL.test(tab?.name || '')) errors.push(`repos.tabs[${i}].name is invalid`);
     if (!Array.isArray(tab?.panes) || tab.panes.length < 1 || tab.panes.length > 3) errors.push(`repos.tabs[${i}].panes must hold 1 to 3 commands`);
+    for (const p of tab?.panes || []) if (typeof p !== 'string' || !p.trim()) errors.push(`repos.tabs[${i}] has an empty pane command`);
   }
   if (repos?.exclude !== undefined && (!Array.isArray(repos.exclude) || repos.exclude.some((n) => !NAME.test(n)))) errors.push('repos.exclude must be a list of repo names');
   return errors.length ? { errors } : { config: raw };
@@ -161,20 +162,51 @@ export function renderMatrix(portfolio, paint) {
   return lines.join('\n');
 }
 
+// Portfolio-wide findings (standards gaps) carry tool and scope, not a repo.
+export const findingTarget = (f) => f.repo || [f.tool, f.scope].filter(Boolean).join('/') || 'portfolio';
+
 const findingLine = (f, paint) => {
   const pri = f.priority === 'high' ? paint.red('●') : f.priority === 'medium' ? paint.yellow('●') : paint.dim('●');
   const why = f.remediation?.rationale || f.remediation?.intent || '';
-  return `${pri} ${pad(f.repo || '', 22)} ${pad(f.type || '', 20)} ${paint.dim(why.slice(0, 80))}`;
+  return `${pri} ${pad(findingTarget(f), 22)} ${pad(f.type || '', 20)} ${paint.dim(why.slice(0, 80))}`;
 };
 
-export function renderGaps(findings, portfolio, paint) {
+// Why an MCP answer can't be trusted as a listing, or null when it can. The
+// tools answer failures with `error` or `message` and an empty list, which
+// must not read as "nothing to do".
+export function unavailable(answer, listKey) {
+  if (!answer) return 'no answer';
+  if (answer.error) return String(answer.error);
+  if (!Array.isArray(answer[listKey])) return String(answer.message || `no ${listKey} in the answer`);
+  return null;
+}
+
+// `health` maps repo name to get_health_tier's answer: today's tier and checks,
+// which the portfolio's snapshot-time `computed` block can lag behind.
+export function renderGaps(findings, portfolio, paint, health = {}) {
   const lines = [paint.bold('Next tier')];
-  const behind = (portfolio?.repos || []).filter((r) => r.computed?.next_step);
-  if (behind.length === 0) lines.push(paint.green('  every repo is at the top tier'));
-  for (const r of behind) lines.push(`  ${pad(r.name, 22)} ${tierPaint(r.tier, paint)(r.tier)} → ${paint.red('✗')} ${r.computed.next_step}`);
-  const list = findings?.findings || [];
-  lines.push('', paint.bold(`Governance findings (${list.length})`));
-  if (list.length === 0) lines.push(paint.green('  none'));
+  const down = unavailable(portfolio, 'repos');
+  if (down) lines.push(paint.red(`  portfolio unavailable: ${down}`));
+  else if (portfolio.repos.length === 0) lines.push(paint.dim('  no repos observed yet'));
+  else {
+    let clear = true;
+    for (const r of portfolio.repos) {
+      const h = health[r.name] && !health[r.name].error ? health[r.name] : null;
+      const tier = h?.tier ?? r.tier;
+      const provisional = h ? Boolean(h.tier_provisional) : Boolean(r.tier_provisional);
+      const next = h ? (h.needed_for_next || [])[0] : r.computed?.next_step;
+      if (tier === 'gold' && !provisional) continue;
+      clear = false;
+      const label = tierPaint(tier, paint)(provisional ? `${tier}?` : tier);
+      lines.push(`  ${pad(r.name, 22)} ${label} → ${next ? `${paint.red('✗')} ${next}` : paint.dim(provisional ? 'unconfirmed: a scanner was not read' : 'no failing check recorded')}`);
+    }
+    if (clear) lines.push(paint.green('  every repo is at the top tier'));
+  }
+  const fdown = unavailable(findings, 'findings');
+  const list = fdown ? [] : findings.findings;
+  lines.push('', paint.bold(`Governance findings (${fdown ? '?' : list.length})`));
+  if (fdown) lines.push(paint.red(`  findings unavailable: ${fdown}`));
+  else if (list.length === 0) lines.push(paint.green('  none'));
   const order = { high: 0, medium: 1, low: 2 };
   for (const f of [...list].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3)).slice(0, 25)) lines.push('  ' + findingLine(f, paint));
   if (list.length > 25) lines.push(paint.dim(`  … ${list.length - 25} more`));
@@ -182,12 +214,21 @@ export function renderGaps(findings, portfolio, paint) {
 }
 
 export function renderGovernance(prs, stale, paint) {
-  const lines = [paint.bold(`Open governance PRs (${prs?.count ?? 0})`)];
-  for (const p of prs?.prs || []) lines.push(`  ${paint.green('●')} ${pad(p.repo || '', 22)} #${p.number} ${p.title || ''}`);
-  if (!prs?.prs?.length) lines.push(paint.dim('  none open'));
-  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${stale?.count ?? 0})`));
-  for (const p of stale?.prs || []) lines.push(`  ${paint.yellow('●')} ${pad(p.repo || '', 22)} #${p.number} ${p.title || ''} ${paint.dim(`${p.age_days ?? '?'}d`)}`);
-  if (!stale?.prs?.length) lines.push(paint.green('  none ✓'));
+  // An empty list only means "none" when the tool says nothing went wrong.
+  const problem = (answer) => unavailable(answer, 'prs') || (answer.message && !answer.prs.length ? String(answer.message) : null);
+  const warn = (answer) => (answer?.warnings || []).map((w) => paint.yellow(`  ! ${w}`));
+  const pdown = problem(prs);
+  const lines = [paint.bold(`Open governance PRs (${pdown ? '?' : prs.count ?? prs.prs.length})`)];
+  for (const p of pdown ? [] : prs.prs) lines.push(`  ${paint.green('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.tool || p.title || ''}`);
+  if (pdown) lines.push(paint.red(`  unavailable: ${pdown}`));
+  else if (!prs.prs.length) lines.push(paint.dim(prs.warnings?.length ? '  none found, but the listing was incomplete:' : '  none open'));
+  lines.push(...warn(prs));
+  const sdown = problem(stale);
+  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${sdown ? '?' : stale.count ?? stale.prs.length})`));
+  for (const p of sdown ? [] : stale.prs) lines.push(`  ${paint.yellow('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.title || ''} ${paint.dim(`${p.age_days ?? '?'}d`)}`);
+  if (sdown) lines.push(paint.red(`  unavailable: ${sdown}`));
+  else if (!stale.prs.length) lines.push(stale.warnings?.length ? paint.dim('  none found, but the listing was incomplete:') : paint.green('  none ✓'));
+  lines.push(...warn(stale));
   lines.push('', paint.dim('Act on these with /repo-butler-apply in the butler tab.'));
   return lines.join('\n');
 }
@@ -210,12 +251,15 @@ export function renderMonitor(monitor, watchlist, campaigns, paint) {
   return lines.join('\n');
 }
 
-export function renderRepo(repo, trend, paint) {
+export function renderRepo(repo, trend, paint, health = null) {
   if (!repo) return paint.dim('Repo not in the portfolio (archived, a fork, or not observed yet).');
+  const h = health && !health.error ? health : null;
+  const tier = h?.tier ?? repo.tier;
+  const provisional = h ? Boolean(h.tier_provisional) : Boolean(repo.tier_provisional);
   const series = trend?.series || [];
   const t = repo.traffic || {};
   const lines = [
-    `${paint.bold(repo.name)}  ${tierPaint(repo.tier, paint)(repo.tier)}  ★ ${repo.stars ?? 0}  ${paint.dim(repo.license || '')}`,
+    `${paint.bold(repo.name)}  ${tierPaint(tier, paint)(provisional ? `${tier}? (unconfirmed)` : tier)}  ★ ${repo.stars ?? 0}  ${paint.dim(repo.license || '')}`,
     paint.dim(`released ${String(repo.released_at || 'never').slice(0, 10)} · pushed ${String(repo.pushed_at || '').slice(0, 10)}`),
     '',
     `${pad(paint.dim('open issues'), 22)}${lpad(String(repo.open_issues ?? 0), 4)}  ${paint.blue(sparkline(series.map((s) => s.open_issues)))}`,
@@ -226,7 +270,7 @@ export function renderRepo(repo, trend, paint) {
     `${pad(paint.dim('traffic, 14 days'), 22)}${t.views_14d?.count ?? 0} views · ${t.clones_14d?.count ?? 0} clones`,
   ];
   if (series.length) lines.push(paint.dim(`trend: ${series[0].week} → ${series[series.length - 1].week}`));
-  const failing = (repo.computed?.checks || []).filter((c) => !c.passed);
+  const failing = (h?.checks || repo.computed?.checks || []).filter((c) => !c.passed);
   if (failing.length) {
     lines.push('', paint.bold('Failing checks'));
     for (const c of failing) lines.push(`  ${paint.red('✗')} ${c.name} ${paint.dim(`(${c.required_for})`)}`);
@@ -235,6 +279,9 @@ export function renderRepo(repo, trend, paint) {
 }
 
 // --- Layout plan ----------------------------------------------------------
+
+// One literal shell word, whatever the path holds.
+export const shellQuote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 
 // What `up` should do, decided without touching herdr: which spaces exist
 // (matched by label), which to create, and which repos to skip because there
@@ -252,7 +299,7 @@ export function planLayout(config, portfolio, existing, { hasDir, home, projects
     const cwd = expandPath(config.repos.checkout, { name: repo.name, home, projectsDir, repoDir });
     if (byLabel.has(repo.name)) { steps.push({ kind: 'keep', label: repo.name, workspaceId: byLabel.get(repo.name).workspace_id }); continue; }
     if (!hasDir(cwd)) { steps.push({ kind: 'skip', label: repo.name, reason: `no checkout at ${cwd}` }); continue; }
-    const tabs = config.repos.tabs.map((t) => ({ ...t, panes: t.panes.map((p) => p.replaceAll('{name}', repo.name).replaceAll('${REPO}', repoDir)) }));
+    const tabs = config.repos.tabs.map((t) => ({ ...t, panes: t.panes.map((p) => p.replaceAll('{name}', repo.name).replaceAll('${REPO}', shellQuote(repoDir))) }));
     steps.push({ kind: 'create', label: repo.name, cwd, tabs });
   }
   return steps;
@@ -262,15 +309,23 @@ export function planLayout(config, portfolio, existing, { hasDir, home, projects
 
 // The state the watcher remembers between polls: one key per thing worth an
 // alert. A key present now but not last time is a new alert.
-export function alertState(portfolio, findings) {
+//
+// Returns null when either answer is unavailable, so the caller keeps its last
+// good baseline instead of erasing it (which would re-alert old findings and
+// hide tier drops on recovery). A provisional tier is not an observation: the
+// last confirmed tier is carried forward instead.
+export function alertState(portfolio, findings, previous = null) {
+  if (unavailable(portfolio, 'repos') || unavailable(findings, 'findings')) return null;
   const state = {};
-  for (const r of portfolio?.repos || []) {
-    state[`tier:${r.name}`] = r.tier;
+  for (const r of portfolio.repos) {
+    const key = `tier:${r.name}`;
+    if (!r.tier_provisional) state[key] = r.tier;
+    else if (previous?.[key]) state[key] = previous[key];
     const high = highFindings(r);
     if (high) state[`high:${r.name}`] = high;
   }
-  for (const f of findings?.findings || []) {
-    if (f.priority === 'high') state[`finding:${f.type}:${f.repo}`] = f.remediation?.rationale || f.type;
+  for (const f of findings.findings) {
+    if (f.priority === 'high') state[`finding:${f.type}:${findingTarget(f)}`] = f.remediation?.rationale || f.type;
   }
   return state;
 }
@@ -288,7 +343,8 @@ export function newAlerts(previous, current) {
     } else if (kind === 'high') {
       if (!was || value > was) alerts.push({ key, repo: rest[0], text: `${rest[0]} has ${value} critical/high finding${value === 1 ? '' : 's'}${was ? ` (was ${was})` : ''}` });
     } else if (kind === 'finding' && was === undefined) {
-      alerts.push({ key, repo: rest[1], text: `new ${rest[0]} on ${rest[1]}: ${value}` });
+      const target = rest.slice(1).join(':');
+      alerts.push({ key, repo: target, text: `new ${rest[0]} on ${target}: ${value}` });
     }
   }
   return alerts;

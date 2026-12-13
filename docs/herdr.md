@@ -29,7 +29,7 @@ rows = [["state_icon", "workspace"], ["branch", "git_status"], ["$health"]]
 
 [ui]
 tab_bar_right = [
-  { type = "command", command = "node ~/projects/repo-butler/scripts/herdr.js status --short", interval_seconds = 300, timeout_seconds = 5 },
+  { type = "command", command = "node ~/projects/repo-butler/scripts/herdr.js status --short", interval_seconds = 300, timeout_seconds = 15 },
   { type = "datetime", format = "%H:%M" },
 ]
 

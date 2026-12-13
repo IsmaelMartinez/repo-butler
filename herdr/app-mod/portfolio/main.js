@@ -79,6 +79,8 @@ export default class Portfolio extends View {
       try {
         const r = await butler(this.dir, "watch --once --json --fetch", { timeout: 600000 });
         const out = JSON.parse(r.stdout || "{}");
+        // A failed run is not a check: don't record it as one.
+        if (r.code !== 0) throw new Error(out.error || r.stderr.trim().split("\n").pop() || `exit ${r.code}`);
         for (const n of out.notes || []) {
           const space = spaces().find((s) => s.name === n.repo);
           notify({ title: n.title, body: n.body, level: n.analysed ? "info" : "warning", timeout: 0,
