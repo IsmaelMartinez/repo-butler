@@ -923,9 +923,27 @@ function drawFx(c, fx, p) {
 
 // ---- the cat, uninvited ---------------------------------------------------
 
-const CAT_CAMEOS = ['sleeping', 'sitting', 'stalking'];
+// What Haggis may be found doing. He is in every strip exactly once: where
+// the script casts him, that is his appearance; otherwise he turns up in one
+// panel that has room, busy with one of these, and the date picks which.
+export const CAT_ACTS = ['sit', 'sleep', 'stalk', 'groom', 'stretch', 'loaf', 'box', 'yawn', 'walk'];
+// The three cats the shape painters know, for each thing he does.
+export const CAT_SHAPES = { sit: 'sitting', groom: 'sitting', box: 'sitting', yawn: 'sitting', sleep: 'sleeping', loaf: 'sleeping', stalk: 'stalking', stretch: 'stalking', walk: 'stalking', alarmed: 'stalking' };
 
-function cameoCat(c, action) {
+// Where the cat wanders in on his own, and what he does there: { panel, act },
+// with panel -1 when the script casts him or no panel has room (a close-up
+// holds one figure). Both renderers ask here, so they agree.
+export function catCameo(spec) {
+  const panels = Array.isArray(spec?.panels) ? spec.panels.slice(0, 3) : [];
+  if (panels.some(p => Array.isArray(p?.cast) && p.cast.some(m => m?.who === 'cat'))) return { panel: -1 };
+  const room = panels.map((_, i) => i).filter(i => panels[i]?.shot !== 'close' && panels[i]?.shot !== 'dramatic');
+  if (!room.length) return { panel: -1 };
+  const r = rng(hashString(`${toPlain(spec?.date)}|${toPlain(spec?.title)}`));
+  return { panel: room[Math.floor(r() * room.length)], act: CAT_ACTS[Math.floor(r() * CAT_ACTS.length)] };
+}
+
+function cameoCat(c, act) {
+  const action = CAT_SHAPES[act] ?? 'sitting';
   const F = SPRITE_COLORS.F;
   const f = SPRITE_COLORS.f;
   const x = 31;
@@ -1357,15 +1375,10 @@ export function paintStrip(spec) {
   if (panels.length !== 3) problems.push(`expected exactly 3 panels, got ${panels.length}`);
   const timePr = enumProblem('strip', 'time', spec?.time, TIMES);
   if (timePr) problems.push(timePr);
-  // The date picks whether Haggis wanders through, and where: about half of
-  // all strips, never into a panel that already casts him.
   const seed = `${toPlain(spec?.date)}|${toPlain(spec?.title)}`;
-  const r = rng(hashString(seed));
-  const castsCat = panels.some(p => Array.isArray(p?.cast) && p.cast.some(m => m?.who === 'cat'));
-  const cameoPanel = !castsCat && r() < 0.55 ? Math.floor(r() * 3) : -1;
-  const cameo = CAT_CAMEOS[Math.floor(r() * CAT_CAMEOS.length)];
+  const cameo = catCameo(spec);
   const painted = panels.slice(0, 3).map((p, i) =>
-    paintPanel(p, `panel ${i + 1}`, { time: spec?.time, seed, cameo: i === cameoPanel ? cameo : undefined }));
+    paintPanel(p, `panel ${i + 1}`, { time: spec?.time, seed, cameo: i === cameo.panel ? cameo.act : undefined }));
   for (const p of painted) problems.push(...p.problems);
   const title = toPlain(spec?.title).toUpperCase();
   const date = toPlain(spec?.date);

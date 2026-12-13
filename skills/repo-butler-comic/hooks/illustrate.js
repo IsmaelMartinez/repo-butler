@@ -15,8 +15,8 @@
 // whichever renderer draws.
 
 import { ATLAS, FACES } from './font.js';
-import { BALLOON_STYLES, CAST_IDS, FX, MOODS, POSES, SCENE_IDS, SHOTS, TIMES, toPlain } from './art.js';
-import { BACKDROPS, SPRITES, STATURE } from './sprite-index.js';
+import { BALLOON_STYLES, CAST_IDS, CAT_SHAPES, FX, MOODS, POSES, SCENE_IDS, SHOTS, TIMES, catCameo, toPlain } from './art.js';
+import { BACKDROPS, CATS, CAT_SIT, SPRITES, STATURE } from './sprite-index.js';
 
 export const PANEL_W = 360;
 export const PANEL_H = 432;
@@ -1476,6 +1476,14 @@ function spriteName(who, mood, pose) {
 }
 
 const spritePath = (name) => `assets/cast/${name}.png`;
+const catPath = (act) => `assets/cat/${act}.png`;
+// Cast in a panel, the cat acts his mood; left alone he sits.
+const CAT_MOODS = { sleepy: 'sleep', alarmed: 'alarmed', calm: 'loaf', pleased: 'groom' };
+const catAct = (mood) => CAT_MOODS[mood] ?? 'sit';
+// The pictures drawn in profile face left; the rest face the reader.
+const CAT_PROFILES = ['stalk', 'stretch', 'walk', 'alarmed'];
+// The drawn cat sits 88 units tall; his sitting picture is CAT_SIT pixels.
+const CAT_SCALE = 88 / CAT_SIT;
 const backdropPath = (scene) => `assets/bg/${scene}.png`;
 
 // The picture files a script draws from, as paths inside the mod's folder.
@@ -1486,11 +1494,17 @@ export function picturesFor(spec) {
   for (const panel of Array.isArray(spec?.panels) ? spec.panels.slice(0, 3) : []) {
     if (BACKDROPS[panel?.scene]) paths.add(backdropPath(panel.scene));
     for (const m of Array.isArray(panel?.cast) ? panel.cast : []) {
+      if (m?.who === 'cat') {
+        paths.add(catPath(catAct(m.mood)));
+        continue;
+      }
       const name = spriteName(m?.who, MOODS.includes(m?.mood) ? m.mood : 'neutral', POSES.includes(m?.pose) ? m.pose : 'stand');
       if (name) paths.add(spritePath(name));
     }
   }
-  return [...paths];
+  const cameo = catCameo(spec);
+  if (cameo.panel >= 0) paths.add(catPath(cameo.act));
+  return [...paths].filter(path => !path.startsWith('assets/cat/') || CATS[path.slice(11, -4)]);
 }
 
 // A picture is used only when it is the one the index describes.
@@ -1562,6 +1576,19 @@ function paintSprite(c, pic, [width, , centre, crown], x, top, scale, flip) {
   }
 }
 
+// Paint the cat's picture with his paws on `base` and his middle on `x`, the
+// size the drawn cat would be at `s`. A profile always faces into the panel.
+// False when the picture was not handed in, and the caller draws him instead.
+function paintCat(c, pictures, act, x, base, s) {
+  const pic = CATS[act] && picture(pictures, catPath(act), CATS[act]);
+  if (!pic) return false;
+  const [width, height] = CATS[act];
+  const scale = s * CAT_SCALE;
+  pen(c, x, base, s, false).ellipse(0, 0, width * CAT_SCALE * 0.46, 5, { fill: 0x000000, alpha: 0.28, soft: 5 });
+  paintSprite(c, pic, [width, height, width / 2, 0], x, base + 3 * s - height * scale, scale, CAT_PROFILES.includes(act) && x < W / 2);
+  return true;
+}
+
 // ---- panel ----------------------------------------------------------------
 
 function speakingOrder(panel) {
@@ -1613,15 +1640,19 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
   cast.forEach((m, i) => {
     const mood = MOODS.includes(m.mood) ? m.mood : 'neutral';
     const pose = POSES.includes(m.pose) ? m.pose : 'stand';
-    const s = m.who === 'cat' ? (closeUp ? 2.3 : 1) : (closeUp ? 2.6 : STAGE) * PEOPLE[m.who].height;
+    const s = m.who === 'cat' ? (closeUp ? 2.3 : 1.4) : (closeUp ? 2.6 : STAGE) * PEOPLE[m.who].height;
     const x = closeUp ? W / 2 : two ? (i === 0 ? 94 : 266) : 124;
     const base = m.who === 'cat' ? (closeUp ? 250 + 45 * s : FLOOR + 6) : closeUp ? 262 + 186 * s : HEAD_LINE + 214 * (1 - PEOPLE[m.who].height) - (PEOPLE[m.who].hat ?? 0) - PEOPLE[m.who].top * s;
     const flip = two && i === 1;
     const p = pen(c, x, base, s, flip);
     let top;
     if (m.who === 'cat') {
-      drawCat(p, mood, 'sitting');
-      top = base - 86 * s;
+      // His head is where the index says that picture's is, handed in or
+      // not, and the drawn stand-in takes the same shape (curled up, on all
+      // fours, sitting), so the balloon's tail finds him either way.
+      const act = catAct(mood);
+      if (!paintCat(c, opts.pictures, act, x, base, s)) drawCat(p, mood, CAT_SHAPES[act] ?? 'sitting');
+      top = base - (CATS[act]?.[1] ?? CAT_SIT) * CAT_SCALE * s;
     } else {
       top = base + PEOPLE[m.who].top * s;
       const name = spriteName(m.who, mood, pose);
@@ -1641,9 +1672,15 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
     for (let i = 0; i < n; i++) pest(c, spots[i][0], spots[i][1], 1.1);
   }
   if (opts.cameo && !closeUp && !cast.some(m => m.who === 'cat')) {
-    const p = pen(c, 318, FLOOR + 14, 0.8, false);
-    drawCat(p, opts.cameo === 'sleeping' ? 'sleepy' : 'smug', opts.cameo);
-    if (opts.cameo === 'sleeping') letter(c, 'body', 'z', 336, FLOOR - 26, 0x6a7aa8, { outline: 1, outlineColor: 0xffffff });
+    // In the foreground, clear of whoever is standing there.
+    const cx = two ? 180 : 290;
+    const asleep = opts.cameo === 'sleep';
+    // Drawn, he keeps the picture's place and size.
+    if (!paintCat(c, opts.pictures, opts.cameo, cx, FLOOR + 16, 1.3)) {
+      const action = CAT_SHAPES[opts.cameo] ?? 'sitting';
+      drawCat(pen(c, cx, FLOOR + 16, 1.3, false), action === 'sleeping' ? 'sleepy' : 'smug', action);
+    }
+    if (asleep) letter(c, 'body', 'z', cx + 34, FLOOR - 50, 0x6a7aa8, { outline: 1, outlineColor: 0xffffff });
   }
   for (const p of placed) if (p.fx) drawFx(c, p.fx, p.x, p.top, closeUp ? 1.7 : 1.25);
   grade(c, time);
@@ -1721,18 +1758,13 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
   return { width: W, height: H, rgba, problems };
 }
 
-const CAT_CAMEOS = ['sleeping', 'sitting', 'stalking'];
-
-// The same cameo draw as art.js, from the same seed, so both renderers agree
-// on whether Haggis is in today's strip and where.
+// Haggis wanders into one panel of every strip that does not cast him; art.js
+// picks the panel and what he is doing there, so both renderers agree.
 export function illustrateStrip(spec, pictures) {
   const panels = Array.isArray(spec?.panels) ? spec.panels.slice(0, 3) : [];
   const seed = `${toPlain(spec?.date)}|${toPlain(spec?.title)}`;
-  const r = rng(hashString(seed));
-  const castsCat = panels.some(p => Array.isArray(p?.cast) && p.cast.some(m => m?.who === 'cat'));
-  const cameoPanel = !castsCat && r() < 0.55 ? Math.floor(r() * 3) : -1;
-  const cameo = CAT_CAMEOS[Math.floor(r() * CAT_CAMEOS.length)];
-  const painted = panels.map((p, i) => illustratePanel(p, `panel ${i + 1}`, { time: spec?.time, seed, mourning: spec?.mourning === true, cameo: i === cameoPanel ? cameo : undefined, pictures }));
+  const cameo = catCameo(spec);
+  const painted = panels.map((p, i) => illustratePanel(p, `panel ${i + 1}`, { time: spec?.time, seed, mourning: spec?.mourning === true, cameo: i === cameo.panel ? cameo.act : undefined, pictures }));
   return { panels: painted, problems: painted.flatMap(p => p.problems) };
 }
 
