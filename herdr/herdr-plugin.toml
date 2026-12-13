@@ -1,0 +1,34 @@
+id = "repo-butler"
+name = "Repo Butler cockpit"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Portfolio home space, per-repo health tokens and analysed alerts from repo-butler."
+platforms = ["linux", "macos"]
+
+# Commands run with the plugin directory (herdr/) as cwd; HERDR_PLUGIN_ROOT
+# names it, so `cd "$HERDR_PLUGIN_ROOT/.."` reaches the checkout.
+
+# Keep the sidebar tokens fresh and raise analysed alerts. Each alert is looked
+# at by a read-only Claude run first, so the toast carries a next step.
+[[startup]]
+command = ["sh", "-c", "cd \"$HERDR_PLUGIN_ROOT/..\" && exec node scripts/herdr.js watch --fetch --every 1800"]
+
+[[actions]]
+id = "up"
+title = "Build the portfolio cockpit"
+contexts = ["workspace"]
+command = ["sh", "-c", "cd \"$HERDR_PLUGIN_ROOT/..\" && exec node scripts/herdr.js up"]
+
+[[actions]]
+id = "tokens"
+title = "Refresh portfolio health tokens"
+contexts = ["workspace"]
+command = ["sh", "-c", "cd \"$HERDR_PLUGIN_ROOT/..\" && exec node scripts/herdr.js tokens --fetch"]
+
+[[panes]]
+id = "matrix"
+title = "Portfolio matrix"
+placement = "popup"
+command = ["sh", "-c", "cd \"$HERDR_PLUGIN_ROOT/..\" && exec node scripts/herdr.js matrix --every 300"]
+width = "80%"
+height = "70%"

@@ -1,0 +1,8 @@
+{
+  "place": "right",
+  "size": 380,
+  "palette": [
+    { "title": "Portfolio panel", "command": "tab.new", "args": { "name": "portfolio", "mod": "portfolio" }, "words": "repo butler health tiers" },
+    { "title": "Portfolio briefing", "command": "portfolio.briefing", "words": "repo butler standup" }
+  ]
+}

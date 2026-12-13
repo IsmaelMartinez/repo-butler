@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "home": {
+    "label": "portfolio",
+    "tabs": [
+      { "name": "matrix", "panes": ["node scripts/herdr.js matrix --every 300", "node scripts/herdr.js gaps --every 300"] },
+      { "name": "governance", "panes": ["node scripts/herdr.js governance --every 600"] },
+      { "name": "monitor", "panes": ["node scripts/herdr.js monitor --every 600"] },
+      { "name": "butler", "panes": ["claude"] }
+    ]
+  },
+  "repos": {
+    "from": "portfolio",
+    "checkout": "${PROJECTS_DIR}/{name}",
+    "exclude": [],
+    "tabs": [
+      { "name": "code", "panes": ["shell"] },
+      { "name": "report", "panes": ["node ${REPO}/scripts/herdr.js repo {name} --every 1800"] }
+    ]
+  }
+}
