@@ -8,6 +8,7 @@
 //   node scripts/herdr.js status [--short]          one line for tab_bar_right
 //   node scripts/herdr.js tokens [--every SECONDS]  push sidebar health tokens
 //   node scripts/herdr.js up [--dry-run]            build the cockpit layout
+//   node scripts/herdr.js json [--fetch]     snapshot for the Herdr app panel
 //   node scripts/herdr.js watch [--every SECONDS] [--no-analyse] [--fetch]
 //
 // See docs/herdr.md.
@@ -203,12 +204,15 @@ async function watch() {
 // --- the Herdr desktop app -------------------------------------------------
 // The app draws native panels (mods) that read this JSON; it has no herdr TUI socket.
 
+const SITE_URL = 'https://ismaelmartinez.github.io/repo-butler/';
+
 function appSnapshot() {
   const portfolio = tool('query_portfolio');
   const findings = tool('get_governance_findings');
   const order = { high: 0, medium: 1, low: 2 };
   return {
     week: portfolio.week || null,
+    site: SITE_URL,
     status: statusLine(portfolio),
     data_age_hours: portfolio.staleness?.data_age_hours ?? null,
     warnings: portfolio.staleness?.warnings || [],
@@ -217,7 +221,7 @@ function appSnapshot() {
       open_issues: r.open_issues || 0, open_bugs: r.open_bugs || 0,
       ci: typeof r.ciPassRate === 'number' ? Math.round(r.ciPassRate * 100) : null,
       commits_6mo: r.commits_6mo || 0, next_step: r.computed?.next_step || null,
-      url: `https://ismaelmartinez.github.io/repo-butler/${r.name}.html`,
+      url: `${SITE_URL}${r.name}.html`,
     })),
     findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
       .map((f) => ({ repo: f.repo, type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
@@ -263,7 +267,7 @@ else if (cmd === 'status') {
   if (every > 0) setInterval(run, every * 1000);
 } else if (cmd === 'up') up();
 else if (cmd === 'watch') { if (flag('--once') || flag('--json')) watchJson(); else watch(); }
-else if (cmd === 'json') process.stdout.write(JSON.stringify(appSnapshot()) + '\n');
+else if (cmd === 'json') { if (flag('--fetch')) fetchDataBranch(); process.stdout.write(JSON.stringify(appSnapshot()) + '\n'); }
 else if (cmd === 'check') { loadConfig(); console.log('config/herdr.json is valid'); }
 else {
   console.error('usage: herdr.js matrix|gaps|governance|monitor|repo <name>|status [--short]|tokens|up [--dry-run]|watch [--once --json]|json|check');

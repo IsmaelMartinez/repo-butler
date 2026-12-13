@@ -56,7 +56,8 @@ The Herdr desktop app (`herdr-app`, with `herdr-core` underneath) is a different
 
 - **Data:** it reads `node scripts/herdr.js json`, a single snapshot built from the same `callTool` answers, every 5 minutes. It runs it through `sh` with the mise shims on `PATH`, because the app does not start in an interactive shell.
 - **Repos:** each row shows the health token. Clicking a repo selects its space, or creates one at `~/projects/<name>`. The ↗ link opens the repo's report page.
-- **Buttons:** **Briefing** opens Claude running `/repo-butler` as a split under the panel, in the same space.
+- **Refresh:** every 5 minutes, or on **Refresh**, the panel fetches the `repo-butler-data` branch and re-reads it (`json --fetch`), and shows when it last updated.
+- **Buttons:** **Website** opens the dashboards site. **Briefing** opens Claude running `/repo-butler` as a split under the panel, in the same space.
 - **Scripts:** the panel runs `scripts/herdr.js` from `~/projects/repo-butler`, or from a worktree at `~/.herdr/worktrees/repo-butler-herdr` while that checkout is on a branch without the script.
 - **Alerts:** every 30 minutes it runs `node scripts/herdr.js watch --once --json --fetch`. Each run analyses at most one alert, because the app caps `exec` at 10 minutes; any others wait for the next run. Only then does the panel post a notification led by the suggested next step.
 

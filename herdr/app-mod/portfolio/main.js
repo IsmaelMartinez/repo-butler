@@ -6,6 +6,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, spaces, panes, theme, run, notify, home, checking, nextCommand, window } from "herdr";
 
+const SITE_URL = "https://ismaelmartinez.github.io/repo-butler/";
 const REFRESH_MS = 5 * 60 * 1000;
 const WATCH_MS = 30 * 60 * 1000;
 // The app starts outside an interactive shell, so mise's node is not on PATH:
@@ -33,6 +34,8 @@ export default class Portfolio extends View {
     this.error = null;
     this.watching = false;
     this.lastWatch = null;
+    this.refreshing = false;
+    this.updated = null;
     if (checking()) return;
     this.refresh(cx);
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible !== false) this.refresh(cx); });
@@ -47,16 +50,23 @@ export default class Portfolio extends View {
     });
   }
 
+  // Fetches the repo-butler-data branch first: without it the panel only re-reads
+  // whatever the last fetch brought, and looks frozen.
   refresh(cx) {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await butler(this.dir, "json", { timeout: 60000 });
+        const r = await butler(this.dir, "json --fetch", { timeout: 120000 });
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || `exit ${r.code}`);
         this.data = JSON.parse(r.stdout);
         this.error = null;
+        this.updated = new Date();
       } catch (e) {
         this.error = String(e.message || e);
       }
+      this.refreshing = false;
       cx.notify();
     });
   }
@@ -104,9 +114,12 @@ export default class Portfolio extends View {
       .child(h_flex().items_center().justify_between()
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child(`Portfolio ${d?.week ?? ""}`))
         .child(h_flex().gap(6)
+          .child(button("site", "Website", () => exec("xdg-open", [d?.site || SITE_URL])))
           .child(button("briefing", "Briefing", () => this.briefing()))
-          .child(button("refresh", "Refresh", (_e, cx) => this.refresh(cx)))))
+          .child(button("refresh", this.refreshing ? "Refreshing…" : "Refresh", (_e, cx) => this.refresh(cx)))))
       .child(div().text_size(12).text_color(t.muted).child(d?.status ?? (this.error ? "" : "loading…")))
+      .child(div().text_size(11).text_color(t.dim).child(this.refreshing ? "fetching the latest data…"
+        : this.updated ? `updated ${this.updated.toTimeString().slice(0, 5)} · refreshes every 5 min` : ""))
       .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(this.error)));
 
     if (!d) return v_flex().id("root").size_full().bg(t.surface).p(12).child(header);
