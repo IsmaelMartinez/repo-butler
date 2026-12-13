@@ -67,8 +67,11 @@ model and shipped as files. The mod only composes them.
   either limit takes new pictures and a renderer change: the mood-to-sprite
   choice (`MOOD_SPRITES`, `spriteName`) and the build script's `KEYS` for
   moods, and the backdrop branch in `illustratePanel` for `count`.
-- The cat, and the block-pixel and ASCII renderers, still use the old drawn
-  cast.
+- The block-pixel and ASCII renderers still use the old drawn cast. The cat
+  was drawn too until he got pictures of his own (`assets/cat/`, one per
+  thing a cat does, redrawn from one reference like the staff). He is placed
+  by his paws and his middle, not by a crown, and a profile is mirrored so it
+  faces into the panel.
 - Rebuilding the assets needs the source library on the owner's machine. The
   repo holds the shrunk output and the build script, not the originals.
 - The repo is public, so every picture is public. Nothing private may be drawn

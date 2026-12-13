@@ -4,13 +4,13 @@
 // so CI exercises it without Claude Code.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { BALLOON_STYLES, CAST_IDS, FX, MOODS, PANEL_COLS, PANEL_ROWS, POSES, SCENE_IDS, SHOTS, TIMES, paintPanel, paintStrip, toPlain } from '../skills/repo-butler-comic/hooks/art.js';
+import { BALLOON_STYLES, CAST_IDS, CAT_ACTS, CAT_SHAPES, FX, MOODS, PANEL_COLS, PANEL_ROWS, POSES, SCENE_IDS, SHOTS, TIMES, catCameo, paintPanel, paintStrip, toPlain } from '../skills/repo-butler-comic/hooks/art.js';
 import * as ascii from './comic.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { PANEL_H, PANEL_W, checkStrip, illustratePanel, illustrateStrip, measure, picturesFor } from '../skills/repo-butler-comic/hooks/illustrate.js';
 import { decodePng, inflate } from '../skills/repo-butler-comic/hooks/png.js';
-import { BACKDROPS, SPRITES, SPRITE_KEYS, STATURE } from '../skills/repo-butler-comic/hooks/sprite-index.js';
+import { BACKDROPS, CATS, CAT_SIT, SPRITES, SPRITE_KEYS, STATURE } from '../skills/repo-butler-comic/hooks/sprite-index.js';
 import { ATLAS, FACES } from '../skills/repo-butler-comic/hooks/font.js';
 
 const panel = (over = {}) => ({
@@ -451,14 +451,76 @@ describe('pictures', () => {
     }
   });
 
-  it('names the pictures a script draws from, once each, and none for the cat', () => {
+  it('names the pictures a script draws from, once each, the cat\'s among them', () => {
     const spec = strip([
       panel({ scene: 'kitchen', cast: [{ who: 'cook', mood: 'triumphant' }, { who: 'reginald', pose: 'dram', mood: 'sleepy' }] }),
       panel({ scene: 'kitchen', cast: [{ who: 'cook', pose: 'cheer' }, { who: 'cat' }] }),
       panel({ scene: 'ballroom', cast: [{ who: 'footman' }, { who: 'gardener', mood: 'calm', pose: 'juggle' }] }),
     ]);
-    assert.deepEqual(picturesFor(spec).sort(), ['assets/bg/kitchen.png', 'assets/cast/cook-cheer.png', 'assets/cast/gardener-stand.png', 'assets/cast/reginald-dram.png']);
+    assert.deepEqual(picturesFor(spec).sort(), ['assets/bg/kitchen.png', 'assets/cast/cook-cheer.png', 'assets/cast/gardener-stand.png', 'assets/cast/reginald-dram.png', 'assets/cat/sit.png']);
     assert.deepEqual(picturesFor(null), []);
+  });
+
+  it('puts the cat in every strip exactly once, in a panel with room for him', () => {
+    const wide = () => panel({ scene: 'study' });
+    const close = () => panel({ scene: 'study', shot: 'close' });
+    const on = (date, panels) => catCameo({ title: 'The Daily Butler Briefing', date, stats: 's', panels });
+    const panels = new Set();
+    const acts = new Set();
+    for (let d = 1; d <= 120; d++) {
+      const { panel: at, act } = on(`day ${d}`, [wide(), wide(), wide()]);
+      assert.ok(at >= 0 && at < 3 && CAT_ACTS.includes(act), `day ${d}`);
+      panels.add(at);
+      acts.add(act);
+      // a close-up holds one figure, so he keeps out of it
+      assert.equal(on(`day ${d}`, [close(), wide(), panel({ scene: 'study', shot: 'dramatic' })]).panel, 1);
+    }
+    assert.deepEqual([...panels].sort(), [0, 1, 2]);
+    assert.deepEqual([...acts].sort(), [...CAT_ACTS].sort());
+    // cast by the script, that is his appearance; nowhere to stand, he stays away
+    assert.equal(on('day 1', [wide(), panel({ cast: [{ who: 'reginald' }, { who: 'cat' }] }), wide()]).panel, -1);
+    assert.equal(on('day 1', [close(), close(), close()]).panel, -1);
+    assert.deepEqual(on('day 1', [wide(), wide(), wide()]), on('day 1', [wide(), wide(), wide()]));
+  });
+
+  it('draws the wandering cat in the panel art.js names, in both renderers', () => {
+    const spec = strip([panel({ scene: 'study' }), panel({ scene: 'hallway' }), panel({ scene: 'cellar' })]);
+    const { panel: at } = catCameo(spec);
+    const pictures = load(spec);
+    const without = Object.fromEntries(Object.entries(pictures).filter(([path]) => !path.startsWith('assets/cat/')));
+    assert.equal(Object.keys(pictures).length, Object.keys(without).length + 1);
+    const a = illustrateStrip(spec, pictures);
+    const b = illustrateStrip(spec, without);
+    assert.deepEqual(a.problems, []);
+    a.panels.forEach((p, i) => (i === at ? assert.notDeepEqual : assert.deepEqual)(p.rgba, b.panels[i].rgba, `panel ${i + 1}`));
+    // the block art: only his panel differs from the same panel painted alone
+    paintStrip(spec).panels.forEach((p, i) =>
+      (i === at ? assert.notDeepEqual : assert.deepEqual)(p.cells, paintPanel(spec.panels[i], `panel ${i + 1}`, { seed: `${spec.date}|${spec.title}` }).cells, `panel ${i + 1}`));
+  });
+
+  it('holds a picture of the cat for everything he does, and the files match the index', () => {
+    for (const act of [...CAT_ACTS, 'alarmed']) {
+      assert.ok(CATS[act], act);
+      assert.ok(CAT_SHAPES[act], `${act} has a drawn stand-in`);
+    }
+    assert.deepEqual(readdirSync(new URL('assets/cat/', MOD)).map(f => f.replace(/\.png$/, '')).sort(), Object.keys(CATS).sort());
+    for (const [act, [width, height]] of Object.entries(CATS)) {
+      const pic = read(`assets/cat/${act}.png`);
+      assert.deepEqual([pic.width, pic.height], [width, height], act);
+      assert.ok(height <= CAT_SIT + 1 && width < PANEL_W, act);
+      assert.equal(pic.rgba[3], 0, act);
+      assert.ok(pic.rgba.some((v, i) => i % 4 === 3 && v === 255), act);
+    }
+    assert.equal(CATS.sit[1], CAT_SIT);
+  });
+
+  it('paints the cat cast in a panel by his mood, and draws him when the picture is missing', () => {
+    const shot = (mood, pictures) => illustratePanel(panel({ scene: 'cellar', cast: [{ who: 'reginald' }, { who: 'cat', mood }], say: [{ who: 'cat', text: 'Mrrp.', style: 'think' }] }), 'p', { pictures });
+    const all = Object.fromEntries(Object.keys(CATS).map(act => [`assets/cat/${act}.png`, read(`assets/cat/${act}.png`)]));
+    assert.deepEqual(shot('sleepy', all).problems, []);
+    assert.notDeepEqual(shot('sleepy', all).rgba, shot('sleepy').rgba);
+    assert.notDeepEqual(shot('sleepy', all).rgba, shot('alarmed', all).rgba);
+    assert.notDeepEqual(shot('neutral', all).rgba, shot('pleased', all).rgba);
   });
 
   it('paints the pictures it is handed and draws the rest, with the same layout either way', () => {
