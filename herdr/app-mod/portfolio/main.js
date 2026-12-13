@@ -4,14 +4,26 @@
 // which only notifies after a read-only Claude run has suggested a next step.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, spaces, theme, run, notify, home, checking, nextCommand, window } from "herdr";
+import { exec, spaces, panes, theme, run, notify, home, checking, nextCommand, window } from "herdr";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const WATCH_MS = 30 * 60 * 1000;
 // The app starts outside an interactive shell, so mise's node is not on PATH:
 // run through sh with the shims dir first.
 const PATH_PREFIX = 'PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"';
-const sh = (cmd, options) => exec("sh", ["-c", `${PATH_PREFIX} exec ${cmd}`], options);
+// Runs a scripts/herdr.js command from the repo-butler checkout, or, while that
+// checkout is on a branch without the script, from the herdr worktree.
+const butler = (dir, args, options) => exec("sh", ["-c",
+  `cd "${dir}" && test -f scripts/herdr.js || cd "$HOME/.herdr/worktrees/repo-butler-herdr"; ${PATH_PREFIX} exec node scripts/herdr.js ${args}`], options);
+// Opens a terminal as a split under this panel, in the panel's own space and tab,
+// rather than in a background tab. Falls back to a new tab if the pane is gone.
+function splitBelow(mod, folder, argv) {
+  const mine = panes().filter((p) => p.mod === mod);
+  const me = mine.find((p) => p.focused) || mine[0];
+  const inFolder = ["sh", "-c", `${PATH_PREFIX}; export PATH; cd "$1" && shift && exec "$@"`, "sh", folder, ...argv];
+  if (me) run("pane.split", { pane: me.pane, direction: "down", argv: inFolder });
+  else run("tab.new", { folder, argv });
+}
 const tierColor = (t, tier) => (tier === "gold" ? t.ansi3 : tier === "silver" ? t.muted : tier === "bronze" ? t.ansi5 : t.ansi1);
 
 export default class Portfolio extends View {
@@ -38,7 +50,7 @@ export default class Portfolio extends View {
   refresh(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await sh("node scripts/herdr.js json", { cwd: this.dir, timeout: 60000 });
+        const r = await butler(this.dir, "json", { timeout: 60000 });
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || `exit ${r.code}`);
         this.data = JSON.parse(r.stdout);
         this.error = null;
@@ -55,7 +67,7 @@ export default class Portfolio extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await sh("node scripts/herdr.js watch --once --json --fetch", { cwd: this.dir, timeout: 600000 });
+        const r = await butler(this.dir, "watch --once --json --fetch", { timeout: 600000 });
         const out = JSON.parse(r.stdout || "{}");
         for (const n of out.notes || []) {
           const space = spaces().find((s) => s.name === n.repo);
@@ -78,7 +90,7 @@ export default class Portfolio extends View {
   }
 
   briefing() {
-    run("tab.new", { name: "briefing", folder: this.dir, argv: ["claude"], task: "/repo-butler" });
+    splitBelow("portfolio", this.dir, ["claude", "/repo-butler"]);
   }
 
   render() {
