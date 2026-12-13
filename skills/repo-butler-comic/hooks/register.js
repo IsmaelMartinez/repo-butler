@@ -27,7 +27,7 @@ const panelSchema = {
   properties: {
     scene: { type: 'string', enum: SCENE_IDS },
     caption: { type: 'string', description: 'Optional narration box at the top of the panel.' },
-    count: { type: 'integer', minimum: 1, maximum: 9, description: 'garden-pests: how many pests (1-6); post-room: how high the parcels pile (4-9).' },
+    count: { type: 'integer', minimum: 1, maximum: 9, description: 'garden-pests: how many pests (1-6); post-room: how high the parcels pile (4-9). Shown only where the strip is drawn as pixels; painted backdrops carry their own.' },
     shot: { type: 'string', enum: SHOTS, description: 'wide (default); close: a head-and-shoulders close-up of a single cast member; dramatic: the close-up against speed lines.' },
     time: { type: 'string', enum: TIMES, description: 'Overrides the strip\'s time of day for this panel.' },
     sfx: { type: 'string', description: 'A sound effect of up to 12 characters, painted as a burst (SIZZLE!, *sip*, THUD).' },
