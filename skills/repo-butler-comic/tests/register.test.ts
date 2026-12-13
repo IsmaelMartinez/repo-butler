@@ -102,7 +102,9 @@ describe('register', () => {
     expect((images[1] as { props?: { alt?: string } }).props?.alt).toContain('All Gold.')
     // the household is painted from the mod's own picture files
     const names = read.map(path => path.replace(/^.*\/assets\//, 'assets/')).sort()
-    expect(names).toEqual(['assets/bg/fireside.png', 'assets/bg/morning-room.png', 'assets/bg/study.png', 'assets/cast/reginald-stand.png'])
+    expect(names.filter(name => !name.startsWith('assets/cat/'))).toEqual(['assets/bg/fireside.png', 'assets/bg/morning-room.png', 'assets/bg/study.png', 'assets/cast/reginald-stand.png'])
+    // and the cat, who wanders into one panel of every strip that does not cast him
+    expect(names.filter(name => /^assets\/cat\/[a-z]+\.png$/.test(name))).toHaveLength(1)
     await ui.unmount()
   })
 

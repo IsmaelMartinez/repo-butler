@@ -1647,8 +1647,12 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
     const p = pen(c, x, base, s, flip);
     let top;
     if (m.who === 'cat') {
-      if (!paintCat(c, opts.pictures, catAct(mood), x, base, s)) drawCat(p, mood, 'sitting');
-      top = base - 86 * s;
+      // His head is where the index says that picture's is, handed in or
+      // not, and the drawn stand-in takes the same shape (curled up, on all
+      // fours, sitting), so the balloon's tail finds him either way.
+      const act = catAct(mood);
+      if (!paintCat(c, opts.pictures, act, x, base, s)) drawCat(p, mood, CAT_SHAPES[act] ?? 'sitting');
+      top = base - (CATS[act]?.[1] ?? CAT_SIT) * CAT_SCALE * s;
     } else {
       top = base + PEOPLE[m.who].top * s;
       const name = spriteName(m.who, mood, pose);
@@ -1671,11 +1675,12 @@ export function illustratePanel(panel, label = 'panel', opts = {}) {
     // In the foreground, clear of whoever is standing there.
     const cx = two ? 180 : 290;
     const asleep = opts.cameo === 'sleep';
+    // Drawn, he keeps the picture's place and size.
     if (!paintCat(c, opts.pictures, opts.cameo, cx, FLOOR + 16, 1.3)) {
       const action = CAT_SHAPES[opts.cameo] ?? 'sitting';
-      drawCat(pen(c, 318, FLOOR + 14, 0.8, false), action === 'sleeping' ? 'sleepy' : 'smug', action);
-      if (asleep) letter(c, 'body', 'z', 336, FLOOR - 26, 0x6a7aa8, { outline: 1, outlineColor: 0xffffff });
-    } else if (asleep) letter(c, 'body', 'z', cx + 34, FLOOR - 50, 0x6a7aa8, { outline: 1, outlineColor: 0xffffff });
+      drawCat(pen(c, cx, FLOOR + 16, 1.3, false), action === 'sleeping' ? 'sleepy' : 'smug', action);
+    }
+    if (asleep) letter(c, 'body', 'z', cx + 34, FLOOR - 50, 0x6a7aa8, { outline: 1, outlineColor: 0xffffff });
   }
   for (const p of placed) if (p.fx) drawFx(c, p.fx, p.x, p.top, closeUp ? 1.7 : 1.25);
   grade(c, time);
