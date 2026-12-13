@@ -14,7 +14,7 @@
 // See docs/herdr.md.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -224,19 +224,27 @@ async function watchOnceUnlocked() {
 
 // One watcher at a time per state directory: the panel, a second panel and a
 // terminal watcher would otherwise analyse the same alert and overwrite each
-// other's acknowledgements. A lock older than the longest run is stale.
-const LOCK_STALE_MS = ANALYSIS_TIMEOUT_MS + 5 * 60 * 1000;
+// other's acknowledgements. The holder touches the lock every minute for the
+// whole poll, however many alerts it analyses; a lock nobody has touched for
+// 3 minutes belongs to a dead process (the app kills its exec at 10 minutes).
+// Release only removes the lock if it still carries this holder's token.
+const LOCK_BEAT_MS = 60 * 1000;
+const LOCK_STALE_MS = 3 * LOCK_BEAT_MS;
 
 function takeLock() {
   mkdirSync(STATE_DIR, { recursive: true });
   const path = join(STATE_DIR, 'herdr-alerts.lock');
+  const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  const mine = () => { try { return readFileSync(path, 'utf8') === token; } catch { return false; } };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      writeFileSync(path, String(process.pid), { flag: 'wx' });
-      return () => { try { unlinkSync(path); } catch { /* already gone */ } };
+      writeFileSync(path, token, { flag: 'wx' });
+      const beat = setInterval(() => { if (mine()) { try { const now = new Date(); utimesSync(path, now, now); } catch { /* gone */ } } }, LOCK_BEAT_MS);
+      beat.unref();
+      return () => { clearInterval(beat); if (mine()) { try { unlinkSync(path); } catch { /* already gone */ } } };
     } catch {
       let age = 0;
-      try { age = Date.now() - statSync(path).mtimeMs; } catch { continue; }
+      try { age = Date.now() - statSync(path).mtimeMs; } catch { continue; } // removed meanwhile: try again
       if (age < LOCK_STALE_MS) return null;
       try { unlinkSync(path); } catch { /* raced: retry */ }
     }
