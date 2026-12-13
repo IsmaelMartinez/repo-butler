@@ -63,8 +63,10 @@ model and shipped as files. The mod only composes them.
 
 - `count` and the quiet moods (`neutral`, `observant`, `pleased`, `calm`) do
   not change the painted strip; a pose other than `stand` shows no mood. The
-  skill tells the script writer to carry those in `fx` and the words. More
-  sprites fix this without code.
+  skill tells the script writer to carry those in `fx` and the words. Lifting
+  either limit takes new pictures and a renderer change: the mood-to-sprite
+  choice (`MOOD_SPRITES`, `spriteName`) and the build script's `KEYS` for
+  moods, and the backdrop branch in `illustratePanel` for `count`.
 - The cat, and the block-pixel and ASCII renderers, still use the old drawn
   cast.
 - Rebuilding the assets needs the source library on the owner's machine. The
