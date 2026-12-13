@@ -216,7 +216,9 @@ export function renderGaps(findings, portfolio, paint, health = {}) {
 export function renderGovernance(prs, stale, paint) {
   // An empty list only means "none" when the tool says nothing went wrong.
   const problem = (answer) => unavailable(answer, 'prs') || (answer.message && !answer.prs.length ? String(answer.message) : null);
-  const warn = (answer) => (answer?.warnings || []).map((w) => paint.yellow(`  ! ${w}`));
+  // Warnings are objects ({kind, repo, message}) from some tools and strings from others.
+  const text = (w) => (typeof w === 'string' ? w : `${w?.repo ? `${w.repo}: ` : ''}${w?.message || w?.kind || JSON.stringify(w)}`);
+  const warn = (answer) => (answer?.warnings || []).map((w) => paint.yellow(`  ! ${text(w)}`));
   const pdown = problem(prs);
   const lines = [paint.bold(`Open governance PRs (${pdown ? '?' : prs.count ?? prs.prs.length})`)];
   for (const p of pdown ? [] : prs.prs) lines.push(`  ${paint.green('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.tool || p.title || ''}`);

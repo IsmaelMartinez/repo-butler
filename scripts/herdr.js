@@ -14,7 +14,7 @@
 // See docs/herdr.md.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -194,7 +194,11 @@ function analyse(alert, timeoutMs = ANALYSIS_TIMEOUT_MS) {
   });
 }
 
-async function watchOnce() {
+function watchOnce() {
+  return locked(watchOnceUnlocked, () => console.error('watch: another watcher is running; skipping this poll'));
+}
+
+async function watchOnceUnlocked() {
   if (flag('--fetch')) fetchDataBranch();
   const statePath = join(STATE_DIR, 'herdr-alerts.json');
   let previous = null;
@@ -216,6 +220,34 @@ async function watchOnce() {
     writeFileSync(statePath, JSON.stringify(saved, null, 1));
     console.log(`${new Date().toISOString()} ${note.title} — ${note.body}`);
   }
+}
+
+// One watcher at a time per state directory: the panel, a second panel and a
+// terminal watcher would otherwise analyse the same alert and overwrite each
+// other's acknowledgements. A lock older than the longest run is stale.
+const LOCK_STALE_MS = ANALYSIS_TIMEOUT_MS + 5 * 60 * 1000;
+
+function takeLock() {
+  mkdirSync(STATE_DIR, { recursive: true });
+  const path = join(STATE_DIR, 'herdr-alerts.lock');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(path, String(process.pid), { flag: 'wx' });
+      return () => { try { unlinkSync(path); } catch { /* already gone */ } };
+    } catch {
+      let age = 0;
+      try { age = Date.now() - statSync(path).mtimeMs; } catch { continue; }
+      if (age < LOCK_STALE_MS) return null;
+      try { unlinkSync(path); } catch { /* raced: retry */ }
+    }
+  }
+  return null;
+}
+
+async function locked(run, busy) {
+  const release = takeLock();
+  if (!release) return busy();
+  try { return await run(); } finally { release(); }
 }
 
 // The state to save before alerts are delivered: the current one, with each
@@ -268,7 +300,11 @@ function appSnapshot() {
 
 // One poll for the app: analyse at most one alert (its exec is capped at 10
 // minutes) and print the notifications; alerts not looked at stay pending.
-async function watchJson() {
+function watchJson() {
+  return locked(watchJsonUnlocked, () => process.stdout.write(JSON.stringify({ notes: [], pending: 0, busy: true }) + '\n'));
+}
+
+async function watchJsonUnlocked() {
   if (flag('--fetch')) fetchDataBranch();
   const statePath = join(STATE_DIR, 'herdr-alerts.json');
   let previous = null;

@@ -176,3 +176,11 @@ describe('review fixes', () => {
     assert.match(renderRepo({ name: 'a', tier: 'silver' }, null, p, { tier: 'silver', tier_provisional: true, checks: [] }), /silver\? \(unconfirmed\)/);
   });
 });
+
+describe('governance warnings', () => {
+  it('renders object warnings by repo and message', () => {
+    const out = renderGovernance({ count: 0, prs: [], warnings: [{ kind: 'gh-failed', repo: 'a', message: 'rate limited' }] }, { prs: [] }, painter(false));
+    assert.match(out, /! a: rate limited/);
+    assert.doesNotMatch(out, /object Object/);
+  });
+});
