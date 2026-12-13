@@ -81,6 +81,11 @@ describe('register', () => {
     on('session.start', ($, e) => ({ cwd: e.cwd }))
     on('tool.register', ($, e) => ({ value: { tool: `mcp__repo-butler-comic__${e.name}` } }))
     on('env.get', ($, e) => ({ value: e.name === 'TERM_PROGRAM' ? 'ghostty' : undefined }))
+    const read: string[] = []
+    on('fs.read', ($, e, next) => {
+      read.push(e.path)
+      return next(e)
+    })
     await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
 
     const ui = await $.ui.mount({
@@ -95,6 +100,9 @@ describe('register', () => {
     expect(images).toHaveLength(3)
     expect(await ui.findAll({ type: 'Raster' })).toHaveLength(0)
     expect((images[1] as { props?: { alt?: string } }).props?.alt).toContain('All Gold.')
+    // the household is painted from the mod's own picture files
+    const names = read.map(path => path.replace(/^.*\/assets\//, 'assets/')).sort()
+    expect(names).toEqual(['assets/bg/fireside.png', 'assets/bg/morning-room.png', 'assets/bg/study.png', 'assets/cast/reginald-stand.png'])
     await ui.unmount()
   })
 
