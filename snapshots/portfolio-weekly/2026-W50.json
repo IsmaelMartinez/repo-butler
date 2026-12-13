@@ -211,13 +211,13 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 21,
-      "open_bugs": 9,
-      "commits_6mo": 424,
-      "stars": 5299,
+      "open_issues": 22,
+      "open_bugs": 10,
+      "commits_6mo": 422,
+      "stars": 5300,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.875,
+      "ciPassRate": 1,
       "vulns": {
         "count": 3,
         "critical": 0,
@@ -239,7 +239,7 @@
       },
       "ci": 20,
       "released_at": "2026-12-12T08:03:25Z",
-      "pushed_at": "2026-12-12T08:03:24Z",
+      "pushed_at": "2026-12-13T10:53:30Z",
       "traffic": {
         "views_14d": {
           "count": 8539,
@@ -251,7 +251,7 @@
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -266,7 +266,7 @@
           },
           {
             "name": "Fewer than 10 open bugs",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -310,14 +310,14 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Fewer than 10 open bugs"
       }
     },
     "ismaelmartinez.me.uk": {
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 251,
+      "commits_6mo": 250,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-12T05:10:27Z",
+      "pushed_at": "2026-12-13T11:43:54Z",
       "traffic": {
         "views_14d": {
           "count": 23,
@@ -733,11 +733,11 @@
       "id": 1185787142,
       "open_issues": 11,
       "open_bugs": 0,
-      "commits_6mo": 208,
+      "commits_6mo": 204,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9879518072289156,
+      "ciPassRate": 1,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-12T15:33:30Z",
+      "pushed_at": "2026-12-13T13:46:15Z",
       "traffic": {
         "views_14d": {
           "count": 22,
