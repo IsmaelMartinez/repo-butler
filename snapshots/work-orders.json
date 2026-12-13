@@ -1,7 +1,25 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-12T22:53:22.911Z",
+  "generated_at": "2026-12-13T22:30:43.063Z",
   "orders": [
+    {
+      "id": "wo-d08362b22941",
+      "key": "single:tier-uplift:teams-for-linux",
+      "cause": "single",
+      "title": "Uplift teams-for-linux from silver to gold",
+      "priority": "high",
+      "station": "agent-pr",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "tier-uplift",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "1 check(s) block gold: Fewer than 10 open bugs."
+    },
     {
       "id": "wo-498903a7febd",
       "key": "single:release-advice:teams-for-linux:3349",
@@ -19,7 +37,7 @@
           "number": 3349
         }
       ],
-      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.35.0 has been a pre-release for 0 day(s)."
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.35.0 has been a pre-release for 1 day(s)."
     }
   ]
 }
