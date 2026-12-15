@@ -1,0 +1,45 @@
+{
+  "findings": [
+    {
+      "type": "release-advice",
+      "repo": "teams-for-linux",
+      "owner": "IsmaelMartinez",
+      "number": 3349,
+      "version": "2.35.1",
+      "verdict": "wait",
+      "reason": "3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6).",
+      "goodMomentInDays": 4,
+      "daysSinceRelease": 2,
+      "gapDays": 6,
+      "gapSource": "history",
+      "features": 0,
+      "fixes": 3,
+      "security": [],
+      "regressionIssues": [],
+      "breaking": false,
+      "state": "ci-awaiting-approval",
+      "headSha": "8bb00c5d58f27a7e17cb9629468bb9c4a9885e1a",
+      "mergeMethod": "squash",
+      "lifecycle": {
+        "prerelease": {
+          "tag": "v2.35.0",
+          "days": 2
+        }
+      },
+      "since": "2026-12-15",
+      "priority": "low",
+      "remediation": {
+        "executor": "manual",
+        "targetFiles": [],
+        "intent": "Release advice for teams-for-linux 2.35.1: wait",
+        "rationale": "3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6). After the last release: v2.35.0 has been a pre-release for 2 day(s).",
+        "acceptanceCriteria": [
+          "The owner has decided on release PR #3349"
+        ],
+        "commands": [],
+        "station": "report-only"
+      }
+    }
+  ],
+  "unreadSecurity": 0
+}
