@@ -1,40 +1,59 @@
 {
   "findings": [
     {
+      "type": "tier-uplift",
+      "repo": "teams-for-linux",
+      "currentTier": "silver",
+      "targetTier": "gold",
+      "failingChecks": [
+        {
+          "name": "Fewer than 10 open bugs",
+          "required_for": "gold"
+        }
+      ],
+      "priority": "high",
+      "remediation": {
+        "executor": "agent",
+        "targetFiles": [],
+        "intent": "Uplift teams-for-linux from silver to gold",
+        "rationale": "1 check(s) block gold: Fewer than 10 open bugs.",
+        "acceptanceCriteria": [
+          "Check \"Fewer than 10 open bugs\" passes"
+        ],
+        "station": "agent-pr"
+      }
+    },
+    {
       "type": "release-advice",
       "repo": "teams-for-linux",
       "owner": "IsmaelMartinez",
-      "number": 3349,
-      "version": "2.35.1",
-      "verdict": "wait",
-      "reason": "3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6).",
-      "goodMomentInDays": 4,
-      "daysSinceRelease": 2,
+      "number": 3366,
+      "version": "2.36.0",
+      "verdict": "release-now",
+      "reason": "A confirmed fix is merged for #3358, filed since the last release.",
+      "goodMomentInDays": null,
+      "daysSinceRelease": 3,
       "gapDays": 6,
       "gapSource": "history",
       "features": 0,
-      "fixes": 3,
+      "fixes": 8,
       "security": [],
-      "regressionIssues": [],
+      "regressionIssues": [
+        3358
+      ],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "8bb00c5d58f27a7e17cb9629468bb9c4a9885e1a",
+      "headSha": "d01b8ff1a8239371980e0b3a49eb7d3092980bfc",
       "mergeMethod": "squash",
-      "lifecycle": {
-        "prerelease": {
-          "tag": "v2.35.0",
-          "days": 2
-        }
-      },
-      "since": "2026-12-15",
-      "priority": "low",
+      "since": "2026-12-16",
+      "priority": "high",
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Release advice for teams-for-linux 2.35.1: wait",
-        "rationale": "3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6). After the last release: v2.35.0 has been a pre-release for 2 day(s).",
+        "intent": "Release advice for teams-for-linux 2.36.0: release now",
+        "rationale": "A confirmed fix is merged for #3358, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab.",
         "acceptanceCriteria": [
-          "The owner has decided on release PR #3349"
+          "The owner has decided on release PR #3366"
         ],
         "commands": [],
         "station": "report-only"
