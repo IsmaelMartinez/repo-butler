@@ -31,7 +31,7 @@
     "verdict": "release-now",
     "reason": "A confirmed fix is merged for #3358, filed since the last release.",
     "goodMomentInDays": null,
-    "daysSinceRelease": 3,
+    "daysSinceRelease": 4,
     "gapDays": 6,
     "gapSource": "history",
     "features": 0,
