@@ -211,10 +211,10 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 24,
-      "open_bugs": 11,
+      "open_issues": 25,
+      "open_bugs": 12,
       "commits_6mo": 417,
-      "stars": 5304,
+      "stars": 5308,
       "license": "GPL-3.0",
       "communityHealth": 100,
       "ciPassRate": 1,
@@ -242,12 +242,12 @@
       "pushed_at": "2026-12-15T07:40:37Z",
       "traffic": {
         "views_14d": {
-          "count": 8569,
-          "uniques": 3883
+          "count": 8939,
+          "uniques": 4184
         },
         "clones_14d": {
-          "count": 7776,
-          "uniques": 887
+          "count": 8714,
+          "uniques": 828
         }
       },
       "computed": {
@@ -343,15 +343,15 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-16T01:58:45Z",
+      "pushed_at": "2026-12-16T16:46:27Z",
       "traffic": {
         "views_14d": {
-          "count": 23,
+          "count": 20,
           "uniques": 11
         },
         "clones_14d": {
-          "count": 887,
-          "uniques": 288
+          "count": 820,
+          "uniques": 258
         }
       },
       "computed": {
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-15T17:20:47Z",
+      "pushed_at": "2026-12-16T08:12:11Z",
       "traffic": {
         "views_14d": {
-          "count": 21,
+          "count": 20,
           "uniques": 15
         },
         "clones_14d": {
-          "count": 2652,
-          "uniques": 809
+          "count": 2723,
+          "uniques": 834
         }
       },
       "computed": {
