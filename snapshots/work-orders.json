@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-17T01:15:43.679Z",
+  "generated_at": "2026-12-17T13:56:52.190Z",
   "orders": [
     {
       "id": "wo-7b7486424c18",
@@ -89,7 +89,7 @@
           "number": 3366
         }
       ],
-      "nextAction": "1 fix queued; a good moment arrives in 6 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 0 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "1 feature and 2 fixes queued; a good moment arrives in 6 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 0 day(s); 2 issue(s) labelled \"release ready\" are still open."
     }
   ]
 }
