@@ -162,9 +162,9 @@
       "number": 3366,
       "version": "2.36.0",
       "verdict": "wait",
-      "reason": "1 feature and 2 fixes queued; a good moment arrives in 6 days (this repo usually ships every 6).",
-      "goodMomentInDays": 6,
-      "daysSinceRelease": 0,
+      "reason": "1 feature and 2 fixes queued; a good moment arrives in 5 days (this repo usually ships every 6).",
+      "goodMomentInDays": 5,
+      "daysSinceRelease": 1,
       "gapDays": 6,
       "gapSource": "history",
       "features": 1,
@@ -178,7 +178,7 @@
       "lifecycle": {
         "prerelease": {
           "tag": "v2.35.1",
-          "days": 0
+          "days": 1
         },
         "releaseReadyOpen": 2
       },
@@ -188,7 +188,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.36.0: wait",
-        "rationale": "1 feature and 2 fixes queued; a good moment arrives in 6 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 0 day(s); 2 issue(s) labelled \"release ready\" are still open.",
+        "rationale": "1 feature and 2 fixes queued; a good moment arrives in 5 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 1 day(s); 2 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3366"
         ],
