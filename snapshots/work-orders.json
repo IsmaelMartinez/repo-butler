@@ -1,33 +1,7 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-19T19:29:22.620Z",
+  "generated_at": "2026-12-19T22:43:39.834Z",
   "orders": [
-    {
-      "id": "wo-7b7486424c18",
-      "key": "repo-security:betis-escocia",
-      "cause": "repo-security",
-      "title": "betis-escocia: 1 critical security alert(s)",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "betis-escocia"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "betis-escocia"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "betis-escocia"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "betis-escocia"
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical alert(s) in betis-escocia. That clears 2 other findings with it."
-    },
     {
       "id": "wo-b5ac0f7b4b34",
       "key": "repo-security:bonnie-wee-plot",
