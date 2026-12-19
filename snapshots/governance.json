@@ -161,23 +161,23 @@
     "number": 3366,
     "version": "2.36.0",
     "verdict": "wait",
-    "reason": "1 feature and 2 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6).",
-    "goodMomentInDays": 4,
-    "daysSinceRelease": 2,
+    "reason": "1 feature and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6).",
+    "goodMomentInDays": 3,
+    "daysSinceRelease": 3,
     "gapDays": 6,
     "gapSource": "history",
     "features": 1,
-    "fixes": 2,
+    "fixes": 3,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "229de5bb7f41245a8944dbbae347fd4b2993a1b1",
+    "headSha": "f911cc42a97030bf75f4ccaeedf3a4bf8bf28f67",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
         "tag": "v2.35.1",
-        "days": 2
+        "days": 3
       },
       "releaseReadyOpen": 2
     },
@@ -187,7 +187,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.36.0: wait",
-      "rationale": "1 feature and 2 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 2 day(s); 2 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "1 feature and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 3 day(s); 2 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3366"
       ],
