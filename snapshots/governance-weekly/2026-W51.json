@@ -32,23 +32,23 @@
       "verdict": "release-now",
       "reason": "A confirmed fix is merged for #3379, filed since the last release.",
       "goodMomentInDays": null,
-      "daysSinceRelease": 3,
+      "daysSinceRelease": 4,
       "gapDays": 6,
       "gapSource": "history",
       "features": 3,
-      "fixes": 6,
+      "fixes": 7,
       "security": [],
       "regressionIssues": [
         3379
       ],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "47e7edf5161f792c7baf432f4a27b3c3da48046d",
+      "headSha": "133a6b30f0464328f2db931a17d3207aece0d4eb",
       "mergeMethod": "squash",
       "lifecycle": {
         "prerelease": {
           "tag": "v2.35.1",
-          "days": 3
+          "days": 4
         },
         "releaseReadyOpen": 3
       },
@@ -58,7 +58,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.36.0: release now",
-        "rationale": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 3 day(s); 3 issue(s) labelled \"release ready\" are still open.",
+        "rationale": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 4 day(s); 3 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3366"
         ],
