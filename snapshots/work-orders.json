@@ -1,32 +1,25 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-19T22:43:39.834Z",
+  "generated_at": "2026-12-20T13:00:26.311Z",
   "orders": [
     {
-      "id": "wo-b5ac0f7b4b34",
-      "key": "repo-security:bonnie-wee-plot",
-      "cause": "repo-security",
-      "title": "bonnie-wee-plot: 1 critical security alert(s)",
+      "id": "wo-f8e94410b5ed",
+      "key": "single:release-advice:teams-for-linux:3366",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.36.0: release now",
       "priority": "high",
       "station": "report-only",
       "repos": [
-        "bonnie-wee-plot"
+        "teams-for-linux"
       ],
       "members": [
         {
-          "type": "open-vulnerability",
-          "repo": "bonnie-wee-plot"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "bonnie-wee-plot"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "bonnie-wee-plot"
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3366
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 critical alert(s) in bonnie-wee-plot. That clears 2 other findings with it."
+      "nextAction": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 3 day(s); 3 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-d08362b22941",
@@ -45,25 +38,6 @@
         }
       ],
       "nextAction": "1 check(s) block gold: Fewer than 10 open bugs."
-    },
-    {
-      "id": "wo-f8e94410b5ed",
-      "key": "single:release-advice:teams-for-linux:3366",
-      "cause": "single",
-      "title": "Release advice for teams-for-linux 2.36.0: wait",
-      "priority": "low",
-      "station": "report-only",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "release-advice",
-          "repo": "teams-for-linux",
-          "number": 3366
-        }
-      ],
-      "nextAction": "1 feature and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: v2.35.1 has been a pre-release for 3 day(s); 2 issue(s) labelled \"release ready\" are still open."
     }
   ]
 }
