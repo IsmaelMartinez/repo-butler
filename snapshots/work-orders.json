@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-20T13:00:26.311Z",
+  "generated_at": "2026-12-20T19:44:52.370Z",
   "orders": [
     {
       "id": "wo-f8e94410b5ed",
@@ -19,7 +19,7 @@
           "number": 3366
         }
       ],
-      "nextAction": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 3 day(s); 3 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 4 day(s); 3 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-d08362b22941",
