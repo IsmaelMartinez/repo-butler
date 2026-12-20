@@ -1,13 +1,13 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-20T19:44:52.370Z",
+  "generated_at": "2026-12-20T23:00:54.415Z",
   "orders": [
     {
-      "id": "wo-f8e94410b5ed",
-      "key": "single:release-advice:teams-for-linux:3366",
+      "id": "wo-a0d9a65c76f4",
+      "key": "single:release-advice:teams-for-linux:3388",
       "cause": "single",
-      "title": "Release advice for teams-for-linux 2.36.0: release now",
-      "priority": "high",
+      "title": "Release advice for teams-for-linux 2.37.0: nothing to ship",
+      "priority": "low",
       "station": "report-only",
       "repos": [
         "teams-for-linux"
@@ -16,28 +16,10 @@
         {
           "type": "release-advice",
           "repo": "teams-for-linux",
-          "number": 3366
+          "number": 3388
         }
       ],
-      "nextAction": "A confirmed fix is merged for #3379, filed since the last release. Release PR #3366: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.35.1 has been a pre-release for 4 day(s); 3 issue(s) labelled \"release ready\" are still open."
-    },
-    {
-      "id": "wo-d08362b22941",
-      "key": "single:tier-uplift:teams-for-linux",
-      "cause": "single",
-      "title": "Uplift teams-for-linux from silver to gold",
-      "priority": "high",
-      "station": "agent-pr",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "tier-uplift",
-          "repo": "teams-for-linux"
-        }
-      ],
-      "nextAction": "1 check(s) block gold: Fewer than 10 open bugs."
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.36.0 has been a pre-release for 0 day(s)."
     }
   ]
 }
