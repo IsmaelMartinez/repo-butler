@@ -211,13 +211,13 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 27,
-      "open_bugs": 14,
-      "commits_6mo": 427,
+      "open_issues": 22,
+      "open_bugs": 9,
+      "commits_6mo": 431,
       "stars": 5321,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.8095238095238095,
       "vulns": {
         "count": 4,
         "critical": 0,
@@ -238,8 +238,8 @@
         "count": 0
       },
       "ci": 20,
-      "released_at": "2026-12-16T19:22:42Z",
-      "pushed_at": "2026-12-20T16:29:17Z",
+      "released_at": "2026-12-20T21:34:11Z",
+      "pushed_at": "2026-12-20T21:34:10Z",
       "traffic": {
         "views_14d": {
           "count": 8869,
@@ -251,7 +251,7 @@
         }
       },
       "computed": {
-        "tier": "silver",
+        "tier": "gold",
         "provisional": false,
         "checks": [
           {
@@ -266,7 +266,7 @@
           },
           {
             "name": "Fewer than 10 open bugs",
-            "passed": false,
+            "passed": true,
             "required_for": "gold"
           },
           {
@@ -310,7 +310,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": "Fewer than 10 open bugs"
+        "next_step": null
       }
     },
     "ismaelmartinez.me.uk": {
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-20T16:55:29Z",
+      "pushed_at": "2026-12-20T21:11:59Z",
       "traffic": {
         "views_14d": {
           "count": 20,
@@ -523,7 +523,7 @@
     },
     "betis-escocia": {
       "id": 1006952856,
-      "open_issues": 0,
+      "open_issues": 1,
       "open_bugs": 0,
       "commits_6mo": 100,
       "stars": 2,
@@ -551,7 +551,7 @@
       },
       "ci": 9,
       "released_at": "2026-11-15T13:46:00Z",
-      "pushed_at": "2026-12-20T16:37:57Z",
+      "pushed_at": "2026-12-20T22:05:42Z",
       "traffic": {
         "views_14d": {
           "count": 8,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-20T16:26:48Z",
+      "pushed_at": "2026-12-20T20:51:55Z",
       "traffic": {
         "views_14d": {
           "count": 23,
