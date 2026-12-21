@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { update, runUpdate, applyEditOps, readRoadmapFromRef, buildRoadmapPrBody, buildSafePrBody, buildSectionEditPrompt, bumpLastUpdated, compactRoadmap, compactShippedLog, findOpenRoadmapPr, isDateOnlyChange, normalizeEditOp, parseEditOps, sectionBounds, SECTION_NAMES, redactErrorForLog } from './update.js';
+import { update, runUpdate, applyEditOps, readRoadmapFromRef, buildRoadmapPrBody, buildSafePrBody, buildSectionEditPrompt, bumpLastUpdated, compactRoadmap, compactShippedLog, findOpenRoadmapPr, isDateOnlyChange, normalizeEditOp, parseEditOps, sectionBounds, SECTION_NAMES, redactErrorForLog, unrecordedFeatures, featureEntry } from './update.js';
 import { validateRoadmap } from './safety.js';
 import { readFileSync } from 'node:fs';
 
@@ -1183,7 +1183,7 @@ describe('readRoadmapFromRef', () => {
     assert.equal(asked.ref, 'repo-butler/roadmap-update-1', 'must read the PR branch, not the default branch');
   });
 
-  it('returns null when the ref has no such file, so the caller can fall back', async () => {
+  it('returns null when the ref has no such file, so the caller can hold', async () => {
     const gh = { request: async () => { throw new Error('404'); } };
     assert.equal(await readRoadmapFromRef(gh, 'o', 'r', 'ROADMAP.md', 'branch'), null);
   });
@@ -1283,13 +1283,272 @@ describe('update() refresh builds on the open PR branch', () => {
       'the prompt’s read-only context must be the branch copy');
   });
 
-  it('falls back to the default-branch copy when the branch file cannot be read', async () => {
+  // 2026-12-16, PR #521: the branch read failed on a tick with nothing new, the
+  // run fell back to main's copy, a due compaction made that copy "changed",
+  // and the push erased four entries earlier ticks had written.
+  it('leaves the open PR alone when its branch copy cannot be read', async () => {
     const h = harness({ branchContent: null });
+    const result = await update(h.context);
+    assert.equal(h.puts.length, 0, 'writing any other copy over the PR erases what it holds');
+    assert.equal(h.prompt(), '', 'no model call: there is no baseline to show it');
+    assert.equal(result.held, true);
+    assert.equal(result.pr, 'https://x/1');
+  });
+
+  it('does not push main over the PR when compaction alone would change main’s copy', async () => {
+    const h = harness({ branchContent: null, ops: [] });
+    h.context.snapshot.roadmap.content = MAIN.replace('Base entry.', 'Old thing shipped 2020-01-02 (PR #5). Long ago.');
+    h.context.assessment.diff.new_merged_prs = [];
     await update(h.context);
-    assert.equal(h.puts.length, 1);
-    const written = Buffer.from(h.puts[0].body.content, 'base64').toString('utf8');
-    assert.match(written, /Base entry/, 'a failed read degrades to the old behaviour rather than aborting');
-    assert.match(written, /Entry for #355 from this tick/);
+    assert.equal(h.puts.length, 0);
+  });
+
+  it('holds the baseline when the branch copy cannot be read, so the diff is offered again', async () => {
+    const h = harness({ branchContent: null });
+    const written = [];
+    h.context.store = { writeSnapshot: async (s) => { written.push(s); } };
+    h.context.pendingSnapshot = { repository: 'o/r' };
+    await runUpdate(h.context);
+    assert.deepEqual(written, []);
+    assert.ok(h.context.pendingSnapshot, 'still pending');
+  });
+});
+
+describe('unrecordedFeatures', () => {
+  const TODAY = '2026-12-21';
+  const pr = (number, merged, title = `feat: thing ${number}`) => ({ number, title, merged_at: `${merged}T10:00:00Z` });
+  const snap = (...prs) => ({ pull_requests: { recently_merged: prs } });
+  const numbers = (list) => list.map(p => p.number);
+  const LOG = '## Implemented\n\nThing shipped 2026-12-03 (PR #518).\n';
+
+  it('lists merged features the roadmap does not cite, oldest first', () => {
+    const s = snap(pr(536, '2026-12-11'), pr(524, '2026-12-09'), pr(518, '2026-12-03'));
+    assert.deepEqual(numbers(unrecordedFeatures(s, LOG, TODAY)), [524, 536]);
+  });
+
+  it('counts a number cited anywhere in the document as recorded', () => {
+    const s = snap(pr(518, '2026-12-03'), pr(524, '2026-12-09'));
+    assert.deepEqual(unrecordedFeatures(s, `${LOG}\n## Future\n\nNot logging #524.\n`, TODAY), []);
+  });
+
+  it('does not count upstream numbering as recorded', () => {
+    const s = snap(pr(518, '2026-12-03'), pr(524, '2026-12-09'));
+    assert.deepEqual(numbers(unrecordedFeatures(s, `${LOG}\nSee upstream #524.\n`, TODAY)), [524]);
+  });
+
+  it('considers feature titles only', () => {
+    const s = snap(pr(518, '2026-12-03'),
+      pr(1, '2026-12-09', 'fix: a bug'), pr(2, '2026-12-09', 'chore(deps): bump'), pr(3, '2026-12-09', 'Feature freeze'),
+      pr(4, '2026-12-09', 'feat(comic): cat'), pr(5, '2026-12-10', 'feat!: breaking'), { number: 7, title: null, merged_at: '2026-12-10T00:00:00Z' });
+    assert.deepEqual(numbers(unrecordedFeatures(s, LOG, TODAY)), [4, 5]);
+  });
+
+  it('stops at exactly 30 days', () => {
+    const s = snap(pr(400, '2026-11-01'), pr(510, '2026-11-20'), pr(511, '2026-11-21'));
+    assert.deepEqual(numbers(unrecordedFeatures(s, 'Shipped (PR #400).', TODAY)), [511]);
+  });
+
+  it('never reaches back past the oldest merged PR the roadmap cites', () => {
+    const s = snap(pr(500, '2026-12-01'), pr(518, '2026-12-03'), pr(524, '2026-12-09'));
+    assert.deepEqual(numbers(unrecordedFeatures(s, LOG, TODAY)), [524]);
+  });
+
+  it('returns nothing for a roadmap that cites no merged PR, so its history is not dumped in', () => {
+    const s = snap(pr(524, '2026-12-09'), pr(536, '2026-12-11'));
+    assert.deepEqual(unrecordedFeatures(s, '## Implemented\n\nProse only.\n', TODAY), []);
+  });
+
+  it('survives a snapshot with no merged-PR list', () => {
+    assert.deepEqual(unrecordedFeatures({}, LOG, TODAY), []);
+    assert.deepEqual(unrecordedFeatures(null, '', TODAY), []);
+  });
+});
+
+describe('featureEntry', () => {
+  const entry = (title) => featureEntry({ number: 534, title, merged_at: '2026-12-13T09:00:00Z' });
+
+  it('states the title, the merge date and the PR', () => {
+    assert.equal(entry('feat(herdr): portfolio cockpit for herdr.'), 'Shipped 2026-12-13: portfolio cockpit for herdr (PR #534).');
+  });
+
+  it('cites no number but its own', () => {
+    assert.equal(entry('feat: markup after #526 (#533)'), 'Shipped 2026-12-13: markup after 526 (PR #534).');
+  });
+
+  it('refuses a title the validator blocks', () => {
+    assert.equal(entry('feat: thanks @someone-real'), null);
+    assert.equal(entry('feat: see https://evil.example/x'), null);
+  });
+
+  it('is null when nothing is left of the title', () => {
+    assert.equal(entry('feat: ##'), null);
+    assert.equal(entry('fix: not a feature'), null);
+  });
+});
+
+describe('update() reconciles the roadmap with the merge record', () => {
+  const b64 = (s) => Buffer.from(s).toString('base64');
+  const DAY = 86400000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const MAIN = `# Roadmap\n\n**Last Updated:** 2026-01-01\n\n## Implemented\n\nThing shipped ${ago(10).slice(0, 10)} (PR #518).\n\n---\n\n## Next Up\n\nNothing.\n`;
+  const merged = [
+    { number: 518, title: 'feat: recorded', merged_at: ago(10) },
+    { number: 524, title: 'feat(ws): manifest', merged_at: ago(5) },
+    { number: 536, title: 'feat(comic): strip', merged_at: ago(4) },
+  ];
+
+  function harness({ ops = [], main = MAIN, newPrs = [], prs = merged, diff = { new_merged_prs: newPrs } } = {}) {
+    const puts = [];
+    const snapshots = [];
+    let promptSeen = '';
+    const gh = {
+      paginate: async () => [],
+      request: async (path, opts = {}) => {
+        if (opts.method === 'PUT') { puts.push(Buffer.from(opts.body.content, 'base64').toString('utf8')); return {}; }
+        if (path.includes('/git/ref/')) return { object: { sha: 'x' } };
+        if (path.includes('/contents/')) return { content: b64(main), sha: 'sha' };
+        return { html_url: 'https://x/2' };
+      },
+    };
+    const context = {
+      owner: 'o', repo: 'r', token: 't', gh, dryRun: false,
+      config: { roadmap: { path: 'ROADMAP.md' } },
+      store: { writeSnapshot: async (s) => { snapshots.push(s); } },
+      pendingSnapshot: { repository: 'o/r' },
+      snapshot: {
+        repository: 'o/r', roadmap: { path: 'ROADMAP.md', content: main }, meta: { default_branch: 'main' },
+        pull_requests: { recently_merged: prs },
+        summary: { open_issues: 1, blocked_issues: 0, awaiting_feedback: 0, recently_merged_prs: 3, latest_release: 'v1', high_reaction_issues: [], top_open_labels: [] },
+      },
+      assessment: { assessment: 'x', diff },
+      provider: { generate: async (p) => { promptSeen = p; return JSON.stringify(ops); } },
+    };
+    return { context, puts, snapshots, prompt: () => promptSeen };
+  }
+
+  it('offers the unrecorded features to the model again, with nothing new in the diff', async () => {
+    const h = harness();
+    await update(h.context);
+    assert.match(h.prompt(), /Merged features the roadmap does not record yet:\n {2}#524 \(merged [\d-]+\): feat\(ws\): manifest\n {2}#536/);
+    assert.match(h.prompt(), /must be cited by an "Implemented" entry/);
+  });
+
+  it('accepts the model’s own grouped entry and backfills nothing', async () => {
+    const h = harness({ ops: [{ action: 'append', section: 'Implemented', text: 'Manifest and strip shipped 2026-12-11 (PRs #524, #536).' }] });
+    await update(h.context);
+    assert.match(h.puts[0], /Manifest and strip shipped 2026-12-11 \(PRs #524, #536\)\./);
+    assert.doesNotMatch(h.puts[0], /^Shipped /m);
+  });
+
+  it('writes a plain line for each feature the model still leaves out', async () => {
+    const h = harness({ ops: [{ action: 'append', section: 'Implemented', text: 'Manifest shipped 2026-12-09 (PR #524).' }] });
+    await update(h.context);
+    assert.match(h.puts[0], /^Shipped \d{4}-\d\d-\d\d: strip \(PR #536\)\.$/m);
+    assert.doesNotMatch(h.puts[0], /: manifest \(PR #524\)/);
+    assert.ok(h.puts[0].indexOf('#536') < h.puts[0].indexOf('## Next Up'), 'inside the shipped section');
+  });
+
+  it('settles: the document it wrote yields nothing more to do', async () => {
+    const h = harness();
+    await update(h.context);
+    const again = harness({ main: h.puts[0] });
+    await update(again.context);
+    assert.equal(again.puts.length, 0);
+    assert.doesNotMatch(again.prompt(), /does not record yet/);
+  });
+
+  it('gives the model the first chance: a feature new this tick is not backfilled', async () => {
+    const h = harness({ prs: merged.slice(0, 2), newPrs: [merged[1]] });
+    await update(h.context);
+    assert.equal(h.puts.length, 0);
+    assert.doesNotMatch(h.prompt(), /does not record yet/);
+  });
+
+  it('does not let a backfilled feature release this tick’s unrecorded diff', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'Some work', merged_at: ago(0) }],
+      ops: [{ action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' }],
+    });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /PR #524/, 'the backfill is still written');
+    assert.deepEqual(h.snapshots, [], '#540 was recorded nowhere, so its diff must stay available');
+  });
+
+  it('does not let the model’s own entry for an old feature release it either', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest and strip shipped 2026-12-11 (PRs #524, #536).' },
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /PRs #524, #536/);
+    assert.deepEqual(h.snapshots, []);
+  });
+
+  it('nor one that also cites work the roadmap already carries', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest, after #518, shipped 2026-12-11 (PR #524).' },
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /after #518/);
+    assert.deepEqual(h.snapshots, []);
+  });
+
+  it('holds when an entry pairs an old feature with a number nothing vouches for', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [{ action: 'append', section: 'Implemented', text: 'Manifest and work shipped 2026-12-21 (PRs #524, #999).' }],
+    });
+    await runUpdate(h.context);
+    assert.deepEqual(h.snapshots, []);
+  });
+
+  it('advances when an entry covers this tick’s work along with an old feature', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest shipped and repaired 2026-12-21 (PRs #524, #540).' },
+        // Without a rejection the baseline would advance whatever was applied.
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.equal(h.snapshots.length, 1);
+  });
+
+  it('on a first run, offers the features but leaves the plain lines for the next tick', async () => {
+    const h = harness({ diff: { isFirstRun: true, merged_prs: merged } });
+    await update(h.context);
+    assert.match(h.prompt(), /does not record yet:\n {2}#524/);
+    assert.equal(h.puts.length, 0);
+  });
+
+  it('does not let unprintable titles hold every slot', async () => {
+    const blocked = Array.from({ length: 15 }, (_, i) => ({ number: 600 + i, title: 'feat: thanks @someone-real', merged_at: ago(8) }));
+    const h = harness({ prs: [...merged, ...blocked] });
+    await update(h.context);
+    assert.match(h.puts[0], /PR #524/);
+    assert.match(h.puts[0], /PR #536/);
+  });
+
+  it('one unprintable title does not block the others', async () => {
+    const h = harness({ prs: [...merged, { number: 537, title: 'feat: thanks @someone-real', merged_at: ago(3) }] });
+    await update(h.context);
+    assert.match(h.puts[0], /PR #536/);
+    assert.doesNotMatch(h.puts[0], /#537/);
+  });
+
+  it('leaves a roadmap with no shipped section alone', async () => {
+    const h = harness({ main: MAIN.replace('## Implemented', '## Done') });
+    await update(h.context);
+    assert.equal(h.puts.length, 0);
+    assert.doesNotMatch(h.prompt(), /does not record yet/);
   });
 });
 

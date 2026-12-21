@@ -106,18 +106,73 @@ function namesTag(text, tags) {
 }
 
 // Read the roadmap as it exists on one ref. Returns { content, sha } or null
-// when the file is absent there or the read fails — callers decide the
-// fallback, because "no roadmap on this branch" and "GitHub said no" both mean
-// "use the default-branch copy" but neither should abort the run. Exported for
-// testing.
+// when the file is absent there or the read fails. Null is never permission to
+// substitute another copy: on a refresh the caller holds instead (see update()).
+// The failure is logged by status only, because the 2026-12-16 loss could not
+// be diagnosed from a catch that said nothing. Exported for testing.
 export async function readRoadmapFromRef(gh, owner, repo, roadmapPath, ref) {
   try {
     const f = await gh.request(`/repos/${owner}/${repo}/contents/${roadmapPath}`, { params: { ref } });
     if (!f?.content) return null;
     return { content: Buffer.from(f.content, 'base64').toString('utf8'), sha: f.sha };
-  } catch {
+  } catch (err) {
+    console.warn(`Roadmap read failed on ${ref} (${err?.status ? `HTTP ${err.status}` : err?.name || 'no status'}).`);
     return null;
   }
+}
+
+// How far back the reconcile below looks for a feature the log lost.
+const RECONCILE_WINDOW_DAYS = 30;
+const RECONCILE_MAX = 15;
+const FEATURE_TITLE = /^feat(?:\([^)]{0,100}\))?!?:\s*(\S.*)$/i;
+
+// Every #NN the roadmap carries, minus foreign `upstream #N` numbering.
+function recordedRefs(roadmap) {
+  return extractIssueRefs((roadmap || '').replace(/\bupstream\s+#\d+/gi, ''));
+}
+
+// Merged feature PRs the roadmap does not mention, oldest first.
+//
+// ASSESS's `new_merged_prs` is edge-triggered: a PR is offered on the one tick
+// it is new, so an entry the model declined, or one lost afterwards, was gone
+// for good. Between 2026-12-09 and 2026-12-13 eight feature PRs went
+// unrecorded that way. This is the level-triggered half: it compares the merge
+// record with the document itself, so whatever is missing is found again
+// whatever the reason it went missing.
+//
+// Only `feat` titles count, because that prefix is the author's own claim that
+// the project can now do something new. And only PRs merged after the oldest
+// merged PR the roadmap already cites: a roadmap that does not log by PR
+// number, or has only just started to, must not be flooded with its history.
+// A number mentioned anywhere in the document counts as recorded, so that is
+// also how the owner dismisses one. Pure. Exported for testing.
+export function unrecordedFeatures(snapshot, roadmap, today) {
+  const merged = (snapshot?.pull_requests?.recently_merged || [])
+    .filter(p => Number.isInteger(p?.number) && typeof p.merged_at === 'string' && !isRoadmapUpdatePr(p))
+    .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
+  const recorded = recordedRefs(roadmap);
+  const start = merged.find(p => recorded.has(`#${p.number}`))?.merged_at;
+  if (!start) return [];
+  return merged.filter(p => p.merged_at > start
+    && !recorded.has(`#${p.number}`)
+    && FEATURE_TITLE.test(p.title || '')
+    && daysBetween(p.merged_at.slice(0, 10), today) <= RECONCILE_WINDOW_DAYS);
+}
+
+// The entry written for a feature the model was offered twice and declined
+// twice. The title is all it claims. `#` is dropped from the title because the
+// only ref this entry can vouch for is its own PR, and leading markdown is
+// dropped so a title cannot open a heading or a list. Null when the title does
+// not pass the same validator as an issue body. Exported for testing.
+export function featureEntry(pr) {
+  const subject = FEATURE_TITLE.exec(pr.title || '')?.[1]
+    .replace(/\s*\(#\d+\)/g, '')
+    .replace(/#(?=\d)/g, '')
+    .replace(/^[\s#>*+=~|-]+/, '')
+    .replace(/[\s.]+$/, '');
+  if (!subject) return null;
+  const text = `Shipped ${pr.merged_at.slice(0, 10)}: ${subject} (PR #${pr.number}).`;
+  return validateIssueBody(text).valid ? text : null;
 }
 
 // Find an open roadmap-update PR. Returns the first match or null. Exported
@@ -262,6 +317,8 @@ export async function runUpdate(context) {
 
 function snapshotMayAdvance(result, dryRun) {
   if (dryRun || !result) return false;
+  // The open PR's copy could not be read, so nothing was considered.
+  if (result.held) return false;
   if (result.safety?.valid === false) return false;
   // A run whose every entry was rejected for want of evidence recorded
   // nothing, so its diff must stay available — otherwise the model citing a
@@ -319,8 +376,12 @@ export async function update(context) {
   // `new_merged_prs` against the previous snapshot, so a PR that was new last
   // tick is not new this tick. Lost meant lost.
   //
-  // Fail-safe: an unreadable branch copy falls back to the snapshot, i.e. the
-  // old behaviour, rather than aborting the run.
+  // An unreadable branch copy therefore HOLDS the run: no model call, no write,
+  // and the baseline does not advance. It used to fall back to the snapshot,
+  // which is the #353 defect again on every failed read: on 2026-12-16 one
+  // failed read plus a due compaction pushed main's copy over PR #521 and
+  // erased four entries, on a tick with nothing new to record. Waiting costs a
+  // few hours; the same diff is offered again next tick.
   let currentRoadmap = snapshot.roadmap?.content || '';
   let branchFileSha;
   if (isRefresh) {
@@ -329,7 +390,11 @@ export async function update(context) {
       currentRoadmap = onBranch.content;
       branchFileSha = onBranch.sha;
     } else {
-      console.warn(`SECTION-EDIT: could not read ${roadmapPath} from ${existing.head.ref}; falling back to the default-branch copy.`);
+      console.warn(`SECTION-EDIT: could not read ${roadmapPath} from ${existing.head.ref}; leaving the open PR alone and holding the baseline until the next run.`);
+      return {
+        roadmap: currentRoadmap, pr: existing.html_url, safety: { valid: true, errors: [] },
+        held: true, applied: [], skipped: [], unverifiable: [],
+      };
     }
   }
 
@@ -361,7 +426,21 @@ export async function update(context) {
     console.log(`SECTION-EDIT: rolled up ${rolled.length} month(s) of the shipped log: ${rolled.join(', ')}`);
   }
 
-  const prompt = buildSectionEditPrompt(baseRoadmap, snapshot, assessment, config.context);
+  // Features this tick's diff does not carry but the roadmap still lacks.
+  const newNumbers = new Set((assessment?.diff?.new_merged_prs || []).map(p => p.number));
+  // Titles no line can be written from go last: nothing settles one the model
+  // also leaves out, so a batch of them would hold every slot on every tick.
+  const unrecorded = sectionBounds(baseRoadmap, SHIPPED_SECTION)
+    ? unrecordedFeatures(snapshot, baseRoadmap, today)
+      .filter(p => !newNumbers.has(p.number))
+      .sort((a, b) => Number(featureEntry(a) === null) - Number(featureEntry(b) === null))
+      .slice(0, RECONCILE_MAX)
+    : [];
+  if (unrecorded.length > 0) {
+    console.log(`SECTION-EDIT: re-offering ${unrecorded.length} merged feature(s) the roadmap does not record: ${unrecorded.map(p => `#${p.number}`).join(', ')}`);
+  }
+
+  const prompt = buildSectionEditPrompt(baseRoadmap, snapshot, assessment, config.context, new Date(), unrecorded);
   const rawResponse = await provider.generate(prompt);
 
   const parsed = parseEditOps(rawResponse);
@@ -373,13 +452,50 @@ export async function update(context) {
 
   // Apply ops to the compacted baseline. Compare against the ORIGINAL roadmap
   // below, so a compaction-only run (LLM returned nothing new) still opens a PR.
-  const { result: updatedRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops, today, assessmentEvidence(assessment, snapshot, repo));
+  const evidence = assessmentEvidence(assessment, snapshot, repo);
+  const diffRefs = new Set(evidence.knownRefs);
+  for (const p of unrecorded) {
+    evidence.knownRefs.add(`#${p.number}`);
+    evidence.mergedRefs.add(`#${p.number}`);
+  }
+  // Ops that cite a re-offered feature and nothing from this tick are applied in their own pass, so
+  // they stay out of `applied`: that list decides whether THIS tick's diff was
+  // recorded, and an old feature says nothing about that.
+  const offered = new Set(unrecorded.map(p => `#${p.number}`));
+  const isReconcileOp = (op) => {
+    const refs = typeof op?.text === 'string' ? [...extractIssueRefs(op.text)] : [];
+    return refs.some(r => offered.has(r)) && !refs.some(r => diffRefs.has(r)) && !namesTag(op.text, evidence.newReleases);
+  };
+  const { result: diffRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops.filter(op => !isReconcileOp(op)), today, evidence);
   console.log(`SECTION-EDIT: ${applied.length} ops applied, ${skipped.length} skipped.`);
   for (const op of applied) console.log(`  applied: ${op}`);
   for (const op of skipped) console.warn(`  skipped: ${op}`);
   // Carried out so runUpdate can tell a run that recorded the diff from one
   // whose every entry was rejected for want of evidence.
   const opStats = { applied, skipped, unverifiable };
+
+  const reconciled = applyEditOps(diffRoadmap, parsed.ops.filter(isReconcileOp), today, evidence);
+  for (const op of reconciled.applied) console.log(`  re-offered, applied: ${op}`);
+  for (const op of reconciled.skipped) console.warn(`  re-offered, skipped: ${op}`);
+  // A number nothing vouches for may stand for this tick's work, so it still
+  // holds the baseline.
+  unverifiable.push(...reconciled.unverifiable);
+  const modelRoadmap = reconciled.result;
+
+  // The model writes the prose; the record does not depend on it. A feature it
+  // has now declined twice gets a plain dated line from its title, through the
+  // same guards. A first run's `merged_prs` are being offered for the first
+  // time here (the prompt lists only `new_merged_prs`), so they wait a tick.
+  const firstOffer = new Set((assessment?.diff?.merged_prs || []).map(p => p.number));
+  const recordedNow = recordedRefs(modelRoadmap);
+  const backfillOps = unrecorded
+    .filter(p => !firstOffer.has(p.number) && !recordedNow.has(`#${p.number}`))
+    .map(p => ({ action: 'append', section: SHIPPED_SECTION, text: featureEntry(p) }))
+    .filter(op => op.text);
+  const backfill = applyEditOps(modelRoadmap, backfillOps, today, evidence);
+  const updatedRoadmap = backfill.result;
+  for (const op of backfill.applied) console.log(`  backfilled: ${op}`);
+  for (const op of backfill.skipped) console.warn(`  backfill skipped: ${op}`);
 
   if (updatedRoadmap === currentRoadmap) {
     console.log('SECTION-EDIT: no changes after applying ops — skipping PR.');
@@ -968,7 +1084,7 @@ export function compactShippedLog(roadmap, today, { maxAgeDays = 60, section = '
   return { result: roadmap.slice(0, bodyStart) + newBody + roadmap.slice(bodyEnd), rolled: rolled.sort() };
 }
 
-export function buildSectionEditPrompt(currentRoadmap, snapshot, assessment, projectContext, now = new Date()) {
+export function buildSectionEditPrompt(currentRoadmap, snapshot, assessment, projectContext, now = new Date(), unrecorded = []) {
   const today = now.toISOString().slice(0, 10);
   const items = [
     `Today: ${today}`,
@@ -1029,6 +1145,14 @@ export function buildSectionEditPrompt(currentRoadmap, snapshot, assessment, pro
     items.push('');
   }
 
+  if (unrecorded.length > 0) {
+    items.push('Merged features the roadmap does not record yet:');
+    for (const p of unrecorded) {
+      items.push(`  #${p.number} (merged ${p.merged_at.slice(0, 10)}): ${sanitizeForPrompt(p.title)}`);
+    }
+    items.push('');
+  }
+
   if (assessment?.diff?.new_releases?.length > 0) {
     items.push('New releases:');
     for (const r of assessment.diff.new_releases) {
@@ -1062,7 +1186,10 @@ export function buildSectionEditPrompt(currentRoadmap, snapshot, assessment, pro
       // below already uses "#N" for the same reason.
       '- Group by capability, not by pull request. Several PRs delivering one capability are ONE entry citing all their numbers (e.g. "(PRs #N, #M)"); one PR delivering nothing user-visible — a dependency bump, a lint fix, a typo, a revert — gets no entry at all. This log is a record of what the project can now do, not a changelog.',
       '- Do not repeat or summarise anything already in the roadmap. Read the current roadmap carefully before deciding.',
-      '- If nothing meaningful changed since the last update, return an empty array: []',
+      ...(unrecorded.length > 0
+        ? [`- Every PR under "Merged features the roadmap does not record yet" must be cited by an "${SHIPPED_SECTION}" entry. Group the ones that deliver one capability.`]
+        : []),
+      `- If nothing meaningful changed since the last update${unrecorded.length > 0 ? ' and no feature is listed as unrecorded' : ''}, return an empty array: []`,
       '- Each "text" value should be a single markdown paragraph in the style of existing entries (e.g. "Feature X shipped 2026-05-26 (PR #N). Description of what changed.").',
       '- Do not invent PR numbers, issue numbers, or dates not present in the data above.',
       `- An "${SHIPPED_SECTION}" entry must cite a merged PR from the data above, or name a new release listed there. An issue number alone is not evidence that work shipped, and a release not listed does not exist.`,
