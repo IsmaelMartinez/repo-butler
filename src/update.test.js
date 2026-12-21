@@ -1487,6 +1487,28 @@ describe('update() reconciles the roadmap with the merge record', () => {
     assert.deepEqual(h.snapshots, []);
   });
 
+  it('nor one that also cites work the roadmap already carries', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest, after #518, shipped 2026-12-11 (PR #524).' },
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /after #518/);
+    assert.deepEqual(h.snapshots, []);
+  });
+
+  it('holds when an entry pairs an old feature with a number nothing vouches for', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [{ action: 'append', section: 'Implemented', text: 'Manifest and work shipped 2026-12-21 (PRs #524, #999).' }],
+    });
+    await runUpdate(h.context);
+    assert.deepEqual(h.snapshots, []);
+  });
+
   it('advances when an entry covers this tick’s work along with an old feature', async () => {
     const h = harness({
       newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],

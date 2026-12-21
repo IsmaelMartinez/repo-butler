@@ -453,17 +453,18 @@ export async function update(context) {
   // Apply ops to the compacted baseline. Compare against the ORIGINAL roadmap
   // below, so a compaction-only run (LLM returned nothing new) still opens a PR.
   const evidence = assessmentEvidence(assessment, snapshot, repo);
+  const diffRefs = new Set(evidence.knownRefs);
   for (const p of unrecorded) {
     evidence.knownRefs.add(`#${p.number}`);
     evidence.mergedRefs.add(`#${p.number}`);
   }
-  // Ops that cite only re-offered features are applied in their own pass, so
+  // Ops that cite a re-offered feature and nothing from this tick are applied in their own pass, so
   // they stay out of `applied`: that list decides whether THIS tick's diff was
   // recorded, and an old feature says nothing about that.
   const offered = new Set(unrecorded.map(p => `#${p.number}`));
   const isReconcileOp = (op) => {
     const refs = typeof op?.text === 'string' ? [...extractIssueRefs(op.text)] : [];
-    return refs.length > 0 && refs.every(r => offered.has(r));
+    return refs.some(r => offered.has(r)) && !refs.some(r => diffRefs.has(r)) && !namesTag(op.text, evidence.newReleases);
   };
   const { result: diffRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops.filter(op => !isReconcileOp(op)), today, evidence);
   console.log(`SECTION-EDIT: ${applied.length} ops applied, ${skipped.length} skipped.`);
@@ -476,6 +477,9 @@ export async function update(context) {
   const reconciled = applyEditOps(diffRoadmap, parsed.ops.filter(isReconcileOp), today, evidence);
   for (const op of reconciled.applied) console.log(`  re-offered, applied: ${op}`);
   for (const op of reconciled.skipped) console.warn(`  re-offered, skipped: ${op}`);
+  // A number nothing vouches for may stand for this tick's work, so it still
+  // holds the baseline.
+  unverifiable.push(...reconciled.unverifiable);
   const modelRoadmap = reconciled.result;
 
   // The model writes the prose; the record does not depend on it. A feature it
