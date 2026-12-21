@@ -29,12 +29,12 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 describe('parseGitHubSlug', () => {
   it('reads the remote forms git accepts', () => {
-    for (const url of ['https://github.com/me/tools.git', 'https://github.com/me/tools/', 'git@github.com:me/tools.git', 'ssh://git@github.com/me/tools', 'git@github-work:me/tools.git']) {
+    for (const url of ['https://github.com/me/tools.git', 'https://github.com/me/tools/', 'git@github.com:me/tools.git', 'ssh://git@github.com/me/tools', 'git@github-work:me/tools.git', 'git@github.com-work:me/tools.git']) {
       assert.equal(parseGitHubSlug(url), 'me/tools', url);
     }
   });
   it('is null for anything else', () => {
-    for (const url of [null, '', '/srv/git/tools.git', 'https://gitlab.com/me/tools.git', 'https://example.com/github.com/me/tools']) {
+    for (const url of [null, '', '/srv/git/tools.git', 'https://gitlab.com/me/tools.git', 'https://example.com/github.com/me/tools', 'https://github.example/me/tools.git', 'https://github-x/me/tools', 'git@github.example:me/tools.git']) {
       assert.equal(parseGitHubSlug(url), null, String(url));
     }
   });
@@ -83,6 +83,12 @@ describe('registry readers', () => {
     assert.deepEqual(readMcpServers(f), { user: { a: { command: 'x' } }, local: { '/nowhere/p': { b: { command: 'y' } } } });
   });
 
+  it('reads a map of the wrong shape as unread, not empty', () => {
+    for (const [i, bad] of [{ mcpServers: [] }, { projects: 'x' }, { projects: { '/p': { mcpServers: [] } } }].entries()) {
+      assert.equal(readMcpServers(put(`shape${i}.json`, bad)), null, JSON.stringify(bad));
+    }
+  });
+
   it('refuses a plugin registry whose shape it does not know', () => {
     assert.equal(readInstalledPlugins(put('p1.json', { version: 9 })), null);
     assert.equal(readInstalledPlugins(put('p2.json', { plugins: { 'a@b': 'yes' } })), null);
@@ -104,11 +110,12 @@ describe('inspectWorkstation', () => {
   let asked;
   const inspect = (entries) => inspectWorkstation({
     entries, projectsDirs: [join(root, 'ws')], home: join(root, 'home'),
-    inspectCheckout: (dir, opts) => { asked.push([dir, opts.paths]); return { current: true, headline: 'ok' }; },
+    inspectCheckout: (dir, opts) => { asked.push([dir, opts.paths, opts.defaultBranch]); return { current: true, headline: 'ok' }; },
   });
   before(() => {
     kit = clone('ws/kit', 'https://github.com/me/kit.git');
     put('ws/kit/skills/brief/SKILL.md');
+    execFileSync('git', ['-C', kit, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk']);
     mkdirSync(join(root, 'home', '.claude', 'skills'), { recursive: true });
     symlinkSync(join(kit, 'skills', 'brief'), join(root, 'home', '.claude', 'skills', 'brief'));
     put('home/.claude.json', { mcpServers: { srv: { type: 'stdio', command: 'node', args: [join(kit, 'mcp.js')], env: {} } } });
@@ -119,7 +126,19 @@ describe('inspectWorkstation', () => {
     const r = inspect([skill, server]);
     assert.deepEqual(r.findings, []);
     assert.equal(r.current, true);
-    assert.deepEqual(asked, [[kit, ['skills/brief']]]);
+    assert.deepEqual(asked, [[kit, ['.'], 'trunk']], 'the server can run any file in the repo');
+    asked = [];
+    inspect([skill]);
+    assert.deepEqual(asked, [[kit, ['skills/brief'], 'trunk']]);
+  });
+
+  it('expands ${REPO:name} from a checkout of the same owner, whoever else uses it', () => {
+    asked = [];
+    const data = clone('ws/data', 'https://github.com/me/data.git');
+    const entry = { ...server, name: 'named', mcp: { ...server.mcp, args: ['${REPO:data}/x'] } };
+    assert.equal(inspect([entry]).findings.find(f => f.name === 'named').state, 'missing', 'expanded, so it could be compared');
+    execFileSync('git', ['-C', data, 'config', 'remote.origin.url', 'https://github.com/other/data.git']);
+    assert.equal(inspect([entry]).findings.find(f => f.name === 'named').state, 'unread');
   });
 
   it('notices when the folder no longer holds a skill', () => {

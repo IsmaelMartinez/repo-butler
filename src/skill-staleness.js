@@ -29,6 +29,7 @@ export function describeSkillStaleness({
   uncommittedSkillFiles = null,
   installs = [],
   paths = ['skills'],
+  defaultBranch = 'main',
 } = {}) {
   const warnings = [];
   const where = checkout ? ` in ${checkout}` : '';
@@ -41,19 +42,19 @@ export function describeSkillStaleness({
   // Three distinguishable states, as in computeStaleness. Collapsing any two of
   // them is how this guard would lie; a number, and only a number, can be 0.
   if (behind === 'unfetched') {
-    warnings.push(`This checkout has not fetched since origin/main moved, so the skill is behind by an amount that cannot be counted without fetching. Run \`git pull\`${where}.`);
+    warnings.push(`This checkout has not fetched since origin/${defaultBranch} moved, so the skill is behind by an amount that cannot be counted without fetching. Run \`git pull\`${where}.`);
   } else if (behind === null) {
-    warnings.push('Could not determine whether this checkout is behind origin/main.');
+    warnings.push(`Could not determine whether this checkout is behind origin/${defaultBranch}.`);
   } else if (behind > 0) {
-    warnings.push(`The running skill is ${behind} commit(s) behind origin/main. Run \`git pull\`${where}.`);
+    warnings.push(`The running skill is ${behind} commit(s) behind origin/${defaultBranch}. Run \`git pull\`${where}.`);
   }
 
   if (branch === null) {
     warnings.push('Could not read which branch this checkout is on.');
   } else if (branch === 'HEAD') {
     warnings.push('This checkout is on a detached HEAD, so the running skill is not any branch.');
-  } else if (branch !== 'main') {
-    warnings.push(`The running skill comes from branch \`${branch}\`, not \`main\`.`);
+  } else if (branch !== defaultBranch) {
+    warnings.push(`The running skill comes from branch \`${branch}\`, not \`${defaultBranch}\`.`);
   }
 
   if (uncommittedSkillFiles === null) {
@@ -83,7 +84,7 @@ export function describeSkillStaleness({
     uncommitted_skill_files: uncommittedSkillFiles,
     installs,
     current: warnings.length === 0,
-    headline: headlineFor(behind, branch, uncommittedSkillFiles, under),
+    headline: headlineFor(behind, branch, uncommittedSkillFiles, under, defaultBranch),
     warnings,
   };
 }
@@ -93,16 +94,16 @@ const pathLabel = (paths) => paths.map(p => (p === '.' ? 'the checkout' : `${p}/
 // One line, for a skill to render inside its own output. Names the dominant
 // fact rather than concatenating every warning — the full list is in `warnings`
 // for anyone who wants it.
-function headlineFor(behind, branch, dirty, under) {
+function headlineFor(behind, branch, dirty, under, defaultBranch) {
   const parts = [];
 
-  if (behind === 'unfetched') parts.push('skill checkout has not fetched since origin/main moved');
+  if (behind === 'unfetched') parts.push(`skill checkout has not fetched since origin/${defaultBranch} moved`);
   else if (behind === null) parts.push('could not check whether the skill is current');
-  else if (behind > 0) parts.push(`skill is ${behind} commit(s) behind origin/main`);
-  else parts.push('skill is current with origin/main');
+  else if (behind > 0) parts.push(`skill is ${behind} commit(s) behind origin/${defaultBranch}`);
+  else parts.push(`skill is current with origin/${defaultBranch}`);
 
   if (branch === 'HEAD') parts.push('on a detached HEAD');
-  else if (branch && branch !== 'main') parts.push(`on branch ${branch}`);
+  else if (branch && branch !== defaultBranch) parts.push(`on branch ${branch}`);
   else if (branch === null) parts.push('branch unknown');
 
   if (dirty === null) parts.push('uncommitted changes unknown');
@@ -147,11 +148,11 @@ export function classifyInstall(skillsDir, name, checkout) {
 // never break the skill it is annotating.
 // `paths` is where the live files are; the workstation check passes the paths
 // its manifest names, since other repos keep theirs elsewhere.
-export function inspectSkillCheckout(checkout, { skillsDir, paths = ['skills'] } = {}) {
+export function inspectSkillCheckout(checkout, { skillsDir, paths = ['skills'], defaultBranch = 'main' } = {}) {
   const resolved = safeRealpath(checkout);
 
   const branch = resolved ? runGit(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: resolved }) : null;
-  const behind = resolved ? readCommitsBehindMain(resolved) : null;
+  const behind = resolved ? readCommitsBehindMain(resolved, Date.now(), defaultBranch) : null;
 
   const dirtyRaw = resolved
     ? runGit(['status', '--porcelain', '--', ...paths], { cwd: resolved })
@@ -167,7 +168,7 @@ export function inspectSkillCheckout(checkout, { skillsDir, paths = ['skills'] }
     installs = skillNames(resolved).map(name => classifyInstall(skillsDir, name, resolved));
   }
 
-  return describeSkillStaleness({ checkout: resolved, branch, behind, uncommittedSkillFiles, installs, paths });
+  return describeSkillStaleness({ checkout: resolved, branch, behind, uncommittedSkillFiles, installs, paths, defaultBranch });
 }
 
 function safeRealpath(path) {

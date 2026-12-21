@@ -82,7 +82,7 @@ function checkMcp(entry, source, { mcpServers, resolved, ctx }) {
   if (mcpServers === null) return ['unread', 'the Claude Code config could not be read'];
   let want;
   try {
-    want = expandMcp(entry, { ...ctx, repo: source.dir });
+    want = expandMcp(entry, { ...ctx, repo: source.dir, repos: ctx.repos?.[entry.source.owner.toLowerCase()] });
   } catch (err) {
     return ['unread', err.message];
   }
@@ -165,7 +165,8 @@ function unmanagedItems(entries, { skills, mcpServers, plugins }) {
  * @param {Record<string, { scope: string, projectPath?: string }[]>|null} r.plugins
  * @param {{ repo: string, name: string }[]} [r.projectMcp]  names declared in cloned repos' .mcp.json
  * @param {{ repo: string, current: boolean, headline: string }[]} [r.checkouts]
- * @param {{ home?: string, projectsDir?: string, repos?: object }} [r.ctx]  placeholder values
+ * @param {{ home?: string, projectsDir?: string, repos?: object }} [r.ctx]  placeholder values;
+ *   `repos` maps an owner (lower case) to name -> checkout, so ${REPO:x} means the entry's own owner's x
  */
 export function computeDrift({ entries, resolved, skills, mcpServers, plugins, projectMcp = [], checkouts = [], ctx = {} }) {
   const readings = { resolved, skills, mcpServers, plugins, ctx };

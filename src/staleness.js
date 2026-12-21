@@ -91,16 +91,18 @@ export function classifyBehindMain(lsRemoteLine, isPresentLocally, countTo) {
 const REMOTE_PROBE_CACHE_MS = 60000;
 const remoteProbeCache = new Map();
 
-export function readCommitsBehindMain(cwd, now = Date.now()) {
-  const cached = remoteProbeCache.get(cwd);
+// `branch` is for checkouts of repos whose default branch is not main.
+export function readCommitsBehindMain(cwd, now = Date.now(), branch = 'main') {
+  const key = `${branch}\0${cwd}`;
+  const cached = remoteProbeCache.get(key);
   if (cached && now - cached.at < REMOTE_PROBE_CACHE_MS) return cached.value;
 
   const value = classifyBehindMain(
-    runGit(['ls-remote', '--heads', 'origin', 'main'], { cwd, timeout: 8000 }),
+    runGit(['ls-remote', '--heads', 'origin', branch], { cwd, timeout: 8000 }),
     (sha) => runGit(['cat-file', '-e', `${sha}^{commit}`], { cwd }) !== null,
     (sha) => runGit(['rev-list', '--count', `HEAD..${sha}`], { cwd }),
   );
 
-  remoteProbeCache.set(cwd, { at: now, value });
+  remoteProbeCache.set(key, { at: now, value });
   return value;
 }

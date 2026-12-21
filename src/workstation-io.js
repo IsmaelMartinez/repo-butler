@@ -36,11 +36,13 @@ function listDir(path) {
   }
 }
 
-// owner/repo from a GitHub remote URL (https, ssh:// or scp form, and an ssh
-// host alias such as github-work), or null.
+// owner/repo from a GitHub remote URL, or null. Over HTTP only github.com is
+// GitHub. An ssh host may be a local alias (github-work, github.com-work).
+const HTTP_REMOTE = /^https?:\/\/(?:[^@/\s]+@)?github\.com\/([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i;
+const SSH_REMOTE = /^(?:ssh:\/\/)?(?:[^@/:\s]+@)?github(?:\.com)?(?:-[\w-]+)?[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i;
 export function parseGitHubSlug(url) {
-  return String(url ?? '').trim()
-    .match(/^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?github[^:/\s]*[:/]+([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i)?.[1] ?? null;
+  const text = String(url ?? '').trim();
+  return (text.match(HTTP_REMOTE) ?? text.match(SSH_REMOTE))?.[1] ?? null;
 }
 
 // The first checkout named `repo` whose origin really is owner/repo. A folder
@@ -79,6 +81,9 @@ export function readSkillRegistry(skillsDir) {
   return out;
 }
 
+// A map that is absent is empty; one of the wrong shape is unread.
+const isMapOrAbsent = (v) => v === undefined || isObject(v);
+
 const serversOf = (o) => (isObject(o?.mcpServers)
   ? Object.fromEntries(Object.entries(o.mcpServers).filter(([, v]) => isObject(v)))
   : {});
@@ -86,9 +91,10 @@ const serversOf = (o) => (isObject(o?.mcpServers)
 export function readMcpServers(claudeJsonPath) {
   const json = readJson(claudeJsonPath);
   if (json === undefined) return { user: {}, local: {} };
-  if (!isObject(json)) return null;
+  if (!isObject(json) || !isMapOrAbsent(json.mcpServers) || !isMapOrAbsent(json.projects)) return null;
   const local = {};
-  for (const [dir, project] of Object.entries(isObject(json.projects) ? json.projects : {})) {
+  for (const [dir, project] of Object.entries(json.projects ?? {})) {
+    if (!isMapOrAbsent(project?.mcpServers)) return null;
     const servers = serversOf(project);
     if (Object.keys(servers).length > 0) local[realpathOrNull(dir) ?? dir] = servers;
   }
@@ -125,10 +131,25 @@ export function readProjectDeclarations(projectsDirs) {
   return { mcp, skills };
 }
 
+// The repo's own default branch, from the clone's record of it, else the remote.
+function defaultBranchOf(dir) {
+  const local = runGit(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd: dir });
+  if (local?.startsWith('origin/')) return local.slice('origin/'.length);
+  const remote = runGit(['ls-remote', '--symref', 'origin', 'HEAD'], { cwd: dir, timeout: 8000 });
+  return remote?.match(/^ref: refs\/heads\/(\S+)\s+HEAD$/m)?.[1] ?? 'main';
+}
+
+// Repo names an MCP entry refers to as ${REPO:<name>}.
+function placeholderRepos({ mcp }) {
+  const text = [mcp?.command, ...(mcp?.args ?? []), ...Object.values(mcp?.env ?? {})].join('\n');
+  return [...text.matchAll(/\$\{REPO:([^}]+)\}/g)].map(m => m[1]);
+}
+
 const MARKER = { skill: 'SKILL.md', plugin: join('.claude-plugin', 'plugin.json') };
 
 function resolveSources(entries, projectsDirs) {
   const resolved = {};
+  const repos = {};
   const locate = (owner, repo) => {
     resolved[repoKey(owner, repo)] ??= { ...resolveRepoDir(owner, repo, projectsDirs), repo, paths: {} };
     return resolved[repoKey(owner, repo)];
@@ -136,22 +157,28 @@ function resolveSources(entries, projectsDirs) {
   for (const e of entries.filter(x => x.enabled)) {
     const source = locate(e.source.owner, e.source.repo);
     if (Array.isArray(e.scope?.repos)) for (const repo of e.scope.repos) locate(e.source.owner, repo);
+    for (const name of placeholderRepos(e)) {
+      const { dir } = locate(e.source.owner, name);
+      if (dir) (repos[e.source.owner.toLowerCase()] ??= {})[name] = dir;
+    }
+    // An entry with no path can run anything in the repo.
+    if (!e.source.path && e.scope !== 'project') source.wholeRepo = true;
     if (source.dir && e.source.path) {
       const path = join(source.dir, e.source.path);
       source.paths[e.source.path] = !MARKER[e.kind] || existsSync(join(path, MARKER[e.kind])) ? realpathOrNull(path) : null;
     }
   }
-  return resolved;
+  return { resolved, repos };
 }
 
 // Take every reading and compare. `home` holds the .claude files.
 export function inspectWorkstation({ entries, projectsDirs, home, skillsDir = join(home, '.claude', 'skills'), inspectCheckout = inspectSkillCheckout }) {
-  const resolved = resolveSources(entries, projectsDirs);
+  const { resolved, repos } = resolveSources(entries, projectsDirs);
   const declared = readProjectDeclarations(projectsDirs);
   const sources = new Set(entries.filter(e => e.enabled && e.scope !== 'project').map(e => repoKey(e.source.owner, e.source.repo)));
   const checkouts = [...sources].map(k => resolved[k]).filter(r => r.dir).map(r => {
-    const paths = Object.keys(r.paths).sort();
-    const { current, headline } = inspectCheckout(r.dir, { paths: paths.length > 0 ? paths : ['.'] });
+    const paths = r.wholeRepo ? ['.'] : Object.keys(r.paths).sort();
+    const { current, headline } = inspectCheckout(r.dir, { paths, defaultBranch: defaultBranchOf(r.dir) });
     return { repo: r.repo, dir: r.dir, current, headline };
   });
   const drift = computeDrift({
@@ -162,11 +189,7 @@ export function inspectWorkstation({ entries, projectsDirs, home, skillsDir = jo
     plugins: readInstalledPlugins(join(home, '.claude', 'plugins', 'installed_plugins.json')),
     projectMcp: declared.mcp,
     checkouts,
-    ctx: {
-      home,
-      projectsDir: projectsDirs[0],
-      repos: Object.fromEntries(Object.values(resolved).filter(r => r.dir).map(r => [r.repo, r.dir])),
-    },
+    ctx: { home, projectsDir: projectsDirs[0], repos },
   });
   return { ...drift, inventory: { projectSkills: declared.skills } };
 }

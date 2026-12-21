@@ -21,6 +21,13 @@ describe('describeSkillStaleness', () => {
     assert.equal(r.headline, 'skill is current with origin/main');
   });
 
+  it('judges a repo by its own default branch', () => {
+    const r = describeSkillStaleness({ ...clean, branch: 'trunk', defaultBranch: 'trunk' });
+    assert.equal(r.current, true);
+    assert.equal(r.headline, 'skill is current with origin/trunk');
+    assert.equal(describeSkillStaleness({ ...clean, defaultBranch: 'trunk' }).current, false);
+  });
+
   it('names the paths it was asked about', () => {
     const r = describeSkillStaleness({ ...clean, uncommittedSkillFiles: 2, paths: ['agents/x', '.'] });
     assert.match(r.headline, /2 uncommitted change\(s\) under agents\/x\/, the checkout$/);
