@@ -488,6 +488,26 @@ describe('approvals record', () => {
     assert.equal(approvalsFile({ HOME: '/h' }), '/h/.local/state/repo-butler/approvals.jsonl');
   });
 
+  it('the CLI audit says it could not look, rather than printing an empty list, when no folder exists', () => {
+    const home = mkdtempSync(join(tmpdir(), 'rb-hygiene-home-'));
+    try {
+      const { REPO_BUTLER_PROJECTS_DIRS: _, ...env } = NO_GH;
+      const audit = () => spawnSync(process.execPath, [CLI, 'audit', '--json', '--no-fetch'], { encoding: 'utf8', env: { ...env, HOME: home } });
+      const lost = audit();
+      assert.equal(lost.status, 2);
+      assert.equal(lost.stdout, '', '`[]` would read as "every checkout is tidy"');
+      assert.match(lost.stderr, /none of these folders exist: .*projects\/github/);
+
+      // The folders the owner configured are the ones scanned.
+      mkdirSync(join(home, '.config', 'repo-butler'), { recursive: true });
+      mkdirSync(join(home, 'code'));
+      writeFileSync(join(home, '.config', 'repo-butler', 'config.sh'), 'REPO_BUTLER_PROJECTS_DIRS="$HOME/code"\n');
+      const found = audit();
+      assert.equal(found.status, 0, found.stderr);
+      assert.equal(found.stdout, '[]\n');
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+
   it('the CLI exits 2 with no command', () => {
     assert.equal(cli().status, 2);
   });

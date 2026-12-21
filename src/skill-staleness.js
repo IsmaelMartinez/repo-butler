@@ -28,9 +28,11 @@ export function describeSkillStaleness({
   behind = null,
   uncommittedSkillFiles = null,
   installs = [],
+  paths = ['skills'],
 } = {}) {
   const warnings = [];
   const where = checkout ? ` in ${checkout}` : '';
+  const under = pathLabel(paths);
 
   if (!checkout) {
     warnings.push('Could not locate the checkout the skill is running from.');
@@ -55,9 +57,9 @@ export function describeSkillStaleness({
   }
 
   if (uncommittedSkillFiles === null) {
-    warnings.push('Could not check for uncommitted changes under `skills/`.');
+    warnings.push(`Could not check for uncommitted changes under \`${under}\`.`);
   } else if (uncommittedSkillFiles > 0) {
-    warnings.push(`${uncommittedSkillFiles} uncommitted change(s) under \`skills/\` are live — the running skill is not what is committed.`);
+    warnings.push(`${uncommittedSkillFiles} uncommitted change(s) under \`${under}\` are live — the running skill is not what is committed.`);
   }
 
   // Installation anomalies. `absent` is deliberately silent: not having a skill
@@ -81,15 +83,17 @@ export function describeSkillStaleness({
     uncommitted_skill_files: uncommittedSkillFiles,
     installs,
     current: warnings.length === 0,
-    headline: headlineFor(behind, branch, uncommittedSkillFiles),
+    headline: headlineFor(behind, branch, uncommittedSkillFiles, under),
     warnings,
   };
 }
 
+const pathLabel = (paths) => paths.map(p => (p === '.' ? 'the checkout' : `${p}/`)).join(', ');
+
 // One line, for a skill to render inside its own output. Names the dominant
 // fact rather than concatenating every warning — the full list is in `warnings`
 // for anyone who wants it.
-function headlineFor(behind, branch, dirty) {
+function headlineFor(behind, branch, dirty, under) {
   const parts = [];
 
   if (behind === 'unfetched') parts.push('skill checkout has not fetched since origin/main moved');
@@ -102,7 +106,7 @@ function headlineFor(behind, branch, dirty) {
   else if (branch === null) parts.push('branch unknown');
 
   if (dirty === null) parts.push('uncommitted changes unknown');
-  else if (dirty > 0) parts.push(`${dirty} uncommitted change(s) under skills/`);
+  else if (dirty > 0) parts.push(`${dirty} uncommitted change(s) under ${under}`);
 
   return parts.join(', ');
 }
@@ -141,14 +145,16 @@ export function classifyInstall(skillsDir, name, checkout) {
 // Thin I/O wrapper: gather the readings for `checkout`, hand them to the pure
 // core. Every reading degrades to null rather than throwing, so a probe can
 // never break the skill it is annotating.
-export function inspectSkillCheckout(checkout, { skillsDir } = {}) {
+// `paths` is where the live files are; the workstation check passes the paths
+// its manifest names, since other repos keep theirs elsewhere.
+export function inspectSkillCheckout(checkout, { skillsDir, paths = ['skills'] } = {}) {
   const resolved = safeRealpath(checkout);
 
   const branch = resolved ? runGit(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: resolved }) : null;
   const behind = resolved ? readCommitsBehindMain(resolved) : null;
 
   const dirtyRaw = resolved
-    ? runGit(['status', '--porcelain', '--', 'skills'], { cwd: resolved })
+    ? runGit(['status', '--porcelain', '--', ...paths], { cwd: resolved })
     : null;
   const uncommittedSkillFiles = dirtyRaw === null
     ? null
@@ -161,7 +167,7 @@ export function inspectSkillCheckout(checkout, { skillsDir } = {}) {
     installs = skillNames(resolved).map(name => classifyInstall(skillsDir, name, resolved));
   }
 
-  return describeSkillStaleness({ checkout: resolved, branch, behind, uncommittedSkillFiles, installs });
+  return describeSkillStaleness({ checkout: resolved, branch, behind, uncommittedSkillFiles, installs, paths });
 }
 
 function safeRealpath(path) {
