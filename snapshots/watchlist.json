@@ -167,5 +167,18 @@
     "council_summary": "Fixing a single high alert is low-risk, but because it targets another repository without providing a required cross-portfolio statistical justification, it must be watched rather than acted upon immediately.",
     "added_at": "2026-12-07T18:40:14.567Z",
     "review_count": 0
+  },
+  {
+    "title": "Workstation manifest: declare core skills, MCP servers, and plugins with installer and drift check",
+    "type": "proposal",
+    "severity": "medium",
+    "targetRepo": null,
+    "held_back_reason": null,
+    "council_verdict": "watch",
+    "council_confidence": "medium",
+    "council_priority": "low",
+    "council_summary": "While environment standardisation is helpful for automated agent workflows and onboarding, it introduces new tooling surface area that should be deferred until core security and CI improvements are complete.",
+    "added_at": "2026-12-21T14:28:29.646Z",
+    "review_count": 0
   }
 ]
