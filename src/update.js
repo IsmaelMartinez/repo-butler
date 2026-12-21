@@ -428,8 +428,13 @@ export async function update(context) {
 
   // Features this tick's diff does not carry but the roadmap still lacks.
   const newNumbers = new Set((assessment?.diff?.new_merged_prs || []).map(p => p.number));
+  // Titles no line can be written from go last: nothing settles one the model
+  // also leaves out, so a batch of them would hold every slot on every tick.
   const unrecorded = sectionBounds(baseRoadmap, SHIPPED_SECTION)
-    ? unrecordedFeatures(snapshot, baseRoadmap, today).filter(p => !newNumbers.has(p.number)).slice(0, RECONCILE_MAX)
+    ? unrecordedFeatures(snapshot, baseRoadmap, today)
+      .filter(p => !newNumbers.has(p.number))
+      .sort((a, b) => Number(featureEntry(a) === null) - Number(featureEntry(b) === null))
+      .slice(0, RECONCILE_MAX)
     : [];
   if (unrecorded.length > 0) {
     console.log(`SECTION-EDIT: re-offering ${unrecorded.length} merged feature(s) the roadmap does not record: ${unrecorded.map(p => `#${p.number}`).join(', ')}`);
@@ -452,7 +457,15 @@ export async function update(context) {
     evidence.knownRefs.add(`#${p.number}`);
     evidence.mergedRefs.add(`#${p.number}`);
   }
-  const { result: modelRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops, today, evidence);
+  // Ops that cite only re-offered features are applied in their own pass, so
+  // they stay out of `applied`: that list decides whether THIS tick's diff was
+  // recorded, and an old feature says nothing about that.
+  const offered = new Set(unrecorded.map(p => `#${p.number}`));
+  const isReconcileOp = (op) => {
+    const refs = typeof op?.text === 'string' ? [...extractIssueRefs(op.text)] : [];
+    return refs.length > 0 && refs.every(r => offered.has(r));
+  };
+  const { result: diffRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops.filter(op => !isReconcileOp(op)), today, evidence);
   console.log(`SECTION-EDIT: ${applied.length} ops applied, ${skipped.length} skipped.`);
   for (const op of applied) console.log(`  applied: ${op}`);
   for (const op of skipped) console.warn(`  skipped: ${op}`);
@@ -460,13 +473,19 @@ export async function update(context) {
   // whose every entry was rejected for want of evidence.
   const opStats = { applied, skipped, unverifiable };
 
+  const reconciled = applyEditOps(diffRoadmap, parsed.ops.filter(isReconcileOp), today, evidence);
+  for (const op of reconciled.applied) console.log(`  re-offered, applied: ${op}`);
+  for (const op of reconciled.skipped) console.warn(`  re-offered, skipped: ${op}`);
+  const modelRoadmap = reconciled.result;
+
   // The model writes the prose; the record does not depend on it. A feature it
   // has now declined twice gets a plain dated line from its title, through the
-  // same guards. Kept out of `applied`, which decides whether THIS tick's diff
-  // was recorded: a backfilled old feature says nothing about that.
+  // same guards. A first run's `merged_prs` are being offered for the first
+  // time here (the prompt lists only `new_merged_prs`), so they wait a tick.
+  const firstOffer = new Set((assessment?.diff?.merged_prs || []).map(p => p.number));
   const recordedNow = recordedRefs(modelRoadmap);
   const backfillOps = unrecorded
-    .filter(p => !recordedNow.has(`#${p.number}`))
+    .filter(p => !firstOffer.has(p.number) && !recordedNow.has(`#${p.number}`))
     .map(p => ({ action: 'append', section: SHIPPED_SECTION, text: featureEntry(p) }))
     .filter(op => op.text);
   const backfill = applyEditOps(modelRoadmap, backfillOps, today, evidence);

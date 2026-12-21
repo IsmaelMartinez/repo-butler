@@ -1397,7 +1397,7 @@ describe('update() reconciles the roadmap with the merge record', () => {
     { number: 536, title: 'feat(comic): strip', merged_at: ago(4) },
   ];
 
-  function harness({ ops = [], main = MAIN, newPrs = [], prs = merged } = {}) {
+  function harness({ ops = [], main = MAIN, newPrs = [], prs = merged, diff = { new_merged_prs: newPrs } } = {}) {
     const puts = [];
     const snapshots = [];
     let promptSeen = '';
@@ -1420,7 +1420,7 @@ describe('update() reconciles the roadmap with the merge record', () => {
         pull_requests: { recently_merged: prs },
         summary: { open_issues: 1, blocked_issues: 0, awaiting_feedback: 0, recently_merged_prs: 3, latest_release: 'v1', high_reaction_issues: [], top_open_labels: [] },
       },
-      assessment: { assessment: 'x', diff: { new_merged_prs: newPrs } },
+      assessment: { assessment: 'x', diff },
       provider: { generate: async (p) => { promptSeen = p; return JSON.stringify(ops); } },
     };
     return { context, puts, snapshots, prompt: () => promptSeen };
@@ -1472,6 +1472,47 @@ describe('update() reconciles the roadmap with the merge record', () => {
     await runUpdate(h.context);
     assert.match(h.puts[0], /PR #524/, 'the backfill is still written');
     assert.deepEqual(h.snapshots, [], '#540 was recorded nowhere, so its diff must stay available');
+  });
+
+  it('does not let the model’s own entry for an old feature release it either', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest and strip shipped 2026-12-11 (PRs #524, #536).' },
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /PRs #524, #536/);
+    assert.deepEqual(h.snapshots, []);
+  });
+
+  it('advances when an entry covers this tick’s work along with an old feature', async () => {
+    const h = harness({
+      newPrs: [{ number: 540, title: 'fix: some work', merged_at: ago(0) }],
+      ops: [
+        { action: 'append', section: 'Implemented', text: 'Manifest shipped and repaired 2026-12-21 (PRs #524, #540).' },
+        // Without a rejection the baseline would advance whatever was applied.
+        { action: 'append', section: 'Implemented', text: 'Work shipped 2026-12-21 (PR #999).' },
+      ],
+    });
+    await runUpdate(h.context);
+    assert.equal(h.snapshots.length, 1);
+  });
+
+  it('on a first run, offers the features but leaves the plain lines for the next tick', async () => {
+    const h = harness({ diff: { isFirstRun: true, merged_prs: merged } });
+    await update(h.context);
+    assert.match(h.prompt(), /does not record yet:\n {2}#524/);
+    assert.equal(h.puts.length, 0);
+  });
+
+  it('does not let unprintable titles hold every slot', async () => {
+    const blocked = Array.from({ length: 15 }, (_, i) => ({ number: 600 + i, title: 'feat: thanks @someone-real', merged_at: ago(8) }));
+    const h = harness({ prs: [...merged, ...blocked] });
+    await update(h.context);
+    assert.match(h.puts[0], /PR #524/);
+    assert.match(h.puts[0], /PR #536/);
   });
 
   it('one unprintable title does not block the others', async () => {
