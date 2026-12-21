@@ -135,7 +135,8 @@ function checkEntry(entry, readings) {
   if (!source?.dir) {
     return ['source-not-cloned', `${entry.source.repo} ${CLONE_REASON[source?.reason] ?? CLONE_REASON['not-cloned']}`];
   }
-  if (entry.source.path && !source.paths[entry.source.path]) {
+  const { path } = entry.source;
+  if (path && (!source.paths[path] || source.unmarked?.includes(`${entry.kind}:${path}`))) {
     return ['source-path-missing', `${entry.source.repo} has no ${entry.kind} at ${entry.source.path}`];
   }
   return CHECKS[entry.kind](entry, source, readings);
@@ -160,8 +161,9 @@ function unmanagedItems(entries, { skills, mcpServers, plugins }) {
 /**
  * @param {object} r
  * @param {object[]} r.entries  loadManifest() entries
- * @param {Record<string, { dir: string|null, reason?: string, paths?: Record<string, string|null> }>} r.resolved
- *   by repoKey; `paths` maps a manifest source.path to its real path, or null when it is not there
+ * @param {Record<string, { dir: string|null, reason?: string, paths?: Record<string, string|null>, unmarked?: string[] }>} r.resolved
+ *   by repoKey; `paths` maps a manifest source.path to its real path, or null when it is not there;
+ *   `unmarked` lists the `kind:path` pairs whose folder lacks that kind's marker file
  * @param {Record<string, { dir: string|null, reason?: string }>} [r.targets]
  *   where a per-repo entry is installed, keyed by its source owner and the target's name;
  *   the checkout may belong to another owner, since a scope names only the repo

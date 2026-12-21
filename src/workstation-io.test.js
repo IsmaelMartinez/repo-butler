@@ -169,6 +169,14 @@ describe('inspectWorkstation', () => {
     assert.equal(inspect([skill, server, hollow]).findings[0].state, 'source-path-missing');
   });
 
+  it('judges a skill and a server that share a path separately, in either order', () => {
+    const at = (e) => ({ ...e, source: { ...e.source, path: '.' } });
+    for (const entries of [[at(skill), at(server)], [at(server), at(skill)]]) {
+      asked = [];
+      assert.deepEqual(inspect(entries).findings.map(f => `${f.name}:${f.state}`), ['brief:source-path-missing']);
+    }
+  });
+
   it('does not probe the checkout of a disabled entry', () => {
     asked = [];
     inspect([{ ...skill, enabled: false }]);

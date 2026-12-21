@@ -164,7 +164,7 @@ function resolveSources(entries, projectsDirs) {
   const repos = {};
   const targets = {};
   const locate = (owner, repo) => {
-    resolved[repoKey(owner, repo)] ??= { ...resolveRepoDir(owner, repo, projectsDirs), repo, paths: {} };
+    resolved[repoKey(owner, repo)] ??= { ...resolveRepoDir(owner, repo, projectsDirs), repo, paths: {}, unmarked: [] };
     return resolved[repoKey(owner, repo)];
   };
   for (const e of entries.filter(x => x.enabled)) {
@@ -180,7 +180,9 @@ function resolveSources(entries, projectsDirs) {
     if (!e.source.path && e.scope !== 'project') source.wholeRepo = true;
     if (source.dir && e.source.path) {
       const path = join(source.dir, e.source.path);
-      source.paths[e.source.path] = !MARKER[e.kind] || existsSync(join(path, MARKER[e.kind])) ? realpathOrNull(path) : null;
+      source.paths[e.source.path] = realpathOrNull(path);
+      // Kept per kind: an MCP server may share its path with a skill.
+      if (MARKER[e.kind] && !existsSync(join(path, MARKER[e.kind]))) source.unmarked.push(`${e.kind}:${e.source.path}`);
     }
   }
   return { resolved, repos, targets };
