@@ -17,16 +17,20 @@
 // origin remote. A failed sync keeps the entry in the outbox.
 //
 // Without --dir, audit scans REPO_BUTLER_PROJECTS_DIRS (newline-separated),
-// defaulting to $HOME/projects/github and $HOME/projects/gitlab.
+// from the environment or ~/.config/repo-butler/config.sh, defaulting to
+// $HOME/projects/github and $HOME/projects/gitlab.
 //
 // Exit: audit 0 when there is nothing to report and 1 when there is; prune 0
-// when pruned and 1 when refused; 2 on a usage error.
+// when pruned and 1 when refused; 2 on a usage error, or when audit found no
+// folder to scan (nothing on stdout, so it cannot read as "all tidy").
 
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { auditDirs, pruneWorktree, recordApproval, approvalStreak, syncApprovals } from '../src/local-hygiene.js';
 import { createStore } from '../src/store.js';
+import { readLocalConfig } from '../src/local-config.js';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 
@@ -49,10 +53,9 @@ function fail(message) {
 }
 
 function defaultDirs() {
-  const configured = process.env.REPO_BUTLER_PROJECTS_DIRS;
-  if (configured) return configured.split('\n').map(s => s.trim()).filter(Boolean);
-  const home = process.env.HOME || '';
-  return [join(home, 'projects', 'github'), join(home, 'projects', 'gitlab')];
+  const { projectsDirs, warnings } = readLocalConfig();
+  for (const w of warnings) process.stderr.write(`Warning: ${w}\n`);
+  return projectsDirs;
 }
 
 function audit(args) {
@@ -66,7 +69,13 @@ function audit(args) {
     else if (arg === '--dir') dirs.push(args.shift() ?? fail('--dir requires an argument'));
     else fail(`unknown argument: ${arg}`);
   }
-  const findings = auditDirs(dirs.length ? dirs : defaultDirs(), {
+  const wanted = dirs.length ? dirs : defaultDirs();
+  if (!wanted.some(d => existsSync(d))) {
+    process.stderr.write(`Error: nothing was audited, none of these folders exist: ${wanted.join(', ') || '(none configured)'}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const findings = auditDirs(wanted, {
     fetch,
     scriptPath: SCRIPT,
     today: new Date().toISOString().slice(0, 10),
