@@ -13,8 +13,11 @@ import { join } from 'node:path';
 
 const VARS = ['REPO_BUTLER_PROJECTS_DIRS', 'REPO_BUTLER_WORKSTATION_OVERLAY'];
 // NUL-separated, because REPO_BUTLER_PROJECTS_DIRS itself holds newlines. The
-// file's own output is discarded so it cannot be read as a value.
-const SOURCE_SCRIPT = `. "$1" >/dev/null 2>&1; printf '%s\\0' ${VARS.map(v => `"$${v}"`).join(' ')}`;
+// file's own output is discarded so it cannot be read as a value. `bash -n`
+// first, because sourcing a file that does not parse still leaves the shell
+// running; the status of the source itself is only that of its last line, which
+// a harmless `[ -f x ] && ...` makes non-zero.
+const SOURCE_SCRIPT = `[ -f "$1" ] && [ -r "$1" ] && bash -n "$1" 2>/dev/null || exit 1; . "$1" >/dev/null 2>&1; printf '%s\\0' ${VARS.map(v => `"$${v}"`).join(' ')}`;
 
 function sourceConfig(path, env) {
   const out = execFileSync('bash', ['-c', SOURCE_SCRIPT, 'bash', path], {

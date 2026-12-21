@@ -49,6 +49,22 @@ describe('readLocalConfig', () => {
     assert.deepEqual(c.projectsDirs, [join(home, 'projects', 'github'), join(home, 'projects', 'gitlab')]);
   });
 
+  it('warns when config.sh does not parse or cannot be read as a file', () => {
+    config('REPO_BUTLER_PROJECTS_DIRS="/never/closed\n');
+    assert.equal(readLocalConfig({ env: env() }).warnings.length, 1);
+    const odd = mkdtempSync(join(tmpdir(), 'rb-config-'));
+    try {
+      mkdirSync(join(odd, '.config', 'repo-butler', 'config.sh'), { recursive: true });
+      assert.equal(readLocalConfig({ env: env({ HOME: odd }) }).warnings.length, 1);
+    } finally { rmSync(odd, { recursive: true, force: true }); }
+  });
+
+  it('keeps the values when only the last line of config.sh is false', () => {
+    config('REPO_BUTLER_PROJECTS_DIRS=/p\n[ -f /nonexistent ] && X=1\n');
+    const c = readLocalConfig({ env: env() });
+    assert.deepEqual([c.projectsDirs, c.warnings], [['/p'], []]);
+  });
+
   it('invents no folder when HOME is unset', () => {
     assert.deepEqual(readLocalConfig({ env: { PATH: process.env.PATH } }), { projectsDirs: [], overlayPath: null, warnings: [] });
   });

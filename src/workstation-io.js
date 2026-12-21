@@ -45,18 +45,30 @@ export function parseGitHubSlug(url) {
   return (text.match(HTTP_REMOTE) ?? text.match(SSH_REMOTE))?.[1] ?? null;
 }
 
+// Every git checkout in a folder named `repo`, with the owner/repo of its origin.
+function checkoutsNamed(repo, projectsDirs) {
+  return projectsDirs.map(parent => realpathOrNull(join(parent, repo)))
+    .filter(dir => dir && existsSync(join(dir, '.git')))
+    .map(dir => ({ dir, slug: parseGitHubSlug(runGit(['config', '--get', 'remote.origin.url'], { cwd: dir }))?.toLowerCase() }));
+}
+
 // The first checkout named `repo` whose origin really is owner/repo. A folder
 // name alone proves nothing: a fork of someone else's repo has the same one.
 export function resolveRepoDir(owner, repo, projectsDirs) {
-  let reason = 'not-cloned';
-  for (const parent of projectsDirs) {
-    const dir = realpathOrNull(join(parent, repo));
-    if (!dir || !existsSync(join(dir, '.git'))) continue;
-    const slug = parseGitHubSlug(runGit(['config', '--get', 'remote.origin.url'], { cwd: dir }));
-    if (slug && slug.toLowerCase() === repoKey(owner, repo)) return { dir };
-    reason = 'origin-mismatch';
-  }
-  return { dir: null, reason };
+  const found = checkoutsNamed(repo, projectsDirs);
+  const dir = found.find(c => c.slug === repoKey(owner, repo))?.dir;
+  return dir ? { dir } : { dir: null, reason: found.length > 0 ? 'origin-mismatch' : 'not-cloned' };
+}
+
+// Where a per-repo entry is installed. A scope gives only the repo's name, so
+// its owner need not be the source's: the source owner's checkout is preferred,
+// then the only owner's checkout of that name.
+export function resolveTargetDir(sourceOwner, repo, projectsDirs) {
+  const found = checkoutsNamed(repo, projectsDirs).filter(c => c.slug?.endsWith(`/${repo.toLowerCase()}`));
+  const own = found.find(c => c.slug === repoKey(sourceOwner, repo));
+  if (own) return { dir: own.dir };
+  if (new Set(found.map(c => c.slug)).size > 1) return { dir: null, reason: 'ambiguous' };
+  return found.length > 0 ? { dir: found[0].dir } : resolveRepoDir(sourceOwner, repo, projectsDirs);
 }
 
 // claude.ai keeps its own synced skills under `synced`; they are not ours.
@@ -150,13 +162,16 @@ const MARKER = { skill: 'SKILL.md', plugin: join('.claude-plugin', 'plugin.json'
 function resolveSources(entries, projectsDirs) {
   const resolved = {};
   const repos = {};
+  const targets = {};
   const locate = (owner, repo) => {
     resolved[repoKey(owner, repo)] ??= { ...resolveRepoDir(owner, repo, projectsDirs), repo, paths: {} };
     return resolved[repoKey(owner, repo)];
   };
   for (const e of entries.filter(x => x.enabled)) {
     const source = locate(e.source.owner, e.source.repo);
-    if (Array.isArray(e.scope?.repos)) for (const repo of e.scope.repos) locate(e.source.owner, repo);
+    if (Array.isArray(e.scope?.repos)) {
+      for (const repo of e.scope.repos) targets[repoKey(e.source.owner, repo)] ??= resolveTargetDir(e.source.owner, repo, projectsDirs);
+    }
     for (const name of placeholderRepos(e)) {
       const { dir } = locate(e.source.owner, name);
       if (dir) (repos[e.source.owner.toLowerCase()] ??= {})[name] = dir;
@@ -168,12 +183,12 @@ function resolveSources(entries, projectsDirs) {
       source.paths[e.source.path] = !MARKER[e.kind] || existsSync(join(path, MARKER[e.kind])) ? realpathOrNull(path) : null;
     }
   }
-  return { resolved, repos };
+  return { resolved, repos, targets };
 }
 
 // Take every reading and compare. `home` holds the .claude files.
 export function inspectWorkstation({ entries, projectsDirs, home, skillsDir = join(home, '.claude', 'skills'), inspectCheckout = inspectSkillCheckout }) {
-  const { resolved, repos } = resolveSources(entries, projectsDirs);
+  const { resolved, repos, targets } = resolveSources(entries, projectsDirs);
   const declared = readProjectDeclarations(projectsDirs);
   const sources = new Set(entries.filter(e => e.enabled && e.scope !== 'project').map(e => repoKey(e.source.owner, e.source.repo)));
   const checkouts = [...sources].map(k => resolved[k]).filter(r => r.dir).map(r => {
@@ -184,6 +199,7 @@ export function inspectWorkstation({ entries, projectsDirs, home, skillsDir = jo
   const drift = computeDrift({
     entries,
     resolved,
+    targets,
     skills: readSkillRegistry(skillsDir),
     mcpServers: readMcpServers(join(home, '.claude.json')),
     plugins: readInstalledPlugins(join(home, '.claude', 'plugins', 'installed_plugins.json')),

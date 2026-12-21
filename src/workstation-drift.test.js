@@ -109,6 +109,9 @@ describe('computeDrift', () => {
 
   it('never checks a project-scope entry', () => {
     assert.deepEqual(states([skill({ scope: 'project' })], { ...NONE, resolved: {} }), []);
+    const off = [skill({ scope: 'project', enabled: false })];
+    assert.deepEqual(states(off, { ...NONE, skills: installed().skills }), ['skill:brief:unmanaged'], 'a user-scope skill of the same name is another skill');
+    assert.deepEqual(states(off, { ...NONE, skills: null }), []);
   });
 
   it('lists what is installed but not in the manifest, without failing the check', () => {

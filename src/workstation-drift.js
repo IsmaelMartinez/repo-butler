@@ -26,6 +26,7 @@ export const repoKey = (owner, repo) => `${owner}/${repo}`.toLowerCase();
 
 const CLONE_REASON = {
   'not-cloned': 'is not cloned in any project folder',
+  ambiguous: 'is cloned from several owners, so which one is meant is unknown',
   'origin-mismatch': 'was found only as a checkout with a different origin',
 };
 
@@ -68,17 +69,17 @@ function checkSkill(entry, source, { skills }) {
 
 // [label, checkout dir] for each place a per-repo entry belongs, or the first
 // repo that cannot be located.
-function scopeTargets(entry, resolved) {
+function scopeTargets(entry, places) {
   const targets = [];
   for (const repo of entry.scope.repos) {
-    const r = resolved[repoKey(entry.source.owner, repo)];
+    const r = places[repoKey(entry.source.owner, repo)];
     if (!r?.dir) return { missing: repo, reason: r?.reason };
     targets.push([repo, r.dir]);
   }
   return { targets };
 }
 
-function checkMcp(entry, source, { mcpServers, resolved, ctx }) {
+function checkMcp(entry, source, { mcpServers, targets: checkoutsByName, ctx }) {
   if (mcpServers === null) return ['unread', 'the Claude Code config could not be read'];
   let want;
   try {
@@ -88,7 +89,7 @@ function checkMcp(entry, source, { mcpServers, resolved, ctx }) {
   }
   let places = [['user scope', mcpServers.user]];
   if (isRepoScope(entry.scope)) {
-    const { targets, missing, reason } = scopeTargets(entry, resolved);
+    const { targets, missing, reason } = scopeTargets(entry, checkoutsByName);
     if (missing) return ['source-not-cloned', `${missing} ${CLONE_REASON[reason] ?? CLONE_REASON['not-cloned']}`];
     places = targets.map(([repo, dir]) => [repo, mcpServers.local[dir] ?? {}]);
   }
@@ -100,13 +101,13 @@ function checkMcp(entry, source, { mcpServers, resolved, ctx }) {
   return null;
 }
 
-function checkPlugin(entry, source, { plugins, resolved }) {
+function checkPlugin(entry, source, { plugins, targets: checkoutsByName }) {
   if (plugins === null) return ['unread', 'the plugin registry could not be read'];
   const installs = Object.hasOwn(plugins, pluginId(entry)) ? plugins[pluginId(entry)] : [];
   if (!isRepoScope(entry.scope)) {
     return installs.some(i => i.scope === 'user') ? null : ['missing', 'not installed (user scope)'];
   }
-  const { targets, missing, reason } = scopeTargets(entry, resolved);
+  const { targets, missing, reason } = scopeTargets(entry, checkoutsByName);
   if (missing) return ['source-not-cloned', `${missing} ${CLONE_REASON[reason] ?? CLONE_REASON['not-cloned']}`];
   const absent = targets.filter(([, dir]) => !installs.some(i => i.scope === 'local' && i.projectPath === dir));
   return absent.length === 0 ? null : ['missing', `not installed in ${absent.map(([repo]) => repo).join(', ')}`];
@@ -122,13 +123,14 @@ function isInstalled(entry, { skills, mcpServers, plugins }) {
 }
 
 function checkEntry(entry, readings) {
+  // Committed inside a repo, so there is nothing to install or compare, and a
+  // same-named install elsewhere is not this entry.
+  if (entry.scope === 'project') return null;
   if (!entry.enabled) {
     const installed = isInstalled(entry, readings);
     if (installed === null) return ['unread', 'could not check that this disabled entry is not installed'];
     return installed ? ['disabled-but-installed', 'the manifest disables it, but it is installed'] : null;
   }
-  // Committed inside a repo, so there is nothing to install or compare.
-  if (entry.scope === 'project') return null;
   const source = readings.resolved[repoKey(entry.source.owner, entry.source.repo)];
   if (!source?.dir) {
     return ['source-not-cloned', `${entry.source.repo} ${CLONE_REASON[source?.reason] ?? CLONE_REASON['not-cloned']}`];
@@ -140,7 +142,7 @@ function checkEntry(entry, readings) {
 }
 
 function unmanagedItems(entries, { skills, mcpServers, plugins }) {
-  const ids = (kind, name = (e) => e.name) => new Set(entries.filter(e => e.kind === kind).map(name));
+  const ids = (kind, name = (e) => e.name) => new Set(entries.filter(e => e.kind === kind && e.scope !== 'project').map(name));
   const known = { skill: ids('skill'), mcp: ids('mcp'), plugin: ids('plugin', pluginId) };
   const items = [];
   const add = (kind, name, detail) => { if (!known[kind].has(name)) items.push({ kind, name, detail }); };
@@ -160,6 +162,9 @@ function unmanagedItems(entries, { skills, mcpServers, plugins }) {
  * @param {object[]} r.entries  loadManifest() entries
  * @param {Record<string, { dir: string|null, reason?: string, paths?: Record<string, string|null> }>} r.resolved
  *   by repoKey; `paths` maps a manifest source.path to its real path, or null when it is not there
+ * @param {Record<string, { dir: string|null, reason?: string }>} [r.targets]
+ *   where a per-repo entry is installed, keyed by its source owner and the target's name;
+ *   the checkout may belong to another owner, since a scope names only the repo
  * @param {Record<string, { status: 'link'|'copy'|'broken', target?: string }>|null} r.skills
  * @param {{ user: object, local: Record<string, object> }|null} r.mcpServers
  * @param {Record<string, { scope: string, projectPath?: string }[]>|null} r.plugins
@@ -168,8 +173,8 @@ function unmanagedItems(entries, { skills, mcpServers, plugins }) {
  * @param {{ home?: string, projectsDir?: string, repos?: object }} [r.ctx]  placeholder values;
  *   `repos` maps an owner (lower case) to name -> checkout, so ${REPO:x} means the entry's own owner's x
  */
-export function computeDrift({ entries, resolved, skills, mcpServers, plugins, projectMcp = [], checkouts = [], ctx = {} }) {
-  const readings = { resolved, skills, mcpServers, plugins, ctx };
+export function computeDrift({ entries, resolved, targets = resolved, skills, mcpServers, plugins, projectMcp = [], checkouts = [], ctx = {} }) {
+  const readings = { resolved, targets, skills, mcpServers, plugins, ctx };
   const findings = [];
   const add = (kind, name, state, detail, origin) => findings.push({
     type: 'workstation-drift', kind, name, state, level: DRIFT_STATES[state], origin, detail,

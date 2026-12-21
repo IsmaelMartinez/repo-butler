@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  parseGitHubSlug, resolveRepoDir, readSkillRegistry, readMcpServers, readInstalledPlugins,
+  parseGitHubSlug, resolveRepoDir, resolveTargetDir, readSkillRegistry, readMcpServers, readInstalledPlugins,
   readProjectDeclarations, inspectWorkstation,
 } from './workstation-io.js';
 
@@ -139,6 +139,27 @@ describe('inspectWorkstation', () => {
     assert.equal(inspect([entry]).findings.find(f => f.name === 'named').state, 'missing', 'expanded, so it could be compared');
     execFileSync('git', ['-C', data, 'config', 'remote.origin.url', 'https://github.com/other/data.git']);
     assert.equal(inspect([entry]).findings.find(f => f.name === 'named').state, 'unread');
+  });
+
+  it('finds a per-repo install in a checkout of another owner', () => {
+    asked = [];
+    const app = clone('ws/app', 'https://github.com/vendor/app.git');
+    const entry = { ...server, scope: { repos: ['app'] } };
+    const reg = (projects) => put('home/.claude.json', { mcpServers: { srv: { type: 'stdio', command: 'node', args: [join(kit, 'mcp.js')], env: {} } }, projects });
+    try {
+      assert.equal(inspect([entry]).findings.find(f => f.name === 'srv').state, 'missing');
+      reg({ [app]: { mcpServers: { srv: { type: 'stdio', command: 'node', args: [join(kit, 'mcp.js')] } } } });
+      assert.deepEqual(inspect([skill, entry]).findings, []);
+    } finally { reg({}); }
+  });
+
+  it('prefers the source owner for a target, and will not guess between others', () => {
+    const dirs = [join(root, 't1'), join(root, 't2')];
+    clone('t1/app', 'https://github.com/a/app.git');
+    const b = clone('t2/app', 'https://github.com/b/app.git');
+    assert.deepEqual(resolveTargetDir('b', 'app', dirs), { dir: b });
+    assert.deepEqual(resolveTargetDir('me', 'app', dirs), { dir: null, reason: 'ambiguous' });
+    assert.deepEqual(resolveTargetDir('me', 'gone', dirs), { dir: null, reason: 'not-cloned' });
   });
 
   it('notices when the folder no longer holds a skill', () => {
