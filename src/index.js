@@ -11,6 +11,7 @@ import { runMonitor } from './monitor.js';
 import { runGovernance } from './governance.js';
 import { runApply } from './apply-run.js';
 import { runRecord } from './record-collect.js';
+import { recordIdeaOutcomes } from './record-ideas.js';
 import { createStore } from './store.js';
 import { GeminiProvider } from './providers/gemini.js';
 import { ClaudeProvider } from './providers/claude.js';
@@ -134,6 +135,9 @@ export async function runPhases(phasesToRun, context, defaultProvider, deepProvi
     }
   }
   activePhase = null;
+  // After every phase, because the last word on an idea is PROPOSE's and a
+  // failed PROPOSE must not lose the council's. Never throws.
+  if (context.generatedIdeas?.length) await recordIdeaOutcomes(context);
   return pipelineResults.slice();
 }
 

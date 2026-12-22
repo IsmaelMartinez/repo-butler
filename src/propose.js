@@ -424,9 +424,11 @@ export async function propose(context) {
   }
   if (!safety.valid) {
     console.error('SAFETY: No ideas passed validation. Skipping PROPOSE.');
-    return { created: [], dropped: ideas.length, safety };
+    return { created: [], dropped: ideas.length, safety, unsafe: ideas.map(i => ({ title: i.title })) };
   }
   const safeIdeas = safety.filtered;
+  // Every idea a safety check stops, here or below, for the record.
+  const unsafe = ideas.filter(i => !safeIdeas.includes(i)).map(i => ({ title: i.title }));
 
   // PROPOSE's own live switch (#423: the shared key it replaced meant "hold"
   // here and "go" in apply, which now reads `apply_enabled`). Fails closed
@@ -441,7 +443,7 @@ export async function propose(context) {
     for (const idea of safeIdeas) {
       console.log(`  [${idea.priority}] ${idea.title}`);
     }
-    return { created: [], dropped: ideas.length, propose_live_held: true };
+    return { created: [], dropped: ideas.length, propose_live_held: true, ...(unsafe.length > 0 ? { unsafe } : {}) };
   }
 
   const gh = context.gh || createClient(token);
@@ -530,6 +532,7 @@ export async function propose(context) {
     // nowhere, not even on the host, and never interpolated into an API path.
     if (dest.action === 'drop') {
       console.log(`Skipping '${idea.title}' — malformed target name, idea dropped (${dest.reason}).`);
+      unsafe.push({ title: idea.title });
       continue;
     }
 
@@ -588,7 +591,7 @@ export async function propose(context) {
       const best = duplicates[0];
       const reason = best.declined ? 'governance-declined' : (best.state === 'closed' ? 'recently closed' : 'similar open');
       console.log(`Skipping '${idea.title}' — ${reason} #${best.number}: '${best.title}' (similarity: ${best.similarity.toFixed(2)})`);
-      skippedDuplicates.push({ title: idea.title, duplicate: best, reason });
+      skippedDuplicates.push({ title: idea.title, duplicate: best, reason, repo: destRepo, item: 'issue' });
       continue;
     }
 
@@ -597,7 +600,7 @@ export async function propose(context) {
       const best = prDuplicates[0];
       const reason = best.declined ? 'governance-declined' : `similar ${best.state} PR`;
       console.log(`Skipping '${idea.title}' — ${reason} #${best.number}: '${best.title}' (similarity: ${best.similarity.toFixed(2)})`);
-      skippedDuplicates.push({ title: idea.title, duplicate: best, reason });
+      skippedDuplicates.push({ title: idea.title, duplicate: best, reason, repo: destRepo, item: 'pr' });
       continue;
     }
 
@@ -612,6 +615,7 @@ export async function propose(context) {
       if (!titleCheck.valid) {
         console.warn(`SAFETY: cross-repo title for '${idea.title}' failed validation, skipping idea:`);
         for (const err of titleCheck.errors) console.warn(`  - ${redactErrorForLog(err)}`);
+        unsafe.push({ title: idea.title });
         continue;
       }
     }
@@ -651,6 +655,7 @@ export async function propose(context) {
     if (!bodyCheck.valid) {
       console.warn(`SAFETY: composed body for '${idea.title}' failed validation, skipping idea:`);
       for (const err of bodyCheck.errors) console.warn(`  - ${redactErrorForLog(err)}`);
+      unsafe.push({ title: idea.title });
       continue;
     }
 
@@ -696,7 +701,7 @@ export async function propose(context) {
     console.log(`Capped at ${maxIssues} issues. ${safeIdeas.length - maxIssues} ideas dropped.`);
   }
 
-  return { created, dropped: ideas.length - created.length, skippedDuplicates, skippedCapped, skippedUnreadable, failures };
+  return { created, dropped: ideas.length - created.length, skippedDuplicates, skippedCapped, skippedUnreadable, unsafe, failures };
 }
 
 async function ensureLabel(gh, owner, repo, name, description, color) {

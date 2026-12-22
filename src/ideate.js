@@ -15,6 +15,8 @@ export async function runIdeate(context) {
 
   const result = await ideate(context);
   context.ideas = result?.ideas || [];
+  // `ideas` is narrowed to the approved ones below; the record keeps them all.
+  context.generatedIdeas = context.ideas;
 
   if (context.ideas.length > 0 && config.council?.enabled !== false && context.provider) {
     console.log('\n--- Council Deliberation ---\n');

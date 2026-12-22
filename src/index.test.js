@@ -158,5 +158,15 @@ describe('runPhases', () => {
       await runPhases(['update'], failing, null, null, { update: PHASE_RUNNERS.update });
       assert.ok(reads.length > 0, 'UPDATE still ran');
     });
+
+    it('saves idea verdicts even when PROPOSE fails', async () => {
+      const { gh, context } = setUp();
+      const runners = {
+        ideate: async ctx => { ctx.generatedIdeas = [{ title: 'An idea' }]; ctx.councilResult = { approved: [{ title: 'An idea' }] }; },
+        propose: async () => { throw new Error('boom'); },
+      };
+      await runPhases(['ideate', 'propose'], context, null, null, runners);
+      assert.deepEqual(gh.recorded().map(e => e.reason ?? e.kind).sort(), ['approved', 'proposed']);
+    });
   });
 });
