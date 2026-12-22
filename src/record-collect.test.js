@@ -1,0 +1,377 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { RECORD_STATE_PATH, pathOf } from './record.js';
+import { graphql, roleOf, runRecord } from './record-collect.js';
+import { HOST, OWNER, closed, fakeGitHub, issue, onGet, onPut, onRepo, pull, release, renamed, reopened } from './fixtures/record-github.js';
+
+const wait = async () => {};
+const START = '2026-03-01T00:00:00Z';
+const started = (repos, through = START) => ({
+  schema_version: 'v1', repos: Object.fromEntries(Object.entries(repos).map(([name, r]) => [r.id, { name, through }])),
+});
+const at = id => ({ id: Number(id), private: false });
+
+const real = { fetch: globalThis.fetch, log: console.log, warn: console.warn, error: console.error };
+let logs;
+beforeEach(() => {
+  logs = [];
+  for (const k of ['log', 'warn', 'error']) console[k] = (...a) => logs.push(a.join(' '));
+});
+afterEach(() => { globalThis.fetch = real.fetch; for (const k of ['log', 'warn', 'error']) console[k] = real[k]; });
+
+function setUp(repos, { through = START, state = started(repos, through) } = {}) {
+  const gh = fakeGitHub(repos);
+  gh.install();
+  if (state) gh.write(RECORD_STATE_PATH, state);
+  const context = (o = {}) => ({
+    owner: OWNER, repo: HOST, token: 't', store: gh.store(), dryRun: false, ...o,
+    portfolio: { repos: Object.entries(repos).map(([name, r]) => ({ ...at(r.id), name })), privateRepos: [], privateReposKnown: true, ...o.portfolio },
+  });
+  gh.run = o => runRecord(context(o), { wait });
+  gh.through = id => gh.read(RECORD_STATE_PATH).repos[id]?.through;
+  return gh;
+}
+const find = (gh, id) => gh.recorded().find(e => e.id === id);
+const epoch = ts => Date.parse(ts) / 1000;
+
+describe('what the collector derives', () => {
+  it('records an issue, the pull request that answered it and the release that names it', async () => {
+    const gh = setUp({ app: {
+      id: 1,
+      issues: [issue(1, { labels: ['bug'], timeline: [renamed('2026-03-01T12:00:00Z', 'First title'), closed('2026-03-02T10:00:01Z')] })],
+      pulls: [pull(2, { closes: [1] })],
+      releases: [release('v1.0.0', '2026-03-03T10:00:00Z', { description: `Fixes #2, see https://github.com/${OWNER}/app/pull/2 and #1` })],
+    } });
+    await gh.run();
+    const shipped = `app#2@${epoch('2026-03-02T10:00:00Z')}`;
+    assert.deepEqual(gh.ids(), ['app#1', `app#1@${epoch('2026-03-02T10:00:01Z')}`, shipped, 'app:v1.0.0'].sort());
+    assert.equal(find(gh, 'app#1').title, 'First title');
+    assert.deepEqual(find(gh, shipped), {
+      id: shipped, ts: '2026-03-02T10:00:00Z', repo: 'app', kind: 'shipped', title: 'feat: pull 2',
+      url: `https://github.com/${OWNER}/app/pull/2`, by: 'owner', type: 'feat', answers: ['app#1'],
+    });
+    assert.deepEqual(find(gh, 'app:v1.0.0').answers, [shipped]);
+  });
+
+  it('leaves out dependency bumps, its own roadmap pull requests, side branches and open pull requests', async () => {
+    const gh = setUp({ app: { id: 1, pulls: [
+      pull(1, { author: 'dependabot' }), pull(2, { fields: { title: 'chore: update roadmap (repo-butler)' } }),
+      pull(3, { fields: { baseRefName: 'feature-x' } }), pull(4, { mergedAt: null, fields: { state: 'OPEN' } }), pull(5),
+    ] } });
+    await gh.run();
+    assert.deepEqual(gh.ids(), [`app#5@${epoch('2026-03-02T10:00:00Z')}`]);
+  });
+
+  it('keeps a stranger\'s issue only when a pull request answered it or the owner declined it', async () => {
+    const day = '2026-03-02T10:00:00Z';
+    const link = { number: 9, mergedAt: day, closedAt: day, baseRefName: 'main', repository: { nameWithOwner: `${OWNER}/app` } };
+    const by = 'bob';
+    const gh = setUp({ app: { id: 1, issues: [
+      issue(1, { author: by, timeline: [closed(day)] }),
+      issue(2, { author: by, timeline: [closed(day, { fields: { stateReason: 'NOT_PLANNED' } })] }),
+      issue(3, { author: by, timeline: [closed(day, { by, fields: { stateReason: 'NOT_PLANNED' } })] }),
+      issue(4, { author: by, answeredBy: [link] }), issue(5, { author: by, answeredBy: [{ ...link, mergedAt: null }] }),
+      issue(6, { author: by, answeredBy: [{ ...link, baseRefName: 'side' }] }), issue(7, { author: by }),
+    ], pulls: [pull(8, { closes: [7] })] } });
+    await gh.run();
+    assert.deepEqual(gh.ids().filter(id => /^app#\d$/.test(id)), ['app#2', 'app#4', 'app#7']);
+    assert.equal(find(gh, 'app#2').by, 'other');
+    assert.doesNotMatch(JSON.stringify(gh.recorded()), /bob/);
+  });
+
+  it('judges a pull request closed, reopened and merged twice, but its own merge once', async () => {
+    const gh = setUp({ app: { id: 1, pulls: [pull(1, { labels: ['governance-declined'], timeline: [
+      closed('2026-03-01T10:00:00Z'), reopened('2026-03-01T11:00:00Z'), closed('2026-03-02T10:00:01Z'),
+    ] })] } });
+    await gh.run();
+    assert.deepEqual(gh.recorded().map(e => [e.kind, e.reason]), [['declined', 'governance-declined'], ['shipped', undefined]]);
+  });
+
+  it('records an ADR when it appears and when its status changes, not when its text does', async () => {
+    const tree = text => ({ file: { object: { entries: [{ name: '007-things.md', object: { text } }, { name: 'README.md', object: { text: 'x' } }] } } });
+    const commit = (committedDate, now, before) => ({ committedDate, ...tree(now), parents: { nodes: before ? [tree(before)] : [] } });
+    const [draft, edited, done] = ['Proposed', 'Proposed (soon)', 'Accepted'].map(s => `# ADR-007: things\n\n**Status:** ${s}\n\nTracking issue: #4\n`);
+    const gh = setUp({ [HOST]: { id: 1, adrs: [
+      commit('2026-03-04T10:00:00Z', done, edited), commit('2026-03-03T10:00:00Z', edited, draft), commit('2026-03-02T10:00:00Z', draft),
+    ] } });
+    await gh.run();
+    assert.deepEqual(gh.recorded().map(e => [e.id, e.kind, e.answers]), [
+      [`${HOST}:adr-007`, 'proposed', [`${HOST}#4`]],
+      [`${HOST}:adr-007@${epoch('2026-03-04T10:00:00Z')}`, 'decided', [`${HOST}:adr-007`, `${HOST}#4`]],
+    ]);
+  });
+
+  it('stores roles, and only a real bot is a bot', () => {
+    const role = (login, __typename) => roleOf({ login, __typename }, OWNER);
+    assert.deepEqual([role(OWNER, 'User'), role('repo-butler-app', 'Bot'), role('repo-butler-app[bot]', 'User'), role('repo-butler-fan', 'User'), role('dependabot', 'Bot'), roleOf(null, OWNER)],
+      ['owner', 'butler', 'butler', 'other', 'bot', 'other']);
+  });
+});
+
+describe('catching up', () => {
+  const later = '2026-04-01T10:00:00Z';
+
+  it('reads only what changed since the last run, and a rerun adds nothing', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1), issue(2, { at: '2026-01-01T10:00:00Z' })], pulls: [pull(3), pull(4, { mergedAt: '2026-01-05T10:00:00Z' })] } });
+    await gh.run();
+    assert.deepEqual(gh.ids(), ['app#1', `app#3@${epoch('2026-03-02T10:00:00Z')}`]);
+    assert.equal(gh.through(1), '2026-03-02T10:00:00Z');
+    const { commits } = gh.counts;
+    const res = await gh.run();
+    assert.deepEqual([res.added, res.amended, gh.counts.commits], [0, 0, commits]);
+  });
+
+  it('finds everything after missed runs, a reopened item and a link made late', async () => {
+    // Issue 9 moves the position well past the pull request's own last change.
+    const repo = { id: 1, issues: [issue(1), issue(2, { author: 'bob' }), issue(9, { at: '2026-03-10T10:00:00Z' })], pulls: [pull(3)] };
+    const gh = setUp({ app: repo });
+    await gh.run();
+    assert.ok(!gh.ids().includes('app#2'));
+    repo.issues = [
+      issue(1, { updatedAt: later, timeline: [closed('2026-03-20T10:00:00Z'), reopened('2026-03-21T10:00:00Z'), closed('2026-03-22T10:00:00Z')] }),
+      // Linked from the issue's side a month after the merge: only the issue looks changed.
+      issue(2, { author: 'bob', updatedAt: later, answeredBy: [{ ...pull(3) }] }),
+    ];
+    repo.pulls = [pull(3, { closes: [2] })];
+    await gh.run();
+    const shipped = `app#3@${epoch('2026-03-02T10:00:00Z')}`;
+    assert.deepEqual(gh.ids(), ['app#1', ...['2026-03-20T10:00:00Z', '2026-03-22T10:00:00Z'].map(t => `app#1@${epoch(t)}`), `app#1@${epoch('2026-03-21T10:00:00Z')}r`, 'app#2', 'app#9', shipped].sort());
+    assert.deepEqual(find(gh, shipped).answers, ['app#2']);
+    assert.equal(gh.through(1), later);
+  });
+
+  it('brings in a stranger\'s old issue when a pull request answers it', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1, { author: 'bob', at: '2026-01-01T10:00:00Z' })], pulls: [pull(2, { closes: [1] })] } });
+    await gh.run();
+    assert.ok(gh.ids().includes('app#1'));
+    assert.deepEqual(gh.recorded().find(e => e.kind === 'shipped').answers, ['app#1']);
+  });
+
+  it('reads again a little before the position, for changes GitHub listed late', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1, { at: '2026-02-28T23:30:00Z' })] } });
+    await gh.run();
+    assert.deepEqual(gh.ids(), ['app#1']);
+  });
+
+  it('gives incremental runs and a rebuild the same record', async () => {
+    const final = {
+      issues: [issue(1, { updatedAt: '2026-03-05T10:00:00Z', timeline: [closed('2026-03-02T10:00:01Z', { fields: { closer: { __typename: 'PullRequest', number: 2, repository: { nameWithOwner: `${OWNER}/app` } } } }), reopened('2026-03-05T10:00:00Z')] })],
+      pulls: [pull(2)],
+      releases: [release('v1', '2026-03-03T10:00:00Z', { description: 'has #2' })],
+    };
+    const repo = { id: 1, issues: [issue(1)], pulls: [], releases: [] };
+    const daily = setUp({ app: repo });
+    await daily.run();
+    Object.assign(repo, { pulls: final.pulls, issues: [{ ...final.issues[0], updatedAt: '2026-03-02T10:00:01Z', timelineItems: { nodes: final.issues[0].timelineItems.nodes.slice(0, 1) } }] });
+    await daily.run();
+    Object.assign(repo, final);
+    await daily.run();
+    const rebuilt = setUp({ app: { id: 1, ...final } }, { state: { schema_version: 'v1', repos: {} } });
+    await rebuilt.run();
+    assert.equal(rebuilt.recorded().length, 5);
+    assert.deepEqual(daily.recorded(), rebuilt.recorded());
+  });
+});
+
+describe('when something fails', () => {
+  const two = () => ({ app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1)] } });
+
+  for (const [name, fault] of [
+    ['a 502 every time', gh => ({ sticky: true, when: onRepo('app'), answer: () => gh.json(502, {}) })],
+    ['an answer with errors', gh => ({ sticky: true, when: onRepo('app'), answer: () => gh.json(200, { data: { repository: null }, errors: [{ type: 'INTERNAL' }] }) })],
+    ['no permission', gh => ({ when: onRepo('app'), answer: () => gh.json(403, {}) })],
+  ]) {
+    it(`an unreadable repo (${name}) stops nothing else and keeps its position`, async () => {
+      const gh = setUp(two());
+      gh.faults.push(fault(gh));
+      const res = await gh.run();
+      assert.equal(res.unread.length, 1);
+      assert.deepEqual(gh.ids(), ['lib#1']);
+      assert.deepEqual([gh.through(1), gh.through(2)], [START, '2026-03-01T10:00:00Z']);
+      gh.faults.length = 0;
+      await gh.run();
+      assert.deepEqual(gh.ids(), ['app#1', 'lib#1']);
+    });
+  }
+
+  it('half an answer is not an answer', async () => {
+    const gh = setUp(two());
+    const half = { databaseId: 1, isPrivate: false, issues: { pageInfo: {}, nodes: [] }, pullRequests: { pageInfo: {}, nodes: [] }, releases: { pageInfo: {}, nodes: [] } };
+    gh.faults.push({ sticky: true, when: onRepo('app'), answer: () => gh.json(200, { data: { repository: half }, errors: [{ type: 'INTERNAL' }] }) });
+    assert.deepEqual((await gh.run()).unread, ['GRAPHQL_ERRORS']);
+  });
+
+  it('one passing failure is retried', async () => {
+    const gh = setUp(two());
+    gh.faults.push({ when: onRepo('app'), answer: () => gh.json(502, {}) });
+    assert.deepEqual((await gh.run()).unread, []);
+  });
+
+  it('a crash between two months, before the position is saved, is finished by the next run', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1), issue(2, { at: '2026-04-01T10:00:00Z' })] } });
+    // Nothing after the first month reaches GitHub, as if the process had died there.
+    gh.faults.push({ sticky: true, when: ({ method, path }) => method === 'PUT' && path !== `contents/${pathOf('2026-03')}`, answer: () => { throw new Error('killed'); } });
+    await gh.run();
+    assert.deepEqual([gh.ids(), gh.through(1)], [['app#1'], START]);
+    gh.faults.length = 0;
+    const res = await gh.run();
+    assert.equal(res.added, 1);
+    assert.deepEqual([gh.ids(), gh.through(1)], [['app#1', 'app#2'], '2026-04-01T10:00:00Z']);
+  });
+
+  it('writes the position after the events', async () => {
+    const gh = setUp(two());
+    await gh.run();
+    const puts = gh.log.filter(l => l.startsWith('PUT'));
+    assert.deepEqual(puts, [`PUT contents/${pathOf('2026-03')}`, `PUT contents/${RECORD_STATE_PATH}`]);
+  });
+
+  it('a month that cannot be read holds back only the repos with events in it', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1, { at: '2026-04-01T10:00:00Z' })] } });
+    gh.faults.push({ when: onGet(pathOf('2026-03')), answer: () => gh.json(500, {}) });
+    const res = await gh.run();
+    assert.equal(res.held, 1);
+    assert.deepEqual([gh.through(1), gh.through(2)], [START, '2026-04-01T10:00:00Z']);
+  });
+
+  it('an unreadable or damaged state file stops the run before any read of a repo', async () => {
+    for (const answer of [gh => gh.json(500, {}), gh => gh.json(200, { sha: 'x', encoding: 'base64', content: Buffer.from('[]').toString('base64') })]) {
+      const gh = setUp(two());
+      gh.faults.push({ when: onGet(RECORD_STATE_PATH), answer: () => answer(gh) });
+      assert.equal(await gh.run(), null);
+      assert.deepEqual([gh.counts.commits, gh.log.includes('POST graphql')], [0, false]);
+      assert.match(logs.at(-1), /state (unreadable|malformed)/);
+    }
+  });
+
+  it('never throws, whatever it is given', async () => {
+    assert.equal(await runRecord({}), null);
+    assert.equal(await runRecord({ store: { readJSONForUpdate: () => { throw new Error('boom'); } }, portfolio: { repos: [], privateReposKnown: true } }), null);
+    assert.match(logs.at(-1), /^Record failed: Error$/);
+  });
+
+  it('stops asking when the time is up', async () => {
+    const gh = fakeGitHub();
+    gh.install();
+    await assert.rejects(graphql(gh.client(), { wait, deadline: 0 }).query('q', {}), { code: 'OUT_OF_TIME' });
+    assert.deepEqual(gh.log, []);
+  });
+});
+
+describe('starting, dry runs and requests', () => {
+  it('does nothing until the backfill has started the record', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } }, { state: null });
+    assert.equal(await gh.run(), null);
+    assert.deepEqual([gh.counts.commits, gh.log.includes('POST graphql')], [0, false]);
+  });
+
+  it('reads a repo that is new to the portfolio from the beginning', async () => {
+    const gh = setUp({ app: { id: 1 }, lib: { id: 2, issues: [issue(1, { at: '2020-01-01T10:00:00Z' })] } }, { state: started({ app: { id: 1 } }) });
+    await gh.run();
+    assert.deepEqual(gh.ids(), ['lib#1']);
+    assert.ok(gh.through(2) > '2026-01-01');
+  });
+
+  it('writes nothing in a dry run', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    const res = await gh.run({ dryRun: true });
+    assert.equal(res.results[0].events.length, 1);
+    assert.equal(gh.counts.commits, 0);
+  });
+
+  it('costs a quiet day one request per repo and one for the state', async () => {
+    const gh = setUp({ app: { id: 1 }, lib: { id: 2 } });
+    await gh.run();
+    // The state is read once to start and once more to find nothing moved.
+    assert.deepEqual(gh.log, [`GET contents/${RECORD_STATE_PATH}`, 'POST graphql', 'POST graphql', `GET contents/${RECORD_STATE_PATH}`]);
+  });
+});
+
+describe('privacy', () => {
+  const secret = { id: 7, name: 'secret-thing', private: true };
+
+  it('takes private names out of titles and never logs one', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1, { fields: { title: 'Copy secret-thing here' } })] } });
+    await gh.run({ portfolio: { privateRepos: [secret] } });
+    assert.equal(gh.recorded()[0].title, 'Copy [other-repo] here');
+    assert.doesNotMatch(logs.join('\n'), /secret-thing/);
+  });
+
+  it('collects nothing when the token cannot say which repos are private', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    assert.equal(await gh.run({ portfolio: { privateReposKnown: undefined } }), null);
+    assert.deepEqual(gh.log, []);
+  });
+
+  it('reads nothing from a private repo, a fork or an archive', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    for (const flag of ['private', 'fork', 'archived']) await gh.run({ portfolio: { repos: [{ id: 1, name: 'app', [flag]: true }] } });
+    assert.ok(!gh.log.includes('POST graphql'));
+  });
+
+  it('stores nothing when a repo turned private, or its name changed hands, after the portfolio was listed', async () => {
+    for (const change of [{ isPrivate: true }, { id: 99 }]) {
+      const repos = { app: { id: 1, issues: [issue(1)] } };
+      const gh = setUp(repos);
+      const portfolio = { repos: [{ id: 1, name: 'app', private: false }] };
+      Object.assign(repos.app, change);
+      assert.deepEqual((await gh.run({ portfolio })).unread, ['NOT_READABLE']);
+      assert.deepEqual(gh.ids(), []);
+      assert.doesNotMatch(logs.join('\n'), /\bapp\b/);
+    }
+  });
+
+  it('withdraws a repo that turned private from the files, by itself, without naming it', async () => {
+    const repos = { app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1), issue(2, { fields: { title: 'Like app' } })] } };
+    const gh = setUp(repos);
+    await gh.run();
+    assert.deepEqual(gh.ids(), ['app#1', 'lib#1', 'lib#2']);
+    logs.length = 0;
+    const portfolio = { repos: [{ id: 2, name: 'lib' }], privateRepos: [{ id: 1, name: 'app', private: true }] };
+    await gh.run({ portfolio, dryRun: true });
+    assert.deepEqual(gh.ids(), ['app#1', 'lib#1', 'lib#2']);
+    await gh.run({ portfolio });
+    assert.deepEqual(gh.ids(), ['lib#1', 'lib#2']);
+    assert.doesNotMatch([...gh.files.values(), ...logs].join('\n'), /\bapp\b/);
+  });
+
+  it('leaves the files alone when a repo is only missing from the portfolio', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    await gh.run();
+    await gh.run({ portfolio: { repos: [] } });
+    assert.deepEqual(gh.ids(), ['app#1']);
+  });
+
+  it('follows a rename by id: the recorded name stays the key', async () => {
+    const repos = { app: { id: 1, issues: [issue(1)] } };
+    const gh = setUp(repos);
+    await gh.run();
+    gh.repos['app-two'] = { id: 1, issues: [issue(1), issue(2, { at: '2026-03-09T10:00:00Z' })], pulls: [pull(3, { home: `${OWNER}/app-two`, closes: [2] })] };
+    delete gh.repos.app;
+    await gh.run({ portfolio: { repos: [{ id: 1, name: 'app-two' }] } });
+    const shipped = `app#3@${epoch('2026-03-02T10:00:00Z')}`;
+    assert.deepEqual(gh.ids(), ['app#1', 'app#2', shipped]);
+    assert.deepEqual(find(gh, shipped).answers, ['app#2']);
+    assert.equal(gh.read(RECORD_STATE_PATH).repos[1].name, 'app');
+  });
+
+  it('refuses a new repo that takes a recorded name, and says so', async () => {
+    const gh = setUp({ app: { id: 1 } });
+    const res = await gh.run({ portfolio: { repos: [{ id: 5, name: 'app' }] } });
+    assert.equal(res.refused, 1);
+    assert.match(logs.join('\n'), /1 repo\(s\) refused/);
+  });
+});
+
+describe('conflict on the state file', () => {
+  it('merges with a run that moved another repo', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] }, lib: { id: 2 } });
+    gh.faults.push({ when: onPut(RECORD_STATE_PATH), answer: () => {
+      const state = gh.read(RECORD_STATE_PATH);
+      state.repos[2].through = '2026-05-01T00:00:00Z';
+      gh.write(RECORD_STATE_PATH, state);
+    } });
+    await gh.run();
+    assert.deepEqual([gh.through(1), gh.through(2)], ['2026-03-01T10:00:00Z', '2026-05-01T00:00:00Z']);
+  });
+});

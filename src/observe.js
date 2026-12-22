@@ -247,7 +247,12 @@ export async function observePortfolio(context) {
   // public repo — so it is computed from public repos only.
   const classification = classifyRepos(portfolio);
 
-  return { timestamp: new Date().toISOString(), owner, repos: portfolio, privateRepos, classification };
+  // The public listing cannot show private repos, so there an empty
+  // `privateRepos` means "not visible to this token", not "none". The record
+  // needs the difference: it takes private names out of public titles.
+  const privateReposKnown = source !== 'public';
+
+  return { timestamp: new Date().toISOString(), owner, repos: portfolio, privateRepos, privateReposKnown, classification };
 }
 
 // /installation/repositories returns `{ total_count, repositories: [...] }`

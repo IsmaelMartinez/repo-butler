@@ -1,6 +1,8 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { runPhases, parsePhases, validateRepoFormat, getPipelineState } from './index.js';
+import { PHASE_RUNNERS, runPhases, parsePhases, validateRepoFormat, getPipelineState } from './index.js';
+import { RECORD_STATE_PATH } from './record.js';
+import { HOST, OWNER, fakeGitHub, issue } from './fixtures/record-github.js';
 
 describe('parsePhases', () => {
   it('splits a comma list and trims whitespace', () => {
@@ -124,5 +126,37 @@ describe('runPhases', () => {
     };
     await runPhases(['observe', 'report'], {}, null, null, runners);
     assert.deepEqual(seen, ['observe', 'report']);
+  });
+
+  describe('the record', () => {
+    const realFetch = globalThis.fetch;
+    const realWarn = console.warn;
+    before(() => { console.warn = () => {}; });
+    after(() => { globalThis.fetch = realFetch; console.warn = realWarn; });
+    const setUp = () => {
+      const gh = fakeGitHub({ app: { id: 1, issues: [issue(1)] } });
+      gh.install();
+      gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: 'app', through: null }, 2: { name: HOST, through: null } } });
+      const portfolio = { repos: [{ id: 1, name: 'app' }, { id: 2, name: HOST }], privateRepos: [], privateReposKnown: true };
+      return { gh, context: { owner: OWNER, repo: HOST, token: 't', store: gh.store(), dryRun: false, portfolio } };
+    };
+
+    it('is brought up to date before UPDATE runs', async () => {
+      const { gh, context } = setUp();
+      let atUpdate;
+      // UPDATE is the first to look at the snapshot, and stops when there is none.
+      Object.defineProperty(context, 'snapshot', { get() { atUpdate ??= gh.ids(); return null; } });
+      await runPhases(['update'], context, null, null, { update: PHASE_RUNNERS.update });
+      assert.deepEqual(atUpdate, ['app#1']);
+    });
+
+    it('cannot fail the UPDATE phase', async () => {
+      const { context } = setUp();
+      const reads = [];
+      const failing = { ...context, store: { readJSONForUpdate: async () => { throw new Error('boom'); } } };
+      Object.defineProperty(failing, 'snapshot', { get() { reads.push('update'); return null; } });
+      await runPhases(['update'], failing, null, null, { update: PHASE_RUNNERS.update });
+      assert.ok(reads.length > 0, 'UPDATE still ran');
+    });
   });
 });

@@ -73,6 +73,19 @@ describe('observePortfolio — repo discovery', () => {
     assert.equal(typeof result.repos[0].id, 'number', 'repo should carry its GitHub numeric id');
     assert.equal(result.repos[0].private, false);
     assert.ok(!result.repos.find(r => r.name === 'sekrit-thing'), 'private repo should be filtered out');
+    assert.equal(result.privateReposKnown, true);
+  });
+
+  it('says private repos are not known when only the public listing answered', async () => {
+    globalThis.fetch = mock.fn(async (url) => {
+      const u = url.toString();
+      const headers = new Map([['x-ratelimit-remaining', '4999']]);
+      if (u.includes('/users/alice/repos')) return { ok: true, status: 200, headers, json: async () => [makeRepo('public-repo')] };
+      return { ok: false, status: 404, headers, text: async () => 'Not Found', json: async () => ({}) };
+    });
+    const { observePortfolio } = await import('./observe.js');
+    const result = await observePortfolio({ owner: 'alice', token: 'fake' });
+    assert.deepEqual([result.repos.length, result.privateReposKnown], [1, false]);
   });
 
   // Private repos are monitored but never published. `repos` must stay
