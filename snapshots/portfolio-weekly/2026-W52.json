@@ -211,20 +211,20 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 21,
+      "open_issues": 22,
       "open_bugs": 7,
-      "commits_6mo": 427,
-      "stars": 5323,
+      "commits_6mo": 429,
+      "stars": 5325,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9655172413793104,
+      "ciPassRate": 0.9473684210526315,
       "vulns": {
-        "count": 4,
+        "count": 5,
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 4,
         "low": 0,
-        "max_severity": "medium"
+        "max_severity": "high"
       },
       "codeScanning": {
         "count": 0,
@@ -237,21 +237,21 @@
       "secretScanning": {
         "count": 0
       },
-      "ci": 20,
+      "ci": 19,
       "released_at": "2026-12-20T21:34:11Z",
-      "pushed_at": "2026-12-21T22:21:03Z",
+      "pushed_at": "2026-12-22T08:16:40Z",
       "traffic": {
         "views_14d": {
-          "count": 8990,
-          "uniques": 4732
+          "count": 9085,
+          "uniques": 4789
         },
         "clones_14d": {
-          "count": 9565,
-          "uniques": 926
+          "count": 9786,
+          "uniques": 923
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -286,7 +286,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -310,7 +310,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Zero critical/high security findings"
       }
     },
     "ismaelmartinez.me.uk": {
@@ -321,7 +321,7 @@
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9795918367346939,
+      "ciPassRate": 0.98,
       "vulns": {
         "count": 3,
         "critical": 0,
@@ -343,15 +343,15 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-22T00:09:33Z",
+      "pushed_at": "2026-12-22T13:36:01Z",
       "traffic": {
         "views_14d": {
-          "count": 19,
-          "uniques": 13
+          "count": 12,
+          "uniques": 12
         },
         "clones_14d": {
-          "count": 817,
-          "uniques": 236
+          "count": 826,
+          "uniques": 239
         }
       },
       "computed": {
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-21T23:52:27Z",
+      "pushed_at": "2026-12-22T13:04:55Z",
       "traffic": {
         "views_14d": {
           "count": 22,
           "uniques": 16
         },
         "clones_14d": {
-          "count": 3044,
-          "uniques": 794
+          "count": 3086,
+          "uniques": 766
         }
       },
       "computed": {
