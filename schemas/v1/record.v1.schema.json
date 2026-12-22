@@ -20,7 +20,7 @@
         "id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]{1,100}[#:][A-Za-z0-9._+-]{1,100}(@\\d{1,11}r?)?$",
-          "description": "<repo>#<n> opened; <repo>#<n>@<epoch> closed or merged (the track record's id without its cloud: prefix); the same with r reopened; <repo>:<tag>, <repo>:adr-NNN, <repo>:idea-<hash>, with @<epoch> for a later decision."
+          "description": "<repo>#<n> opened; <repo>#<n>@<epoch> closed or merged (the track record's id without its cloud: prefix); the same with r reopened; <repo>:release-<GitHub's release id>, <repo>:adr-NNN, <repo>:idea-<hash>, with @<epoch> for a later decision."
         },
         "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
         "repo": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$", "description": "A public portfolio repo, under the name it was first recorded with (snapshots/record-state.json ties that name to its numeric id)." },

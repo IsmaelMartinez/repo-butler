@@ -134,7 +134,7 @@ describe('runPhases', () => {
     before(() => { console.warn = () => {}; });
     after(() => { globalThis.fetch = realFetch; console.warn = realWarn; });
     const setUp = () => {
-      const gh = fakeGitHub({ app: { id: 1, issues: [issue(1)] } });
+      const gh = fakeGitHub({ app: { id: 1, issues: [issue(1)] }, [HOST]: { id: 2 } });
       gh.install();
       gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: 'app', through: null }, 2: { name: HOST, through: null } } });
       const portfolio = { repos: [{ id: 1, name: 'app' }, { id: 2, name: HOST }], privateRepos: [], privateReposKnown: true };

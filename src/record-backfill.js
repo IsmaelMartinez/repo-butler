@@ -9,8 +9,9 @@
 import { execFileSync } from 'node:child_process';
 import { toPortfolioRepo } from './report-shared.js';
 import { ideaEvents } from './record-ideas.js';
-import { collectRecord, graphql, recordPortfolio, saveCollected } from './record-collect.js';
-import { isValidEvent, makeScrubber, readRecordState, recordKeys, restoreRepo, withdrawRepo } from './record.js';
+import { collectRecord, graphql } from './record-collect.js';
+import { eligibleRepos } from './governance-repos.js';
+import { publish, readyState, recordKeys, restoreRepo, withdrawRepo } from './record.js';
 
 const MAX_REPOS = 2000;
 
@@ -64,8 +65,9 @@ const RESCUED = { dismissed: 'dismissed', 'skipped-duplicate': 'duplicate', 'saf
  */
 export function ideaRows({ soak = [], watchlist = [], rescued = [] }) {
   const rows = new Map();
+  const usable = (title, ts) => typeof title === 'string' && Number.isFinite(Date.parse(ts));
   const add = r => {
-    if (typeof r.title !== 'string' || !Number.isFinite(Date.parse(r.ts))) return;
+    if (!usable(r.title, r.ts)) return;
     const id = [r.ts, r.outcome, r.target ?? '', r.title].join('\n');
     if (!rows.has(id)) rows.set(id, r);
   };
@@ -75,9 +77,9 @@ export function ideaRows({ soak = [], watchlist = [], rescued = [] }) {
   const watched = new Map();
   for (const w of watchlist.flat()) {
     const key = `${w?.targetRepo ?? ''}/${w?.title}`;
-    if (watched.has(key)) continue;
+    if (!usable(w?.title, w?.added_at) || watched.has(key)) continue;
     watched.set(key, w);
-    add({ ts: w?.added_at, title: w?.title, target: w?.targetRepo, outcome: 'watch', file: 'watchlist.json' });
+    add({ ts: w.added_at, title: w.title, target: w.targetRepo, outcome: 'watch', file: 'watchlist.json' });
   }
   const targetOf = new Map([...watched.values()].map(w => [w.title, w.targetRepo]));
   for (const run of rescued) {
@@ -91,14 +93,14 @@ export function ideaRows({ soak = [], watchlist = [], rescued = [] }) {
 }
 
 /** Rows as events. An idea seen again later keeps its first `proposed` event. */
-export function eventsFromRows(rows, { owner, host, keyOf, scrub }) {
+export function eventsFromRows(rows, { owner, host, keyOf }) {
   const web = `https://github.com/${owner}/${host}`;
   const byId = new Map();
   for (const r of rows) {
     const hostKey = keyOf(host) ?? host;
     const url = r.run ? `${web}/actions/runs/${r.run}` : `${web}/blob/repo-butler-data/snapshots/${r.file}`;
     for (const e of ideaEvents({
-      host: hostKey, targetKey: keyOf(r.target), title: r.title, ts: r.ts, url, outcome: r.outcome, scrub,
+      host: hostKey, targetKey: keyOf(r.target), title: r.title, ts: r.ts, url, outcome: r.outcome,
       answers: r.duplicate ? [`${hostKey}#${r.duplicate}`] : [],
     })) if (!byId.has(e.id)) byId.set(e.id, e);
   }
@@ -114,43 +116,33 @@ export function eventsFromRows(rows, { owner, host, keyOf, scrub }) {
  * @param {object[]} [o.rows]  idea rows (ideaRows)
  */
 export async function runBackfill({ gh, store, owner, host, portfolio, rows = [], apply = false, fromScratch = false, wait }) {
-  if (!portfolio.privateReposKnown) {
-    throw new Error('the list of private repos may be incomplete, so their names cannot be kept out of public titles; use a classic token with the repo scope (gh auth login)');
+  const { state, problem } = await readyState(store, portfolio);
+  if (problem && state !== null) {
+    throw new Error(`${problem}; nothing was read or written${portfolio.privateReposKnown ? '' : '. Use a classic token with the repo scope (gh auth login), which proves the list of private repos is whole'}`);
   }
-  const { readable, state, reason } = await readRecordState(store);
-  if (!readable) throw new Error(`the record's state file is ${reason}; nothing was read or written`);
-  const { repos, publicNames, privateRepos } = recordPortfolio(portfolio);
-  const privateNames = privateRepos.map(r => r.name);
-  const { keys } = recordKeys(state, repos);
+  const repos = eligibleRepos(portfolio.repos);
   const from = fromScratch && state ? { repos: Object.fromEntries(Object.entries(state.repos).map(([id, r]) => [id, { ...r, through: null }])) } : state;
-
   const { query, stats } = graphql(gh, { wait, attempts: 6 });
-  const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state: from, publicNames, privateNames });
+  const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state: from });
 
-  const keyOf = name => keys.get(repos.find(r => r.name === name)?.id) ?? null;
+  const { keys } = recordKeys(state, repos);
   const readKeys = new Set(results.map(r => r.key));
   // An idea about a repo that could not be read waits, like the repo's own events.
-  const ideas = eventsFromRows(rows, { owner, host, keyOf, scrub: makeScrubber({ owner, publicNames, privateNames }) }).filter(e => readKeys.has(e.repo));
-  const allowed = new Set(keys.values());
-  const events = [...results.flatMap(r => r.events), ...ideas];
-  const report = {
-    events, derived: events.length, ideas: ideas.length, invalid: events.filter(e => !isValidEvent(e, { owner, repos: allowed })).length, invalidKinds: events.filter(e => !isValidEvent(e, { owner, repos: allowed })).map(e => `${e.repo} ${e.kind}`),
-    repos: results.map(r => ({ name: r.key, events: r.events.length })), unread, refused, requests: stats.requests,
-  };
-  if (!apply) return { ...report, applied: false };
+  const extra = eventsFromRows(rows, { owner, host, keyOf: name => keys.get(repos.find(r => r.name === name)?.id) ?? null }).filter(e => readKeys.has(e.repo));
   // One write a second: GitHub limits how fast one client may create content.
-  const saved = await saveCollected(store, { query, owner, repos, keys, results, extra: ideas, betweenWrites: 1000, wait });
-  return { ...report, applied: true, ...saved };
+  const saved = await publish(store, { query, owner, portfolio, results, register: repos, extra, start: true, dryRun: !apply, betweenWrites: 1000, wait });
+  return { ...saved, applied: apply, ideas: extra.length, repos: results.map(r => ({ name: r.key, events: r.events.length })), unread, refused, requests: stats.requests };
 }
 
 async function findRepo({ store, name, portfolio }) {
-  const { readable, state, reason } = await readRecordState(store);
-  if (!readable) throw new Error(`the record's state file is ${reason}`);
-  const all = [...portfolio.repos, ...portfolio.privateRepos];
-  const recorded = state?.repos ?? {};
-  const id = Object.keys(recorded).find(i => recorded[i].name === name) ?? all.find(r => r.name === name)?.id;
+  // An incomplete listing must not stand in the way of taking something out.
+  const { state, problem } = await readyState(store, { ...portfolio, privateReposKnown: true });
+  // Without a state file there is nowhere to keep the owner's wish.
+  if (problem) throw new Error(`${problem}; nothing was changed`);
+  const repos = [...portfolio.repos, ...portfolio.privateRepos.map(r => ({ ...r, private: true }))];
+  const id = Object.keys(state.repos).find(i => state.repos[i].name === name) ?? repos.find(r => r.name === name)?.id;
   if (id === undefined) throw new Error('no repo of yours is recorded or listed under that name');
-  return { id: String(id), entry: recorded[id], current: all.find(r => String(r.id) === String(id))?.name };
+  return { id: String(id), entry: state.repos[id], repos };
 }
 
 /**
@@ -158,15 +150,13 @@ async function findRepo({ store, name, portfolio }) {
  * was never recorded. Lasts until runRestore, whether or not the repo is public.
  */
 export async function runWithdraw({ store, owner, name, portfolio, apply = false, wait }) {
-  const { id, entry, current } = await findRepo({ store, name, portfolio });
-  const key = entry?.name ?? current ?? name;
-  const publicNames = portfolio.repos.map(r => r.name).filter(n => n !== key && n !== current);
-  return withdrawRepo(store, { owner, id, key, names: [current].filter(Boolean), publicNames, by: 'owner', dryRun: !apply, wait });
+  const { id, repos } = await findRepo({ store, name, portfolio });
+  return withdrawRepo(store, { owner, id, by: 'owner', repos, dryRun: !apply, wait });
 }
 
 /** Reverse a withdrawal: the next run records the repo again if it is public. */
 export async function runRestore({ store, name, portfolio, apply = false, wait }) {
   const { id, entry } = await findRepo({ store, name, portfolio });
   if (!entry?.withdrawn) throw new Error('that repo is not withdrawn');
-  return apply ? restoreRepo(store, id, { wait }) : { ok: true, wrote: false };
+  return apply ? restoreRepo(store, id, { wait }) : { ok: true };
 }

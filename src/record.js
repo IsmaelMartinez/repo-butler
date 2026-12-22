@@ -13,9 +13,10 @@
 //   - A month that cannot be read is never written (the watchlist lesson).
 //   - Months are written before the position in record-state.json moves, so a
 //     run that dies in between is repeated rather than skipped.
-//   - The branch is public. Events are keyed by the name a repo was first
-//     recorded with, tied to its numeric id in the state file, and every read
-//     goes through visibleEvents, which shows only repos public right now.
+//   - The branch is public. Every write goes through publish(), which asks
+//     GitHub what is public at that moment, and every read through
+//     visibleEvents. Events are keyed by the name a repo was first recorded
+//     with, tied to its numeric id in the state file.
 
 import { createHash } from 'node:crypto';
 import { findBlockedPattern, REPO_NAME_PATTERN } from './safety.js';
@@ -54,7 +55,6 @@ export const epochOf = ts => Math.floor(Date.parse(ts) / 1000);
 export const isoSeconds = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
 export const shortHash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
 export const pathOf = month => `${RECORD_PREFIX}${month}.json`;
-const monthOf = e => e.ts.slice(0, 7);
 
 // --- Text ---
 
@@ -93,10 +93,11 @@ export function cleanTitle(raw) {
   return WITHHELD;
 }
 
-const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const anyOf = names => [...names].sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).map(escapeRegExp).join('|');
 const NAME_START = '(?<![A-Za-z0-9_-])';
-const NAME_END = '(?![A-Za-z0-9_-])';
+// A dot ends a name only when nothing follows it: `app.docs` is not `app`.
+const NAME_END = '(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])';
 // A short plain word ("notes") is ordinary English far more often than a repo.
 const isDistinctive = name => /[-_.]/.test(name) || name.length >= 10;
 
@@ -150,13 +151,13 @@ export function slimEvent(e) {
   return out;
 }
 
-/** True for an event that may be stored. `repos`: the names allowed right now. */
-export function isValidEvent(e, { owner, repos = null }) {
+/** True for an event of the right shape. Whose events may be stored is publish()'s to say. */
+export function isValidEvent(e, { owner }) {
   return !!e && typeof e === 'object' && Object.keys(e).every(k => FIELDS.includes(k))
     && typeof e.id === 'string' && ID_PATTERN.test(e.id)
     // The month in `ts` becomes a file name, so the shape is checked, not just parsed.
     && typeof e.ts === 'string' && TS_PATTERN.test(e.ts) && Number.isFinite(Date.parse(e.ts))
-    && typeof e.repo === 'string' && REPO_NAME_PATTERN.test(e.repo) && (!repos || repos.has(e.repo))
+    && typeof e.repo === 'string' && REPO_NAME_PATTERN.test(e.repo)
     && KINDS.includes(e.kind)
     && typeof e.title === 'string' && e.title.length > 0 && e.title.length <= MAX_TITLE && cleanTitle(e.title) === e.title
     && typeof e.url === 'string' && e.url.startsWith(`https://github.com/${owner}/`) && !/[\s<>"'`]/.test(e.url)
@@ -195,9 +196,97 @@ export function mergeEvents(existing, incoming) {
   return { events: [...byId.values()].sort(byTime), added, amended };
 }
 
-// --- Writing ---
+// --- Who may be named ---
+
+const keyOfId = id => /^([^#:]*)[#:]/.exec(id)?.[1];
+
+// One event as it may appear where only the repos `keep` accepts exist and
+// `scrub` takes out the names that must not be there. Null when it is not one
+// of theirs. A name in a link's path (a tag, a file) shortens the link.
+function cleared(e, keep, scrub) {
+  if (!keep(e.repo) || !keep(keyOfId(e.id))) return null;
+  const title = cleanTitle(scrub(e.title)) || '[untitled]';
+  const [, root, rest] = /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/?(.*)$/.exec(e.url) ?? [null, e.url, ''];
+  const plain = decode(rest);
+  const url = scrub(plain) === plain && !findBlockedPattern(plain) ? e.url : `${root}${rest.startsWith('releases/') ? '/releases' : ''}`;
+  return slimEvent({ ...e, title, url, answers: Array.isArray(e.answers) ? e.answers.filter(a => keep(keyOfId(String(a)))) : undefined });
+}
+const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
+
+/**
+ * What may be named, from the state file and the repos as they are now: the one
+ * rule both the writer and every reader use.
+ *
+ * `keys` maps the name a repo is recorded under to its name today, for each
+ * recorded repo that is public and not withdrawn. Everything else this knows of
+ * is hidden. A reader (`reading`) also hides ordinary words that are the name of
+ * a repo once recorded; a stored title keeps them, since they could not be put
+ * back.
+ * @param {{id:number,name:string,private?:boolean}[]} repos
+ */
+function gateFor({ owner, state, repos, privateNames = [], reading = false }) {
+  const listed = new Map(repos.map(r => [String(r.id), r]));
+  const shown = new Map(repos.filter(r => !r.private).map(r => [String(r.id), r.name]));
+  const keys = new Map();
+  const once = [];
+  for (const [id, r] of Object.entries(state?.repos ?? {})) {
+    if (!r.withdrawn && shown.has(id)) { keys.set(r.name, shown.get(id)); continue; }
+    once.push(r.name, listed.get(id)?.name);
+    shown.delete(id);
+  }
+  const hidden = [...privateNames, ...repos.filter(r => r.private).map(r => r.name), ...once].filter(Boolean);
+  const scrub = makeScrubber({ owner, publicNames: [...shown.values()], privateNames: hidden, exact: reading ? once : [] });
+  return { keys, pass: e => cleared(e, key => keys.has(key), scrub) };
+}
+
+/**
+ * What a reader may show: the only way events should leave the record.
+ *
+ * A repo that is not public right now is hidden at once, whether or not its
+ * events have been withdrawn from the files yet. A renamed repo appears under
+ * its current name. The branch is unprotected, so invalid events are dropped.
+ * An idea generated again months later has the same `proposed` id in two
+ * files; the earliest is the proposal.
+ * @param {object[]} events
+ * @param {{ owner: string, state: object|null, repos: {id:number,name:string,private?:boolean}[], privateNames?: string[] }} now
+ */
+export function visibleEvents(events, { owner, state, repos, privateNames }) {
+  const { keys, pass } = gateFor({ owner, state, repos, privateNames, reading: true });
+  const seen = new Set();
+  return events.filter(e => isValidEvent(e, { owner })).sort(byTime).map(pass).filter(e => {
+    if (!e || seen.has(e.id)) return false;
+    seen.add(e.id);
+    return true;
+  }).map(e => {
+    const name = keys.get(e.repo);
+    const old = `https://github.com/${owner}/${e.repo}`;
+    const moved = name !== e.repo && (e.url === old || e.url.startsWith(`${old}/`));
+    return { ...e, repo: name, url: moved ? `https://github.com/${owner}/${name}${e.url.slice(old.length)}` : e.url };
+  });
+}
+
+// --- Files. Nothing outside this module writes them; publish() is the way in. ---
 
 const isMonthData = d => Array.isArray(d?.events) && d.events.every(e => typeof e?.id === 'string' && typeof e?.ts === 'string');
+
+// `{ name, through }`, or `{ withdrawn }` for a repo taken out, which keeps its
+// `name` and `since` until its events are certain to be gone. 'owner' lasts
+// until the owner restores the repo; 'private' until GitHub lists it as public.
+const WITHDRAWN = ['owner', 'private'];
+const isState = s => !!s && typeof s.repos === 'object' && s.repos !== null && !Array.isArray(s.repos)
+  && Object.entries(s.repos).every(([id, r]) => /^\d+$/.test(id)
+    && (REPO_NAME_PATTERN.test(r?.name ?? '') || (WITHDRAWN.includes(r?.withdrawn) && r.name === undefined))
+    && (r.withdrawn !== undefined ? WITHDRAWN.includes(r.withdrawn) && (!r.name || TS_PATTERN.test(r.since ?? ''))
+      : r.through === null || TS_PATTERN.test(r.through ?? '')));
+
+// Only `reason: 'absent'` is a file that is not there: one holding JSON null
+// reads as null data too, and is damaged.
+async function readChecked(store, path, accept) {
+  const cur = await store.readJSONForUpdate(path);
+  if (!cur.readable) return { ok: false, reason: cur.reason ?? 'unreadable' };
+  if (cur.data === null ? cur.reason !== 'absent' : !accept(cur.data)) return { ok: false, reason: 'malformed' };
+  return { ok: true, data: cur.data, sha: cur.sha };
+}
 
 /**
  * Read, change and conditionally write one JSON file, a bounded number of
@@ -210,9 +299,8 @@ async function updateFile(store, path, accept, change, wait) {
   let reason = 'conflict';
   for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await wait(attempt * 300);
-    const cur = await store.readJSONForUpdate(path);
-    if (!cur.readable) return { ok: false, reason: cur.reason ?? 'unreadable' };
-    if (cur.data !== null && !accept(cur.data)) return { ok: false, reason: 'malformed' };
+    const cur = await readChecked(store, path, accept);
+    if (!cur.ok) return cur;
     const next = change(cur.data);
     if (next === null) return { ok: true, wrote: false };
     try {
@@ -227,73 +315,34 @@ async function updateFile(store, path, accept, change, wait) {
   return { ok: false, reason };
 }
 
-/**
- * Append events to their months, oldest month first. A month that fails is
- * reported and the others still go ahead, so one damaged file cannot stop the
- * record; the caller must not move the position of a repo with an event in a
- * failed month.
- * @returns {Promise<{ added: number, amended: number, written: string[], failed: Map<string, string>, invalid: number, invalidKinds: string[] }>}
- *   `invalidKinds`: "<repo> <kind>" for each event that cannot be stored; the
- *   repo only when it is one of `repos`, because callers log it.
- */
-export async function appendRecord(store, incoming, { owner, repos, wait = pause, betweenWrites = 0 }) {
-  const months = new Map();
-  const invalidKinds = [];
-  for (const raw of incoming) {
-    const e = slimEvent(raw);
-    if (!isValidEvent(e, { owner, repos })) {
-      invalidKinds.push(`${repos.has(e.repo) ? e.repo : 'other'} ${KINDS.includes(e.kind) ? e.kind : 'unknown'}`);
-      continue;
-    }
-    if (!months.has(monthOf(e))) months.set(monthOf(e), []);
-    months.get(monthOf(e)).push(e);
-  }
-  const out = { added: 0, amended: 0, written: [], failed: new Map(), invalid: invalidKinds.length, invalidKinds };
-  for (const month of [...months.keys()].sort()) {
-    let merged = null;
-    const res = await updateFile(store, pathOf(month), isMonthData, data => {
-      merged = mergeEvents(data?.events ?? [], months.get(month));
-      return merged.added + merged.amended === 0 ? null : { schema_version: 'v1', month, events: merged.events };
-    }, wait);
-    if (!res.ok) { out.failed.set(month, res.reason); continue; }
-    if (!res.wrote) continue;
-    out.added += merged.added;
-    out.amended += merged.amended;
-    out.written.push(month);
-    if (betweenWrites) await wait(betweenWrites);
-  }
-  return out;
+// Change repos' entries. `change(repos)` edits its copy and says whether it did.
+// Returns the entries as they are afterwards.
+async function updateState(store, change, { wait, dryRun = false }) {
+  let repos = {};
+  const res = await updateFile(store, RECORD_STATE_PATH, isState, data => {
+    repos = { ...data?.repos };
+    return change(repos) && !dryRun ? { schema_version: 'v1', repos } : null;
+  }, wait);
+  return { ...res, state: { repos } };
 }
 
-/** For a log line: what could not be stored, by public repo and kind. */
-export const invalidNote = ({ invalid, invalidKinds }) => (invalid ? `, ${invalid} invalid and left out (${[...new Set(invalidKinds)].join(', ')})` : '');
-
-// --- State: which repo is which, and how far each has been read ---
-
-// `{ name, through }`, or `{ withdrawn }` for a repo taken out: no name, as the
-// file is public. 'owner' lasts until the owner restores the repo; 'private'
-// until GitHub lists it as public again.
-const WITHDRAWN = ['owner', 'private'];
-const isState = s => !!s && typeof s.repos === 'object' && s.repos !== null && !Array.isArray(s.repos)
-  && Object.entries(s.repos).every(([id, r]) => /^\d+$/.test(id) && (WITHDRAWN.includes(r?.withdrawn)
-    || (REPO_NAME_PATTERN.test(r?.name ?? '') && (r.through === null || TS_PATTERN.test(r.through ?? '')))));
-
 /**
- * @returns {Promise<{ readable: boolean, state: {repos: object}|null, reason?: string }>}
- *   `state: null` with `readable: true` means the record was never started.
+ * The state, or why nothing may be recorded now: the record was never started,
+ * its state cannot be read, or the private repos whose names must stay out are
+ * not all known.
  */
-export async function readRecordState(store) {
-  const cur = await store.readJSONForUpdate(RECORD_STATE_PATH);
-  if (!cur.readable) return { readable: false, state: null, reason: cur.reason ?? 'unreadable' };
-  if (cur.data !== null && !isState(cur.data)) return { readable: false, state: null, reason: 'malformed' };
-  return { readable: true, state: cur.data };
+export async function readyState(store, portfolio) {
+  if (!portfolio?.repos || !portfolio.privateReposKnown) return { problem: 'private repos not all known' };
+  const cur = await readChecked(store, RECORD_STATE_PATH, isState);
+  if (!cur.ok) return { problem: `state ${cur.reason}` };
+  return cur.data ? { state: cur.data } : { state: null, problem: 'not started' };
 }
 
 /**
  * The name each public repo is recorded under: the one it was first recorded
  * with, found by numeric id, so a rename never forks its history. A new repo
  * that takes a name another id already holds is refused, not mixed in. A repo
- * the owner withdrew has no key.
+ * the owner withdrew, or that is still being taken out, has no key.
  * @returns {{ keys: Map<number, string>, refused: number }}
  */
 export function recordKeys(state, repos) {
@@ -302,113 +351,126 @@ export function recordKeys(state, repos) {
   const keys = new Map();
   let refused = 0;
   for (const { id, name } of repos) {
-    if (known[id]?.withdrawn === 'owner') continue;
-    if (known[id]?.name) keys.set(id, known[id].name);
+    const held = known[id];
+    if (held?.withdrawn === 'owner' || (held?.withdrawn && held.name)) continue;
+    if (held?.name) keys.set(id, held.name);
     else if (taken.has(name)) refused += 1;
     else keys.set(id, name);
   }
   return { keys, refused };
 }
 
-/**
- * Give each repo its entry before any of its events is written: only an entry
- * lets a repo that turns private be found and withdrawn.
- * @param {[number, string][]} entries  id and key
- * @returns {Promise<{ ok: boolean, held: Set<string>, reason?: string }>}
- *   `held`: the keys the file now ties to these ids. Not among them: a repo
- *   withdrawn, or whose name was taken, since the state was read.
- */
-export async function registerRepos(store, entries, { wait = pause } = {}) {
-  let after = {};
-  const res = await updateFile(store, RECORD_STATE_PATH, isState, data => {
-    after = { ...data?.repos };
-    let changed = false;
-    for (const [id, key] of entries) {
-      if (after[id]?.name || after[id]?.withdrawn === 'owner' || Object.values(after).some(r => r.name === key)) continue;
-      after[id] = { name: key, through: null };
-      changed = true;
-    }
-    return changed ? { schema_version: 'v1', repos: after } : null;
-  }, wait);
-  const held = new Set(res.ok ? entries.filter(([id, key]) => after[id]?.name === key).map(([, key]) => key) : []);
-  return { ok: res.ok, held, ...(res.ok ? {} : { reason: res.reason }) };
-}
-
-/** Move positions forward. Never moves one back: another run may have got further. */
-export function advanceRecordState(store, moves, { wait = pause } = {}) {
-  return updateFile(store, RECORD_STATE_PATH, isState, data => {
-    const repos = { ...data?.repos };
-    let changed = data === null;
-    for (const { id, key, through } of moves) {
-      const held = repos[id];
-      if (held?.withdrawn === 'owner') continue;
-      if (held?.name ? held.name !== key : Object.values(repos).some(r => r.name === key)) continue;
-      if (held?.through && held.through >= through) continue;
-      repos[id] = { name: key, through };
-      changed = true;
-    }
-    return changed ? { schema_version: 'v1', repos } : null;
-  }, wait);
-}
-
-// --- Visibility ---
-
-const belongsTo = key => id => id.startsWith(`${key}#`) || id.startsWith(`${key}:`);
-
-// `events` without what names `keys`: their own events, links to them, and
-// their names in other events' titles.
-function withoutRepos(events, keys, scrub) {
-  const hiddenIds = [...keys].map(belongsTo);
-  return events.filter(e => !keys.has(e.repo) && !hiddenIds.some(f => f(e.id))).map(e => {
-    const title = typeof e.title === 'string' ? cleanTitle(scrub(e.title)) : e.title;
-    const links = Array.isArray(e.answers) ? e.answers.filter(a => !hiddenIds.some(f => f(String(a)))) : null;
-    if (title === e.title && (!links || links.length === e.answers.length)) return e;
-    return slimEvent({ ...e, title, ...(links ? { answers: links } : {}) });
-  });
+// The listed repos as GitHub has them this second: under the same name, the
+// same id, and public. The listing they come from is minutes old by now.
+async function liveRepos(query, owner, { repos, privateRepos = [] }) {
+  const names = repos.map((_, n) => `$n${n}:String!`).join(',');
+  const aliases = repos.map((_, n) => `a${n}: repository(owner:$o, name:$n${n}) { databaseId isPrivate }`).join('\n');
+  const data = repos.length ? await query(`query($o:String!,${names}) { ${aliases} }`, { o: owner, ...Object.fromEntries(repos.map((r, n) => [`n${n}`, r.name])) }) : {};
+  return [
+    ...repos.map((r, n) => ({ id: r.id, name: r.name, private: data[`a${n}`]?.isPrivate !== false || data[`a${n}`].databaseId !== r.id })),
+    ...privateRepos.map(r => ({ id: r.id, name: r.name, private: true })),
+  ];
 }
 
 /**
- * What a reader may show: the only way events should leave the record.
+ * The one way into the record's files.
  *
- * A repo that is not public right now is hidden at once, whether or not its
- * events have been withdrawn from the files yet. A renamed repo appears under
- * its current name. The branch is unprotected, so invalid events are dropped.
- * An idea generated again months later has the same `proposed` id in two
- * files; the earliest is the proposal.
- * @param {object[]} events
- * @param {{ owner: string, state: object|null, repos: {id:number,name:string,private?:boolean}[], privateNames?: string[] }} now
+ * Events arrive as they were derived, names and all. What may be named is
+ * decided here, just before writing, from GitHub's live answer and the
+ * withdrawal markers; if either cannot be read, nothing is written and no
+ * position moves. Then, in this order:
+ *   1. every repo collected gets its state entry, without which it could never
+ *      be withdrawn;
+ *   2. events are cleared, and written oldest month first. A failed month does
+ *      not stop the others;
+ *   3. a repo's position moves if all its events landed, so a run that dies in
+ *      between is read again;
+ *   4. a repo withdrawn since step 1 is taken out of the months just written.
+ *      Its marker is set before its sweep, so either this sees the marker or
+ *      the sweep sees these events.
+ * @param {object} o
+ * @param {Function} o.query  GraphQL
+ * @param {object} o.portfolio  `repos`, `privateRepos`, `privateReposKnown`
+ * @param {object[]} [o.results]  collected repos: `{ id, key, events, through }`
+ * @param {object[]} [o.register]  `{ id, name }` of repos to give an entry
+ * @param {object[]} [o.extra]  events of repos recorded already (ideas)
+ * @param {boolean} [o.start]  may create the record
+ * @returns `events`: those cleared; `held`: repos to read again; `blocked`: why
+ *   nothing of some repos was written, one code each; `invalid`: "<repo>
+ *   <kind>" of each event that cannot be stored; `failed`: month to reason.
  */
-export function visibleEvents(events, { owner, state, repos, privateNames = [] }) {
-  const shown = repos.filter(r => !r.private);
-  const current = new Map(shown.map(r => [String(r.id), r.name]));
-  const nameOf = new Map(shown.map(r => [r.name, r.name]));
-  const hidden = new Set();
-  const names = new Map(repos.map(r => [String(r.id), r.name]));
-  const masked = new Set();
-  // Its name today, unless a public repo has taken it.
-  const mask = id => {
-    if (names.has(id) && !shown.some(r => r.name === names.get(id) && String(r.id) !== id)) masked.add(names.get(id));
-  };
-  for (const [id, r] of Object.entries(state?.repos ?? {})) {
-    if (r.withdrawn) {
-      if (r.withdrawn === 'owner' || !current.has(id)) mask(id);
-    } else if (current.has(id)) nameOf.set(r.name, current.get(id));
-    else { hidden.add(r.name); mask(id); }
+export async function publish(store, { query, owner, portfolio, results = [], register = [], extra = [], start = false, dryRun = false, wait = pause, betweenWrites = 0 }) {
+  const out = { events: [], added: 0, amended: 0, written: [], failed: new Map(), invalid: [], blocked: [], held: 0, stateSaved: true };
+  const incoming = [...results.flatMap(r => r.events), ...extra];
+  const none = why => ({ ...out, blocked: [...new Set([...results.map(r => r.key), ...extra.map(e => e.repo)])].map(() => why), held: results.length, stateSaved: false });
+
+  const first = await readyState(store, portfolio);
+  if (first.problem && !(start && first.state === null)) return none(first.problem);
+  const isBehind = ({ id, through }) => !(first.state?.repos[id]?.through >= through);
+  if (first.state && incoming.length === 0 && !results.some(isBehind)) return out;
+  let repos;
+  try {
+    repos = await liveRepos(query, owner, portfolio);
+  } catch (err) {
+    return none(codeOf(err));
   }
-  const scrub = makeScrubber({ owner, publicNames: shown.map(r => r.name).filter(n => !masked.has(n)), privateNames, exact: [...hidden, ...masked] });
-  const seen = new Set();
-  const usable = events.filter(e => typeof e?.id === 'string' && typeof e.ts === 'string');
-  return withoutRepos([...usable].sort(byTime), new Set([...hidden, ...masked]), scrub).filter(e => {
-    if (!nameOf.has(e.repo) || seen.has(e.id) || !isValidEvent(e, { owner })) return false;
-    seen.add(e.id);
+  const live = new Set(repos.filter(r => !r.private).map(r => r.id));
+  const reg = await updateState(store, held => {
+    const fresh = [...recordKeys({ repos: held }, register.filter(r => live.has(r.id))).keys].filter(([id, name]) => !held[id]?.name && !Object.values(held).some(r => r.name === name));
+    for (const [id, name] of fresh) held[id] = { name, through: null };
+    return fresh.length > 0 || first.state === null;
+  }, { wait, dryRun });
+  if (!reg.ok) return none(`state ${reg.reason}`);
+
+  const { keys, pass } = gateFor({ owner, state: reg.state, repos });
+  const stopped = new Set([...results.map(r => r.key), ...extra.flatMap(e => [e.repo, keyOfId(e.id)])].filter(key => !keys.has(key)));
+  out.blocked = [...stopped].map(key => (reg.state.repos[results.find(r => r.key === key)?.id]?.withdrawn ? 'WITHDRAWN' : 'NOT_PUBLIC'));
+  const months = new Map();
+  for (const raw of incoming) {
+    const e = keys.has(raw.repo) ? pass(raw) : null;
+    if (!e) continue;
+    if (!isValidEvent(e, { owner })) { stopped.add(e.repo); out.invalid.push(`${e.repo} ${KINDS.includes(e.kind) ? e.kind : 'unknown'}`); continue; }
+    out.events.push(e);
+    const month = e.ts.slice(0, 7);
+    months.set(month, [...(months.get(month) ?? []), e]);
+  }
+  if (dryRun) return { ...out, held: results.filter(r => stopped.has(r.key)).length };
+
+  for (const month of [...months.keys()].sort()) {
+    let merged = null;
+    const res = await updateFile(store, pathOf(month), isMonthData, data => {
+      merged = mergeEvents(data?.events ?? [], months.get(month));
+      return merged.added + merged.amended === 0 ? null : { schema_version: 'v1', month, events: merged.events };
+    }, wait);
+    if (!res.ok) {
+      out.failed.set(month, res.reason);
+      for (const e of months.get(month)) stopped.add(e.repo);
+    }
+    if (!res.wrote) continue;
+    out.added += merged.added;
+    out.amended += merged.amended;
+    out.written.push(month);
+    if (betweenWrites) await wait(betweenWrites);
+  }
+
+  const landed = results.filter(r => !stopped.has(r.key));
+  const end = await updateState(store, held => landed.filter(({ id, key, through }) => {
+    // Never back: another run may have got further.
+    if (held[id]?.withdrawn || held[id]?.name !== key || held[id].through >= through) return false;
+    held[id] = { name: key, through };
     return true;
-  }).map(e => {
-    const name = nameOf.get(e.repo);
-    if (name === e.repo) return e;
-    const old = `https://github.com/${owner}/${e.repo}/`;
-    return { ...e, repo: name, url: e.url.startsWith(old) ? `https://github.com/${owner}/${name}/${e.url.slice(old.length)}` : e.url };
-  });
+  }).length > 0, { wait });
+  for (const [id, r] of Object.entries(end.state.repos)) {
+    if (!r.withdrawn || reg.state.repos[id]?.withdrawn) continue;
+    await sweep(store, out.written, { owner, key: reg.state.repos[id]?.name, names: [repos.find(x => String(x.id) === id)?.name], repos, wait });
+  }
+  return { ...out, held: results.length - landed.length, stateSaved: end.ok };
 }
+
+/** A status or code: the only part of an error that may reach a public log. */
+export const codeOf = err => String(err.status ?? err.code ?? err.name);
+
+// --- Taking a repo out ---
 
 /** The months on the branch, oldest first, or null when they cannot be listed. */
 export async function listRecordMonths(store) {
@@ -416,51 +478,84 @@ export async function listRecordMonths(store) {
   return names === null ? null : names.map(n => MONTH_FILE.exec(n)?.[1]).filter(Boolean).sort();
 }
 
-/**
- * Take a repo out of the files: its events, links to them, its names in other
- * titles where they can only mean the repo, and last its entry in the state
- * file, so a run that stops half way is picked up by the next one. A name that
- * is an ordinary word stays in other repos' titles: changing it there could not
- * be undone, and visibleEvents hides it from readers. The branch's git history
- * still holds what was there.
- * `names`: other names it goes by; `publicNames`: the repos still public;
- * `by`: 'owner' or 'private', the marker left in place of its entry.
- * @returns {Promise<{ ok: boolean, removed: number, files: number, reason?: string }>}
- */
-export async function withdrawRepo(store, { owner, id, key, names = [], publicNames, by = 'private', dryRun = false, wait = pause }) {
-  const out = { ok: false, removed: 0, files: 0 };
-  const months = await listRecordMonths(store);
-  if (months === null) return { ...out, reason: 'unreadable' };
-  const scrub = makeScrubber({ owner, publicNames, privateNames: [key, ...names], onlyNamed: true });
-  let failed = null;
+// Take one repo out of these months: its events, links to them, and its names
+// in other titles and links where they can only mean the repo.
+async function sweep(store, months, { owner, key, names, repos, dryRun = false, wait }) {
+  const out = { ok: true, removed: 0, files: 0 };
+  const gone = [key, ...names].filter(Boolean);
+  const publicNames = repos.filter(r => !r.private).map(r => r.name).filter(n => !gone.includes(n));
+  const scrub = makeScrubber({ owner, publicNames, privateNames: gone, onlyNamed: true });
   for (const month of months) {
     let removed = 0;
     let touched = false;
     const res = await updateFile(store, pathOf(month), isMonthData, data => {
       if (data === null) return null;
-      const events = withoutRepos(data.events, new Set([key]), scrub);
+      const events = data.events.map(e => cleared(e, k => k !== key, scrub)).filter(Boolean);
       removed = data.events.length - events.length;
-      touched = removed > 0 || events.some((e, i) => e !== data.events[i]);
+      touched = JSON.stringify(events) !== JSON.stringify(data.events);
       return touched && !dryRun ? { ...data, events } : null;
     }, wait);
-    if (!res.ok) { failed ??= res.reason; continue; }
+    if (!res.ok) { out.ok = false; out.reason ??= res.reason; continue; }
     out.removed += removed;
     if (touched) out.files += 1;
   }
-  if (failed) return { ...out, reason: failed };
-  if (dryRun) return { ...out, ok: true };
-  const res = await updateFile(store, RECORD_STATE_PATH, isState, data => {
-    if (data === null || data.repos[id]?.withdrawn === by) return null;
-    return { ...data, repos: { ...data.repos, [id]: { withdrawn: by } } };
-  }, wait);
-  return { ...out, ok: res.ok, ...(res.ok ? {} : { reason: res.reason }) };
+  return out;
 }
 
-/** Undo a withdrawal: the next run records the repo from the beginning. */
-export async function restoreRepo(store, id, { wait = pause } = {}) {
-  return updateFile(store, RECORD_STATE_PATH, isState, data => {
-    if (!data?.repos[id]?.withdrawn) return null;
-    const { [id]: _marker, ...repos } = data.repos;
-    return { ...data, repos };
-  }, wait);
+// A writer that read the state before the marker was set has finished or died
+// by now: a pipeline job and a backfill both take minutes.
+const SETTLED_MS = 60 * 60 * 1000;
+
+/**
+ * Withdraw a repo: mark it first, so no writer adds to it any more, then take
+ * it out of every month. The marker keeps the name until a sweep made over an
+ * hour later: a writer in flight could have added something and died before
+ * looking again, and a sweep can fail half way. settleWithdrawals does that one.
+ * An owner's marker is never replaced by an automatic one. An ordinary word
+ * stays in other repos' titles, and the branch's git history still holds
+ * everything.
+ * `by`: 'owner' or 'private'; `repos`: the listing, private ones flagged.
+ * @returns {Promise<{ ok: boolean, removed: number, files: number, reason?: string }>}
+ */
+export async function withdrawRepo(store, { owner, id, by, repos, dryRun = false, now = Date.now(), wait = pause }) {
+  const mark = await updateState(store, held => {
+    const was = held[id];
+    if (was?.withdrawn && (was.withdrawn === by || by === 'private')) return false;
+    // Never recorded: there is no name in the file, and none is put there.
+    held[id] = { withdrawn: by, ...(was?.name ? { name: was.name, since: isoSeconds(now) } : {}) };
+    return true;
+  }, { wait, dryRun });
+  const months = mark.ok ? await listRecordMonths(store) : null;
+  if (!months) return { ok: false, removed: 0, files: 0, reason: mark.reason ?? 'unreadable' };
+  const { name: key, since } = mark.state.repos[id];
+  const res = await sweep(store, months, { owner, key, names: [repos.find(r => String(r.id) === String(id))?.name], repos, dryRun, wait });
+  if (!res.ok || dryRun || !since || now - Date.parse(since) < SETTLED_MS) return res;
+  const end = await updateState(store, held => {
+    if (held[id]?.since !== since) return false;
+    held[id] = { withdrawn: held[id].withdrawn };
+    return true;
+  }, { wait });
+  return { ...res, ok: end.ok, ...(end.ok ? {} : { reason: end.reason }) };
+}
+
+/** Withdraw what turned private, and finish what is still being taken out. */
+export async function settleWithdrawals(store, { owner, state, portfolio, ...options }) {
+  const privateRepos = (portfolio.privateRepos ?? []).map(r => ({ ...r, private: true }));
+  const due = Object.keys(state.repos).filter(id => state.repos[id].name && (state.repos[id].withdrawn || privateRepos.some(r => String(r.id) === id)));
+  const done = [];
+  for (const id of due) {
+    done.push(await withdrawRepo(store, { owner, id, by: 'private', repos: [...portfolio.repos, ...privateRepos], ...options }));
+  }
+  return done;
+}
+
+/** Undo a withdrawal: the next run records the repo, if it is public, from the beginning. */
+export function restoreRepo(store, id, { wait = pause } = {}) {
+  return updateState(store, held => {
+    if (!held[id]?.withdrawn) return false;
+    // Still being taken out: an ordinary entry again, or its leftovers would be nobody's.
+    if (held[id].name) held[id] = { name: held[id].name, through: null };
+    else delete held[id];
+    return true;
+  }, { wait });
 }

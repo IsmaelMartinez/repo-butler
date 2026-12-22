@@ -5,11 +5,8 @@
 // Separate from the rest of the record on purpose: #426 may remove IDEATE, and
 // this file, its call in index.js and the two result fields it reads go with it.
 
-import {
-  cleanTitle, epochOf, isoSeconds, makeScrubber, shortHash, slimEvent,
-  appendRecord, invalidNote, readRecordState, recordKeys,
-} from './record.js';
-import { recordPortfolio } from './record-collect.js';
+import { epochOf, isoSeconds, publish, readyState, shortHash, slimEvent } from './record.js';
+import { graphql, logTrouble, recordClient } from './record-collect.js';
 
 export const IDEA_OUTCOMES = Object.freeze({
   approved: { kind: 'decided', reason: 'approved' },
@@ -26,11 +23,10 @@ export const IDEA_OUTCOMES = Object.freeze({
  * an idea about the butler's own repo, or for a target the portfolio does not
  * list, whose name must not be stored.
  */
-export function ideaEvents({ host, targetKey = null, title, ts, url, outcome, answers = [], scrub }) {
-  const text = scrub(title);
-  const id = `${host}:idea-${shortHash(`${targetKey ?? ''}/${text}`)}`;
+export function ideaEvents({ host, targetKey = null, title, ts, url, outcome, answers = [] }) {
+  const id = `${host}:idea-${shortHash(`${targetKey ?? ''}/${title}`)}`;
   const at = isoSeconds(ts);
-  const base = { repo: targetKey ?? host, ts: at, title: cleanTitle(text) || '[untitled]', url, by: 'butler' };
+  const base = { repo: targetKey ?? host, ts: at, title, url, by: 'butler' };
   const events = [slimEvent({ ...base, id, kind: 'proposed' })];
   const verdict = IDEA_OUTCOMES[outcome];
   if (verdict) events.push(slimEvent({ ...base, ...verdict, id: `${id}@${epochOf(at)}`, answers: [id, ...answers] }));
@@ -61,47 +57,34 @@ export function ideaOutcomes({ generatedIdeas = [], councilResult = null, propos
 /**
  * Pipeline step, after the last phase. Never throws. Not gated on dryRun: the
  * weekly run that generates ideas is the dry-run one, and like the watchlist
- * this is bookkeeping on the butler's own branch. Titles are model output, so
- * they are cleaned and checked like any other text bound for a public place.
+ * this is bookkeeping on the butler's own branch. publish() cleans the titles,
+ * which are model output, and decides what may be named.
  */
 export async function recordIdeaOutcomes(context, { now = Date.now(), env = process.env, wait } = {}) {
   const { owner, repo: host, store, portfolio, generatedIdeas } = context;
   try {
     if (!generatedIdeas?.length || !store?.readJSONForUpdate) return null;
-    if (!portfolio?.repos || !portfolio.privateReposKnown) {
-      console.warn('Record: ideas not saved, the private repos whose names must stay out are not known.');
+    const { state, problem } = await readyState(store, portfolio);
+    if (problem) {
+      console.warn(`Record: ideas not saved, ${problem}.`);
       return null;
     }
-    const { state, readable, reason } = await readRecordState(store);
-    if (!readable) {
-      console.warn(`Record: ideas not saved, state ${reason}.`);
-      return null;
-    }
-    if (!state) {
-      console.log('Record: not started, ideas not saved.');
-      return null;
-    }
-    const { repos, publicNames, privateRepos } = recordPortfolio(portfolio);
-    const { keys } = recordKeys(state, repos);
-    // Only a repo the state file ties to its id can be withdrawn if it turns
-    // private, so an idea for any other is filed without naming its target.
-    const keyOf = name => state.repos[repos.find(r => r.name === name)?.id]?.name ?? null;
-    const scrub = makeScrubber({ owner, publicNames, privateNames: privateRepos.map(r => r.name) });
+    // An idea for a repo without an entry is filed under the host, target unnamed.
+    const keyOf = name => state.repos[portfolio.repos.find(r => r.name === name)?.id]?.name ?? null;
     const run = /^\d+$/.test(env.GITHUB_RUN_ID ?? '') ? `actions/runs/${env.GITHUB_RUN_ID}` : 'actions';
     const url = `https://github.com/${owner}/${host}/${run}`;
-
     const outcomes = ideaOutcomes(context);
-    const events = outcomes.flatMap(({ idea, outcome, duplicateOf }) => {
+    const extra = outcomes.flatMap(({ idea, outcome, duplicateOf }) => {
       const other = duplicateOf && keyOf(duplicateOf.repo);
       return ideaEvents({
-        host: keyOf(host) ?? host, targetKey: keyOf(idea.targetRepo), title: idea.title, ts: now, url, outcome, scrub,
+        host: keyOf(host) ?? host, targetKey: keyOf(idea.targetRepo), title: idea.title, ts: now, url, outcome,
         answers: other ? [`${other}#${duplicateOf.number}`] : [],
       });
     });
-    const res = await appendRecord(store, events, { owner, repos: new Set(keys.values()), wait });
-    console.log(`Record: ${outcomes.length} idea(s) saved with their outcome, ${res.added} new event(s)${invalidNote(res)}.`);
-    if (res.failed.size) console.warn(`Record: ideas not saved (${[...res.failed.values()].join(', ')}).`);
-    return res;
+    const saved = await publish(store, { query: graphql(recordClient(context), { wait }).query, owner, portfolio, extra, wait });
+    console.log(`Record: ${outcomes.length} idea(s) judged, ${saved.added} new event(s).`);
+    logTrouble(saved);
+    return saved;
   } catch (err) {
     console.error(`Record of ideas failed: ${err.status ?? err.name}`);
     return null;

@@ -36,7 +36,10 @@ export function pull(number, o = {}) {
     timelineItems: nodes(o.timeline ?? []), ...o.fields,
   };
 }
-export const release = (tagName, publishedAt, o = {}) => ({ tagName, name: tagName, description: '', publishedAt, updatedAt: publishedAt, isDraft: false, author: actor(OWNER), ...o });
+export const release = (tagName, publishedAt, o = {}) => ({ databaseId: Number.parseInt(createHash('sha1').update(tagName).digest('hex').slice(0, 7), 16), tagName, name: tagName, description: '', publishedAt, updatedAt: publishedAt, isDraft: false, author: actor(OWNER), ...o });
+
+/** The event id of a release: its number in GitHub, whatever its tag says. */
+export const releaseId = (key, tagName) => `${key}:release-${release(tagName).databaseId}`;
 
 /** `repos`: { name: { id, isPrivate?, issues, pulls, releases, adrs? } } */
 export function fakeGitHub(repos = {}) {
@@ -65,9 +68,9 @@ export function fakeGitHub(repos = {}) {
       const commits = (repo.adrs ?? []).filter(c => !v.since || c.committedDate >= v.since);
       return { data: { repository: { defaultBranchRef: { name: 'main', target: { history: page(commits) } } } } };
     }
-    if (query.includes('isPrivate')) {
+    if (query.includes('defaultBranchRef')) {
       return { data: { repository: {
-        databaseId: repo.id, isPrivate: repo.isPrivate ?? false, defaultBranchRef: { name: 'main' },
+        defaultBranchRef: { name: 'main' },
         issues: page(all.issue.filter(i => !v.since || i.updatedAt >= v.since)),
         pullRequests: page([...all.pullRequest].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))),
         releases: page(all.release),
@@ -76,7 +79,8 @@ export function fakeGitHub(repos = {}) {
     if (v.after !== undefined && v.n !== undefined) {
       const item = [...all.issue, ...all.pullRequest].find(i => i.number === v.n);
       const field = /(\w+)\(number:\$n\)/.exec(query)[1];
-      return { data: { repository: { [field]: { timelineItems: item.timelinePages[v.after] } } } };
+      const list = /(timelineItems|closedByPullRequestsReferences|closingIssuesReferences)\(/.exec(query)[1];
+      return { data: { repository: { [field]: { [list]: item.pages[v.after] } } } };
     }
     const found = {};
     const errors = [];

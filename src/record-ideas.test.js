@@ -11,7 +11,7 @@ const real = { fetch: globalThis.fetch, log: console.log, warn: console.warn, er
 let gh;
 let logs;
 beforeEach(() => {
-  gh = fakeGitHub();
+  gh = fakeGitHub({ [HOST]: { id: 1 }, app: { id: 2 } });
   gh.install();
   gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: HOST, through: null }, 2: { name: 'app', through: null } } });
   logs = [];
@@ -82,6 +82,15 @@ describe('idea outcomes', () => {
     assert.doesNotMatch([...gh.files.values()].join(''), /secret-thing|made-up/);
   });
 
+  it('writes nothing when its target, or the host, is no longer public', async () => {
+    gh.repos.app.isPrivate = true;
+    assert.deepEqual((await save({ generatedIdeas: [idea('One', 'app'), idea('Two like app-x')] })).blocked, ['NOT_PUBLIC']);
+    assert.deepEqual(gh.recorded().map(e => e.repo), [HOST]);
+    gh.repos[HOST].isPrivate = true;
+    await save({ generatedIdeas: [idea('Three')] });
+    assert.equal(gh.recorded().length, 1);
+  });
+
   it('does not name a target whose id is not recorded yet: it could not be withdrawn', async () => {
     gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: HOST, through: null } } });
     await save({ generatedIdeas: [idea('One', 'app')] });
@@ -120,7 +129,7 @@ describe('idea outcomes', () => {
   });
 
   it('has an id that depends on the target and the title only', () => {
-    const id = o => ideaEvents({ host: HOST, title: 'Do it', ts: now, url: 'u', outcome: null, scrub: s => s, ...o })[0].id;
+    const id = o => ideaEvents({ host: HOST, title: 'Do it', ts: now, url: 'u', outcome: null, ...o })[0].id;
     assert.equal(id({}), id({ ts: 0, outcome: 'watch' }));
     assert.notEqual(id({}), id({ targetKey: 'app' }));
     assert.notEqual(id({}), id({ title: 'Do that' }));

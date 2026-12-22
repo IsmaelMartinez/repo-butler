@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { RECORD_STATE_PATH, pathOf } from './record.js';
 import { graphql, roleOf, runRecord } from './record-collect.js';
-import { HOST, OWNER, closed, fakeGitHub, issue, onGet, onPut, onRecheck, onRepo, pull, release, renamed, reopened } from './fixtures/record-github.js';
+import { HOST, OWNER, closed, fakeGitHub, issue, onGet, onPut, onRecheck, onRepo, pull, release, releaseId, renamed, reopened } from './fixtures/record-github.js';
 
 const wait = async () => {};
 const START = '2026-03-01T00:00:00Z';
@@ -44,13 +44,13 @@ describe('what the collector derives', () => {
     } });
     await gh.run();
     const shipped = `app#2@${epoch('2026-03-02T10:00:00Z')}`;
-    assert.deepEqual(gh.ids(), ['app#1', `app#1@${epoch('2026-03-02T10:00:01Z')}`, shipped, 'app:v1.0.0'].sort());
+    assert.deepEqual(gh.ids(), ['app#1', `app#1@${epoch('2026-03-02T10:00:01Z')}`, shipped, releaseId('app', 'v1.0.0')].sort());
     assert.equal(find(gh, 'app#1').title, 'First title');
     assert.deepEqual(find(gh, shipped), {
       id: shipped, ts: '2026-03-02T10:00:00Z', repo: 'app', kind: 'shipped', title: 'feat: pull 2',
       url: `https://github.com/${OWNER}/app/pull/2`, by: 'owner', type: 'feat', answers: ['app#1'],
     });
-    assert.deepEqual(find(gh, 'app:v1.0.0').answers, [shipped]);
+    assert.deepEqual(find(gh, releaseId('app', 'v1.0.0')).answers, [shipped]);
   });
 
   it('leaves out dependency bumps, its own roadmap pull requests, side branches and open pull requests', async () => {
@@ -101,21 +101,61 @@ describe('what the collector derives', () => {
     assert.deepEqual(verdicts(3), [['declined', 'unmerged'], ['shipped', undefined]]);
   });
 
-  it('keeps every release: odd tags get their own id and a safe address', async () => {
+  it('keeps every release under its number, with a safe address', async () => {
     const day = n => `2026-03-0${n}T10:00:00Z`;
     const gh = setUp({ app: { id: 1, releases: [release('pkg/v1', day(3)), release('pkg-v1', day(4)), release("it's(v1)", day(5)), release('v'.repeat(150), day(6)), release('secret-thing-v1', day(7))] } });
     const res = await gh.run({ portfolio: { privateRepos: [{ id: 9, name: 'secret-thing', private: true }] } });
-    assert.deepEqual([res.invalid, res.added, new Set(gh.ids()).size], [0, 5, 5]);
-    assert.ok(gh.ids().includes('app:pkg-v1'));
+    assert.deepEqual([res.invalid, res.added, new Set(gh.ids()).size], [[], 5, 5]);
     assert.ok(gh.recorded().some(e => e.url.endsWith('/releases/tag/pkg%2Fv1')));
     const hidden = gh.recorded().find(e => e.ts === day(7));
-    assert.deepEqual([hidden.id, hidden.title, hidden.url], [`app:release-${epoch(day(7))}`, '[other-repo]-v1', `https://github.com/${OWNER}/app/releases`]);
+    assert.deepEqual([hidden.id, hidden.title, hidden.url], [releaseId('app', 'secret-thing-v1'), '[other-repo]-v1', `https://github.com/${OWNER}/app/releases`]);
+  });
+
+  it('links a release to what has an event only, and to this repo\'s numbers only', async () => {
+    const old = '2026-01-05T10:00:00Z';
+    const web = `https://github.com/${OWNER}`;
+    const gh = setUp({ 'app.js': { id: 1, pulls: [
+      pull(1, { mergedAt: old, author: 'dependabot' }), pull(2, { mergedAt: old, fields: { title: 'chore: update roadmap (repo-butler)' } }),
+      ...[3, 4, 5, 6].map(n => pull(n, { mergedAt: old })),
+    ], releases: [release('v1', '2026-03-03T10:00:00Z', {
+      description: `#1 #2 #3 [#4](${web}/lib/pull/4) [#5](${web}/app.js/issues/5) and ${web}/appxjs/pull/6`,
+    })] } });
+    await gh.run();
+    assert.deepEqual(gh.recorded()[0].answers, [3, 5].map(n => `app.js#${n}@${epoch(old)}`));
+  });
+
+  it('counts a merge into a former default branch only in the repo that had it', async () => {
+    const develop = { fields: { baseRefName: 'develop' } };
+    const gh = setUp({ app: { id: 1, pulls: [pull(1, develop)] }, 'teams-for-linux': { id: 2, pulls: [pull(1, develop)] } });
+    await gh.run();
+    assert.deepEqual(gh.ids(), [`teams-for-linux#1@${epoch('2026-03-02T10:00:00Z')}`]);
+  });
+
+  it('reads every page of an item\'s links and closes before following them', async () => {
+    const old = '2026-01-01T10:00:00Z';
+    const here = { nameWithOwner: `${OWNER}/app` };
+    const more = (item, list, nodes) => {
+      item[list].pageInfo = { hasNextPage: true, endCursor: list };
+      item.pages = { ...item.pages, [list]: { pageInfo: { hasNextPage: false }, nodes } };
+      return item;
+    };
+    const byPull = n => closed('2026-03-02T10:00:00Z', { fields: { closer: { __typename: 'PullRequest', number: n, repository: here } } });
+    const gh = setUp({ app: { id: 1,
+      issues: [
+        more(more(issue(1), 'timelineItems', [byPull(10)]), 'closedByPullRequestsReferences', [pull(11, { mergedAt: old })]),
+        more(issue(2, { author: 'bob', at: old }), 'timelineItems', [closed('2026-01-02T10:00:00Z')]),
+      ],
+      pulls: [more(pull(10, { mergedAt: old }), 'timelineItems', [closed('2025-12-01T10:00:00Z')]), pull(11, { mergedAt: old }), more(pull(12), 'closingIssuesReferences', [{ number: 2, repository: here }])],
+    } });
+    assert.deepEqual((await gh.run()).unread, []);
+    assert.deepEqual(gh.ids(), ['app#1', `app#1@${epoch('2026-03-02T10:00:00Z')}`, `app#10@${epoch('2025-12-01T10:00:00Z')}`, `app#10@${epoch(old)}`, `app#11@${epoch(old)}`,
+      `app#12@${epoch('2026-03-02T10:00:00Z')}`, 'app#2', `app#2@${epoch('2026-01-02T10:00:00Z')}`].sort());
   });
 
   it('reads past a linked item it may not see, and the rest of a long timeline', async () => {
     const long = issue(1, { answeredBy: [null], timeline: [closed('2026-03-02T10:00:00Z')] });
     long.timelineItems.pageInfo = { hasNextPage: true, endCursor: 'c1' };
-    long.timelinePages = {
+    long.pages = {
       c1: { pageInfo: { hasNextPage: true, endCursor: 'c2' }, nodes: [reopened('2026-03-03T10:00:00Z')] },
       c2: { pageInfo: { hasNextPage: false }, nodes: [closed('2026-03-04T10:00:00Z')] },
     };
@@ -233,7 +273,7 @@ describe('when something fails', () => {
 
   it('half an answer is not an answer', async () => {
     const gh = setUp(two());
-    const half = { databaseId: 1, isPrivate: false, issues: { pageInfo: {}, nodes: [] }, pullRequests: { pageInfo: {}, nodes: [] }, releases: { pageInfo: {}, nodes: [] } };
+    const half = { issues: { pageInfo: {}, nodes: [] }, pullRequests: { pageInfo: {}, nodes: [] }, releases: { pageInfo: {}, nodes: [] } };
     gh.faults.push({ sticky: true, when: onRepo('app'), answer: () => gh.json(200, { data: { repository: half }, errors: [{ type: 'INTERNAL' }] }) });
     assert.deepEqual((await gh.run()).unread, ['GRAPHQL_INTERNAL']);
   });
@@ -345,7 +385,7 @@ describe('starting, dry runs and requests', () => {
   it('writes nothing in a dry run', async () => {
     const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
     const res = await gh.run({ dryRun: true });
-    assert.equal(res.results[0].events.length, 1);
+    assert.equal(res.events.length, 1);
     assert.equal(gh.counts.commits, 0);
   });
 
@@ -385,8 +425,8 @@ describe('privacy', () => {
       const gh = setUp(repos);
       const portfolio = { repos: [{ id: 1, name: 'app', private: false }] };
       Object.assign(repos.app, change);
-      assert.deepEqual((await gh.run({ portfolio })).unread, ['NOT_READABLE']);
-      assert.deepEqual(gh.ids(), []);
+      assert.deepEqual((await gh.run({ portfolio })).blocked, ['NOT_PUBLIC']);
+      assert.deepEqual([gh.ids(), gh.counts.commits], [[], 0]);
       assert.doesNotMatch(logs.join('\n'), /\bapp\b/);
     }
   });
@@ -437,7 +477,7 @@ describe('privacy', () => {
     assert.deepEqual([gh.ids(), gh.read(RECORD_STATE_PATH).repos[1].name], [['app#1'], 'app']);
   });
 
-  it('withdraws a repo that turned private from the files, by itself, without naming it', async () => {
+  it('withdraws a repo that turned private from the files, by itself, and forgets its name when that has settled', async () => {
     const repos = { app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1), issue(2, { fields: { title: `Like ${OWNER}/app` } })] } };
     const gh = setUp(repos);
     await gh.run();
@@ -448,6 +488,10 @@ describe('privacy', () => {
     assert.deepEqual(gh.ids(), ['app#1', 'lib#1', 'lib#2']);
     await gh.run({ portfolio });
     assert.deepEqual(gh.ids(), ['lib#1', 'lib#2']);
+    const state = gh.read(RECORD_STATE_PATH);
+    state.repos[1].since = '2026-01-01T00:00:00Z';
+    gh.write(RECORD_STATE_PATH, state);
+    await gh.run({ portfolio });
     assert.doesNotMatch([...gh.files.values(), ...logs].join('\n'), /\bapp\b/);
   });
 

@@ -40,7 +40,10 @@ Memory has three layers. Each has to prove useful before the next is built.
 - It holds a defined part of history. It leaves out dependency bumps, the
   butler's own roadmap PRs, and issues from other people unless a PR answered
   them or the owner declined them.
-- `answers` holds only GitHub's closing references. In a sample of 30 plain
+- A release is identified by GitHub's number for it, not by its tag, so a tag that
+  has to be hidden never changes an id.
+- `answers` holds only GitHub's closing references, and for a release the pull
+  requests its notes name. In a sample of 30 plain
   mentions, 7 were the thing answered, so mentions are not links.
 - The track record (ADR-016) stays a separate file, because it decides what may
   run without asking and must not depend on this one.
@@ -51,11 +54,27 @@ Memory has three layers. Each has to prove useful before the next is built.
 
 The data branch and the Actions logs are public. Only public repos enter the
 record. It stores a cleaned title, a role instead of a login, and never a body.
-Names of private repos are taken out of titles, and when the list of private
-repos cannot be shown to be complete, nothing is written. A repo that turns
-private is withdrawn from the files, but the branch's git history still holds
-what was there. A private repo outside the App's installation is unknown to the
-daily run, so its name is not masked there.
+
+- **One way in.** Everything is written by one function, `publish()`. Just before
+  writing it asks GitHub which repos are public and reads which are withdrawn,
+  and takes every other name out of titles, links and addresses. If it cannot
+  find out, or the list of private repos cannot be shown to be complete, it
+  writes nothing and the same changes are read again next time.
+- **The way out.** A repo that turns private, or that the owner withdraws, is
+  marked first and swept from the files second. A writer looks at the markers
+  again after writing and takes out what it added for a repo marked meanwhile.
+  The marker keeps the repo's recorded name until a sweep made more than an hour
+  later succeeds, in case a writer died before looking. Only the owner can lift
+  the owner's own marker.
+
+What this does not cover:
+
+- The branch's git history still holds what was there, that name included.
+- A private repo outside the App's installation is unknown to the daily run, so
+  its name is masked only after `<owner>/`.
+- A public fork or archived repo has no entry to withdraw. If it turns private,
+  readers hide its name, but titles stored earlier keep it.
+- A repo named with one ordinary word stays in stored titles; readers hide it.
 
 ## How the lookup was chosen
 

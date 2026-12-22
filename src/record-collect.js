@@ -9,12 +9,9 @@
 
 import { createClient } from './github.js';
 import { eligibleRepos } from './governance-repos.js';
-import { findBlockedPattern, ISSUE_REF_PATTERN_SOURCE } from './safety.js';
+import { ISSUE_REF_PATTERN_SOURCE } from './safety.js';
 import { isRoadmapUpdatePr } from './update.js';
-import {
-  cleanTitle, epochOf, isoSeconds, makeScrubber, shortHash, slimEvent,
-  appendRecord, advanceRecordState, invalidNote, readRecordState, recordKeys, registerRepos, withdrawRepo,
-} from './record.js';
+import { codeOf, epochOf, escapeRegExp, isoSeconds, publish, readyState, recordKeys, settleWithdrawals, slimEvent } from './record.js';
 
 // Read a little before the last position: a repo is read over several requests,
 // GitHub's lists can lag, and the runner's clock is not GitHub's. What is read
@@ -65,22 +62,26 @@ export function graphql(gh, { wait = pause, deadline = Infinity, attempts = 3 } 
   return { query, stats };
 }
 
-const timeline = after => `timelineItems(itemTypes:[CLOSED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT], first:60${after}) { pageInfo { hasNextPage endCursor } nodes { __typename
+const PAGE = 'pageInfo { hasNextPage endCursor }';
+const PR_REF = 'number mergedAt closedAt baseRefName repository { nameWithOwner }';
+// What an issue or pull request lists page by page. complete() reads the rest.
+const LISTS = {
+  timelineItems: after => `timelineItems(itemTypes:[CLOSED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT], first:60${after}) { ${PAGE} nodes { __typename
   ... on ClosedEvent { createdAt stateReason actor { login __typename } closer { __typename ... on PullRequest { number repository { nameWithOwner } } } }
   ... on ReopenedEvent { createdAt actor { login __typename } }
-  ... on RenamedTitleEvent { createdAt previousTitle } } }`;
-const TIMELINE = timeline('');
-const PR_REF = 'number mergedAt closedAt baseRefName repository { nameWithOwner }';
+  ... on RenamedTitleEvent { createdAt previousTitle } } }`,
+  closedByPullRequestsReferences: after => `closedByPullRequestsReferences(first:20, includeClosedPrs:true${after}) { ${PAGE} nodes { ${PR_REF} } }`,
+  closingIssuesReferences: after => `closingIssuesReferences(first:20${after}) { ${PAGE} nodes { number repository { nameWithOwner } } }`,
+};
 const ISSUE = `number title createdAt updatedAt closedAt stateReason author { login __typename } labels(first:30) { nodes { name } }
-  closedByPullRequestsReferences(first:20, includeClosedPrs:true) { nodes { ${PR_REF} } } ${TIMELINE}`;
+  ${LISTS.closedByPullRequestsReferences('')} ${LISTS.timelineItems('')}`;
 const PULL = `number title updatedAt closedAt mergedAt state baseRefName author { login __typename } mergedBy { login __typename } labels(first:30) { nodes { name } }
-  closingIssuesReferences(first:20) { nodes { number repository { nameWithOwner } } } ${TIMELINE}`;
-const PAGE = 'pageInfo { hasNextPage endCursor }';
+  ${LISTS.closingIssuesReferences('')} ${LISTS.timelineItems('')}`;
 const ISSUES = `issues(first:50, after:$issues, filterBy:{since:$since}, orderBy:{field:UPDATED_AT, direction:ASC}) { ${PAGE} nodes { ${ISSUE} } }`;
 const PULLS = `pullRequests(first:$pulls, after:$pullsAfter, orderBy:{field:UPDATED_AT, direction:DESC}) { ${PAGE} nodes { ${PULL} } }`;
 const RELEASES = `releases(first:100, after:$releases, orderBy:{field:CREATED_AT, direction:DESC}) { ${PAGE} nodes { tagName updatedAt isDraft } }`;
 const FIRST_PAGE = `query($o:String!,$r:String!,$since:DateTime,$issues:String,$pulls:Int!,$pullsAfter:String,$releases:String) {
-  repository(owner:$o, name:$r) { databaseId isPrivate defaultBranchRef { name } ${ISSUES} ${PULLS} ${RELEASES} } }`;
+  repository(owner:$o, name:$r) { defaultBranchRef { name } ${ISSUES} ${PULLS} ${RELEASES} } }`;
 const NEXT_PAGE = {
   issues: `query($o:String!,$r:String!,$since:DateTime,$issues:String) { repository(owner:$o, name:$r) { ${ISSUES} } }`,
   pullRequests: `query($o:String!,$r:String!,$pulls:Int!,$pullsAfter:String) { repository(owner:$o, name:$r) { ${PULLS} } }`,
@@ -107,13 +108,11 @@ async function lookUp(query, base, values, type, field, selection, size) {
  * what those items link to: an issue is in scope because of the pull request
  * that answers it, and a pull request's links can be made from the issue's side.
  */
-export async function fetchChanges(query, { owner, name, id, since }) {
+export async function fetchChanges(query, { owner, name, since }) {
   const base = { o: owner, r: name };
   const vars = { ...base, since, issues: null, pulls: since ? 15 : 50, pullsAfter: null, releases: null };
   const { repository: first } = await query(FIRST_PAGE, vars);
-  // Asked again here because the portfolio listing is minutes old by now, and
-  // the name may already belong to a different repo.
-  if (!first || first.isPrivate !== false || first.databaseId !== id) throw unreadable();
+  if (!first) throw unreadable();
 
   const recent = n => !since || n.updatedAt >= since;
   const rest = async (field, variable, done = () => false) => {
@@ -127,10 +126,10 @@ export async function fetchChanges(query, { owner, name, id, since }) {
     }
     return nodes;
   };
-  const issues = new Map((await rest('issues', 'issues')).map(i => [i.number, i]));
+  const byNumber = async (items, field) => (await complete(query, base, items, field)).map(i => [i.number, i]);
+  const issues = new Map(await byNumber(await rest('issues', 'issues'), 'issue'));
   // Newest change first, so the first page that reaches back to `since` is the last.
-  const pulls = new Map((await rest('pullRequests', 'pullsAfter', nodes => !recent(nodes.at(-1))))
-    .filter(recent).map(p => [p.number, p]));
+  const pulls = new Map(await byNumber((await rest('pullRequests', 'pullsAfter', nodes => !recent(nodes.at(-1)))).filter(recent), 'pullRequest'));
   // Daily: the 100 newest releases. A late edit to an older one is not seen.
   const listed = (await rest('releases', 'releases', () => since !== null)).filter(r => !r.isDraft && recent(r));
 
@@ -141,18 +140,15 @@ export async function fetchChanges(query, { owner, name, id, since }) {
     ...i.closedByPullRequestsReferences.nodes.filter(p => p.mergedAt && here(p)),
     ...i.timelineItems.nodes.map(t => t.closer).filter(c => c?.__typename === 'PullRequest' && here(c)),
   ].map(p => p.number)).filter(n => !pulls.has(n)));
-  for (const p of await lookUp(query, base, [...wantedPulls], 'Int', 'pullRequest(number', PULL, 20)) pulls.set(p.number, p);
+  for (const [n, p] of await byNumber(await lookUp(query, base, [...wantedPulls], 'Int', 'pullRequest(number', PULL, 20), 'pullRequest')) pulls.set(n, p);
   const wantedIssues = new Set([...pulls.values()].filter(p => p.mergedAt)
     .flatMap(p => p.closingIssuesReferences.nodes.filter(here).map(i => i.number)).filter(n => !issues.has(n)));
-  for (const i of await lookUp(query, base, [...wantedIssues], 'Int', 'issue(number', ISSUE, 20)) issues.set(i.number, i);
-
-  await completeTimelines(query, base, issues.values(), 'issue');
-  await completeTimelines(query, base, pulls.values(), 'pullRequest');
+  for (const [n, i] of await byNumber(await lookUp(query, base, [...wantedIssues], 'Int', 'issue(number', ISSUE, 20), 'issue')) issues.set(n, i);
 
   const releases = await lookUp(query, base, listed.map(r => r.tagName), 'String', 'release(tagName',
-    'tagName name description publishedAt author { login __typename }', 25);
+    'databaseId tagName name description publishedAt author { login __typename }', 25);
   const named = new Set(releases.flatMap(r => namedNumbers(r, owner, name)).filter(n => !pulls.has(n) && !issues.has(n)));
-  const refs = await lookUp(query, base, [...named], 'Int', 'pullRequest(number', PR_REF, 50);
+  const refs = await lookUp(query, base, [...named], 'Int', 'pullRequest(number', `${PR_REF} title author { login __typename }`, 50);
 
   return {
     defaultBranch: first.defaultBranchRef?.name ?? null,
@@ -162,24 +158,30 @@ export async function fetchChanges(query, { owner, name, id, since }) {
   };
 }
 
-// The rest of an item's timeline, for the rare one longer than a page.
-async function completeTimelines(query, base, items, field) {
+// Read what is left of these items' lists, for the rare one longer than a page.
+async function complete(query, base, items, field) {
   for (const item of items) {
-    let page = item.timelineItems.pageInfo;
-    while (page?.hasNextPage) {
-      const data = await query(`query($o:String!,$r:String!,$n:Int!,$after:String!) { repository(owner:$o, name:$r) { ${field}(number:$n) { ${timeline(', after:$after')} } } }`,
-        { ...base, n: item.number, after: page.endCursor });
-      const more = data.repository?.[field]?.timelineItems;
-      if (!more) throw unreadable();
-      item.timelineItems.nodes.push(...more.nodes);
-      page = more.pageInfo;
+    for (const [list, select] of Object.entries(LISTS)) {
+      let page = item[list]?.pageInfo;
+      while (page?.hasNextPage) {
+        const data = await query(`query($o:String!,$r:String!,$n:Int!,$after:String!) { repository(owner:$o, name:$r) { ${field}(number:$n) { ${select(', after:$after')} } } }`,
+          { ...base, n: item.number, after: page.endCursor });
+        const more = data.repository?.[field]?.[list];
+        if (!more) throw unreadable();
+        item[list].nodes.push(...more.nodes);
+        page = more.pageInfo;
+      }
     }
   }
+  return items;
 }
 
+// The numbers a release's notes name in this repo. A Markdown link counts for
+// where it goes, not its label: `[#5](…/other/pull/5)` is another repo's #5.
 function namedNumbers(release, owner, name) {
-  const link = `https://github\\.com/${owner}/${name.replace(/\./g, '\\.')}/pull/\\d+`;
-  const found = (release.description ?? '').matchAll(new RegExp(`${ISSUE_REF_PATTERN_SOURCE}|${link}`, 'g'));
+  const text = (release.description ?? '').replace(/\[[^\]]*\]\((https?:[^)\s]+)[^)]*\)/g, ' $1 ');
+  const link = `https://github\\.com/${escapeRegExp(owner)}/${escapeRegExp(name)}/(?:pull|issues)/\\d+`;
+  const found = text.matchAll(new RegExp(`${ISSUE_REF_PATTERN_SOURCE}|${link}`, 'gi'));
   return [...new Set([...found].map(m => Number(/\d+$/.exec(m[0])[0])))].filter(n => n > 0 && n < 2 ** 31);
 }
 
@@ -204,29 +206,29 @@ const typeOf = title => { const m = COMMIT_TYPE.exec(title); return m ? m[1].toL
 const titleAt = (item, ts) => item.timelineItems.nodes
   .find(t => t.__typename === 'RenamedTitleEvent' && t.createdAt > ts)?.previousTitle ?? item.title;
 const hasLabel = (item, name) => item.labels.nodes.some(l => l.name === name);
-// Names the default branches of these repos have had. A merge into anything
-// else is a step inside another pull request, not something shipped.
-const MAIN_LINES = ['main', 'master', 'develop'];
-// A tag as an id: itself where the id's characters allow, otherwise cleaned
-// with a hash, so `pkg/v1` and `pkg-v1` stay two releases.
-const slug = tag => (/^[A-Za-z0-9._+-]{1,100}$/.test(tag) ? tag : `${tag.replace(/[^A-Za-z0-9._+-]/g, '-').slice(0, 80)}-${shortHash(tag)}`);
+// Branches that were a repo's default once. A merge into any other but today's
+// is a step inside another pull request, not something shipped. GitHub keeps no
+// history of this: add a repo's old default here when it changes.
+const FORMER_DEFAULTS = { 'teams-for-linux': ['develop', 'master'], sound3fy: ['master'], yourear: ['master'] };
 const inUrl = tag => encodeURIComponent(tag).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /**
  * The events of one repo's items. In scope: what the portfolio proposed,
  * decided and built. Left out: dependency bumps, the butler's own roadmap
  * pull requests, and other people's issues unless a shipped pull request
- * answers one or the owner declined it. `scrub` takes private names out of a tag.
+ * answers one or the owner declined it. Titles are GitHub's own words: publish()
+ * decides which names may stay.
  */
-export function deriveEvents({ owner, name, key, title, scrub = t => t, changes }) {
+export function deriveEvents({ owner, name, key, changes }) {
   const { issues, pulls, releases, mergedRefs, defaultBranch, here } = changes;
   const web = `https://github.com/${owner}/${name}`;
   const role = user => roleOf(user, owner);
-  const shippedLine = p => Boolean(p.mergedAt) && (p.baseRefName === defaultBranch || MAIN_LINES.includes(p.baseRefName));
+  const shippedLine = p => Boolean(p.mergedAt) && (p.baseRefName === defaultBranch || !!FORMER_DEFAULTS[key]?.includes(p.baseRefName));
+  const recorded = p => !isDependencyBump(p) && !isRoadmapUpdatePr(p);
   const closedAt = p => p.closedAt ?? p.mergedAt;
   const shippedId = p => `${key}#${p.number}@${epochOf(closedAt(p))}`;
   const events = [];
-  const add = (e, answers = []) => events.push(slimEvent({ ...e, repo: key, title: title(e.title), answers }));
+  const add = (e, answers = []) => events.push(slimEvent({ ...e, repo: key, answers }));
 
   // Only links GitHub itself recorded. A plain mention is right in about one
   // case in four (7 of a sample of 30), so mentions are not links.
@@ -268,7 +270,7 @@ export function deriveEvents({ owner, name, key, title, scrub = t => t, changes 
   }
 
   for (const p of pulls) {
-    if (isDependencyBump(p) || isRoadmapUpdatePr(p)) continue;
+    if (!recorded(p)) continue;
     const url = `${web}/pull/${p.number}`;
     const written = by => { const author = role(p.author); return author === by ? undefined : author; };
     // Merged into a side branch, it shipped with the pull request that carried
@@ -294,14 +296,13 @@ export function deriveEvents({ owner, name, key, title, scrub = t => t, changes 
     }
   }
 
-  const merged = new Map(mergedRefs.filter(shippedLine).map(p => [p.number, p]));
+  const merged = new Map(mergedRefs.filter(p => shippedLine(p) && recorded(p)).map(p => [p.number, p]));
   for (const r of releases) {
     if (!r.publishedAt) continue;
     const answers = namedNumbers(r, owner, name).map(n => merged.get(n)).filter(p => p && closedAt(p) <= r.publishedAt).map(shippedId);
-    const plain = scrub(r.tagName) === r.tagName && !findBlockedPattern(r.tagName);
     add({
-      id: `${key}:${plain ? slug(r.tagName) : `release-${epochOf(r.publishedAt)}`}`, ts: r.publishedAt, kind: 'released', title: r.name || r.tagName,
-      url: plain ? `${web}/releases/tag/${inUrl(r.tagName)}` : `${web}/releases`, by: role(r.author),
+      id: `${key}:release-${r.databaseId}`, ts: r.publishedAt, kind: 'released', title: r.name || r.tagName,
+      url: `${web}/releases/tag/${inUrl(r.tagName)}`, by: role(r.author),
     }, answers);
   }
   // Two events of one kind on one item in the same second share an id; the first stands.
@@ -326,7 +327,7 @@ const adrStatus = text => /^\*{0,2}Status:?\*{0,2}:?\s*\**([A-Za-z]+)/m.exec(tex
  * brought in by a merge commit long after it was written can be older than the
  * daily position, and then only a backfill finds it.
  */
-export async function adrEvents(query, { owner, name, key, title, since }) {
+export async function adrEvents(query, { owner, name, key, since }) {
   const events = [];
   const seen = [];
   let after = null;
@@ -347,7 +348,7 @@ export async function adrEvents(query, { owner, name, key, title, since }) {
         const kind = status === 'proposed' ? 'proposed' : status === 'rejected' ? 'declined' : 'decided';
         const tracked = /Tracking issue: #(\d+)/.exec(text);
         events.push(slimEvent({
-          id: old ? `${id}@${epochOf(ts)}` : id, ts, repo: key, kind, title: title(/^# (.+)$/m.exec(text)?.[1] ?? path),
+          id: old ? `${id}@${epochOf(ts)}` : id, ts, repo: key, kind, title: /^# (.+)$/m.exec(text)?.[1] ?? path,
           url: `https://github.com/${owner}/${name}/blob/${branch.name}/${path}`, by: 'owner', reason: kind === 'decided' ? 'accepted' : undefined,
           answers: [...(old ? [id] : []), ...(tracked ? [`${key}#${tracked[1]}`] : [])],
         }));
@@ -368,10 +369,8 @@ export async function adrEvents(query, { owner, name, key, title, since }) {
  * @returns {Promise<{ results: {id:number,key:string,events:object[],through:string}[], unread: string[], refused: number }>}
  *   `unread` holds one status or error code per repo that could not be read.
  */
-export async function collectRecord(query, { owner, host, repos, state, publicNames, privateNames, deadline = Infinity, now = () => Date.now() }) {
+export async function collectRecord(query, { owner, host, repos, state, deadline = Infinity, now = () => Date.now() }) {
   const { keys, refused } = recordKeys(state, repos);
-  const scrub = makeScrubber({ owner, publicNames, privateNames });
-  const title = text => cleanTitle(scrub(text)) || '[untitled]';
   const results = [];
   const unread = [];
   const positionOf = r => state?.repos?.[r.id]?.through ?? null;
@@ -385,11 +384,11 @@ export async function collectRecord(query, { owner, host, repos, state, publicNa
     const since = position && isoSeconds(Date.parse(position) - OVERLAP_MS);
     const started = isoSeconds(now());
     try {
-      const changes = await fetchChanges(ask, { owner, name, id, since });
-      const events = deriveEvents({ owner, name, key, title, scrub, changes });
+      const changes = await fetchChanges(ask, { owner, name, since });
+      const events = deriveEvents({ owner, name, key, changes });
       const { seen } = changes;
       if (name === host) {
-        const adrs = await adrEvents(ask, { owner, name, key, title, since });
+        const adrs = await adrEvents(ask, { owner, name, key, since });
         events.push(...adrs.events);
         seen.push(...adrs.seen);
       }
@@ -405,111 +404,56 @@ export async function collectRecord(query, { owner, host, repos, state, publicNa
   return { results, unread, refused };
 }
 
-/** The portfolio as the record needs it, from what OBSERVE found. */
-export function recordPortfolio(portfolio) {
-  return {
-    repos: eligibleRepos(portfolio.repos),
-    publicNames: portfolio.repos.filter(r => !r.private).map(r => r.name),
-    privateRepos: portfolio.privateRepos ?? [],
-  };
-}
-
-// The ids of these repos that are public this second, under the same name.
-async function publicNow(query, owner, repos) {
-  const names = repos.map((_, n) => `$n${n}:String!`).join(',');
-  const aliases = repos.map((_, n) => `a${n}: repository(owner:$o, name:$n${n}) { databaseId isPrivate }`).join('\n');
-  const data = await query(`query($o:String!,${names}) { ${aliases} }`, { o: owner, ...Object.fromEntries(repos.map((r, n) => [`n${n}`, r.name])) });
-  return new Set(repos.filter((r, n) => data[`a${n}`]?.isPrivate === false && data[`a${n}`].databaseId === r.id).map(r => r.id));
-}
-
-/**
- * Write what was collected, then move the position of every repo whose events
- * all landed. In that order: a run that dies in between is read again. Before
- * anything of a repo is written it is checked once more to be public, since
- * collecting takes minutes, and given its state entry, without which it could
- * never be withdrawn.
- * `repos`: id and current name; `keys`: id to the name it is recorded under.
- * @returns {Promise<object>} appendRecord's result, plus `held`: repos to read
- *   again; `blocked`: why nothing of some repos was written, one code each.
- */
-export async function saveCollected(store, { query, owner, repos, keys, results, extra = [], ...options }) {
-  const events = [...results.flatMap(r => r.events), ...extra];
-  const named = new Set(events.map(e => e.repo));
-  const writing = repos.filter(r => named.has(keys.get(r.id)));
-  let allowed = new Set();
-  const blocked = [];
-  if (writing.length) {
-    try {
-      const open = await publicNow(query, owner, writing);
-      const reg = await registerRepos(store, writing.filter(r => open.has(r.id)).map(r => [r.id, keys.get(r.id)]), options);
-      allowed = reg.held;
-      for (const r of writing) if (!allowed.has(keys.get(r.id))) blocked.push(!open.has(r.id) ? 'NOT_PUBLIC' : reg.ok ? 'WITHDRAWN' : `STATE_${reg.reason}`);
-    } catch (err) {
-      blocked.push(...writing.map(() => codeOf(err)));
-    }
-  }
-  const appended = await appendRecord(store, events.filter(e => allowed.has(e.repo)), { owner, repos: allowed, ...options });
-  const landed = results.filter(r => r.events.every(e => allowed.has(e.repo) && !appended.failed.has(e.ts.slice(0, 7))));
-  const state = await advanceRecordState(store, landed, options);
-  return { ...appended, held: results.length - landed.length, blocked, stateSaved: state.ok };
-}
-
-const codeOf = err => String(err.status ?? err.code ?? err.name);
 /** `403 x2, OUT_OF_TIME x1`: what stopped repos, for a public log. */
 export const tally = codes => [...new Set(codes)].map(c => `${c} x${codes.filter(x => x === c).length}`).join(', ');
 
+/** The client both pipeline steps ask GitHub with; it never logs a name. */
+export const recordClient = context => context.gh ?? createClient(context.token, { redactPaths: true, maxRateLimitWaitSec: 30 });
+
+/** What a log line may say of publish()'s result besides counts of events. */
+export function logTrouble({ invalid, failed, blocked, held, stateSaved }) {
+  if (invalid.length) console.warn(`Record: ${invalid.length} invalid event(s) not stored (${tally(invalid)}).`);
+  if (failed.size) console.warn(`Record: ${failed.size} month(s) not written (${tally([...failed.values()])}).`);
+  if (blocked.length) console.warn(`Record: nothing written for ${blocked.length} repo(s) (${tally(blocked)}).`);
+  if (held) console.warn(`Record: ${held} repo(s) will be read again.`);
+  else if (!stateSaved) console.warn('Record: position not saved; the next run reads the same changes again.');
+}
+
 /**
- * Pipeline step, before UPDATE. Never throws, and logs counts only: a failure
- * here must cost the phase it runs in nothing. Does nothing until the backfill
- * has started the record, which is the owner's decision.
+ * Pipeline step, before UPDATE. Never throws: a failure here must cost the
+ * phase it runs in nothing. Does nothing until the backfill has started the
+ * record, which is the owner's decision.
  */
-export async function runRecord(context, { wait } = {}) {
-  const { owner, repo: host, token, store, portfolio, dryRun } = context;
+export async function runRecord(context, { wait, now } = {}) {
+  const { owner, repo: host, store, portfolio, dryRun } = context;
   try {
     if (!store?.readJSONForUpdate || !portfolio?.repos) return null;
-    if (!portfolio.privateReposKnown) {
-      console.log('Record: this token cannot list private repos, so titles cannot be checked for their names; skipped.');
+    const { state, problem } = await readyState(store, portfolio);
+    if (problem) {
+      console.warn(`Record: ${problem}; nothing read or written this run.`);
       return null;
     }
-    const { readable, state, reason } = await readRecordState(store);
-    if (!readable) {
-      console.warn(`Record: state ${reason}; nothing read or written this run.`);
-      return null;
-    }
-    if (!state) {
-      console.log('Record: not started (scripts/record-backfill.js starts it).');
-      return null;
-    }
-    const { repos, publicNames, privateRepos } = recordPortfolio(portfolio);
-
-    for (const r of privateRepos.filter(p => state.repos[p.id]?.name)) {
-      const res = await withdrawRepo(store, { owner, id: r.id, key: state.repos[r.id].name, names: [r.name], publicNames, dryRun, wait });
-      console.log(`Record: a repo is no longer public; ${res.removed} event(s) ${dryRun ? 'would be ' : ''}withdrawn from ${res.files} file(s)${res.ok ? '' : `, unfinished (${res.reason})`}.`);
+    for (const res of await settleWithdrawals(store, { owner, state, portfolio, dryRun, wait, now })) {
+      console.log(`Record: withdrawing a repo; ${res.removed} event(s) ${dryRun ? 'would be ' : ''}removed from ${res.files} file(s)${res.ok ? '' : `, unfinished (${res.reason})`}.`);
     }
 
-    const listed = new Set([...portfolio.repos, ...privateRepos].map(r => String(r.id)));
+    const listed = new Set([...portfolio.repos, ...(portfolio.privateRepos ?? [])].map(r => String(r.id)));
     const missing = Object.keys(state.repos).filter(id => state.repos[id].name && !listed.has(id)).length;
     // Absence is no proof of being private, so nothing is withdrawn for it.
     if (missing) console.warn(`Record: ${missing} recorded repo(s) are not in this token's listing; hidden from readers, kept in the files.`);
 
-    const gh = context.gh ?? createClient(token, { redactPaths: true, maxRateLimitWaitSec: 30 });
+    const repos = eligibleRepos(portfolio.repos);
+    const gh = recordClient(context);
     const deadline = Date.now() + DAILY_BUDGET_MS;
     const { query, stats } = graphql(gh, { wait, deadline });
-    const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state, publicNames, privateNames: privateRepos.map(r => r.name), deadline });
-    const problems = `${unread.length ? `, ${unread.length} repo(s) unread` : ''}${refused ? `, ${refused} repo(s) refused (name already recorded for another)` : ''}`;
+    const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state, deadline });
     if (unread.length) {
       console.warn(`Record: ${unread.length} of ${results.length + unread.length} repo(s) could not be read (${tally(unread)}).${results.length ? '' : ' Nothing was read at all: check what this token may read.'}`);
     }
-    if (dryRun) {
-      console.log(`Record: dry run, ${results.reduce((n, r) => n + r.events.length, 0)} event(s) derived from ${results.length} repo(s) in ${stats.requests} request(s)${problems}.`);
-      return { results, unread, refused, requests: stats.requests };
-    }
     // Writing gets its own few minutes: what was read should not be thrown away.
-    const saved = await saveCollected(store, { query: graphql(gh, { wait }).query, owner, repos, keys: recordKeys(state, repos).keys, results, wait });
-    console.log(`Record: ${saved.added} new event(s), ${saved.amended} amended, from ${results.length} repo(s) in ${stats.requests} request(s)${problems}${invalidNote(saved)}.`);
-    if (saved.failed.size) console.warn(`Record: ${saved.failed.size} month(s) not written (${[...new Set(saved.failed.values())].join(', ')}); ${saved.held} repo(s) will be read again.`);
-    if (saved.blocked.length) console.warn(`Record: nothing written for ${saved.blocked.length} repo(s) (${tally(saved.blocked)}).`);
-    if (!saved.stateSaved) console.warn('Record: position not saved; the next run reads the same changes again.');
+    const saved = await publish(store, { query: graphql(gh, { wait }).query, owner, portfolio, results, register: repos, dryRun, wait });
+    console.log(`Record: ${dryRun ? `dry run, ${saved.events.length} event(s) derived` : `${saved.added} new event(s), ${saved.amended} amended`}, from ${results.length} repo(s) in ${stats.requests} request(s)${refused ? `, ${refused} repo(s) refused (name already recorded for another)` : ''}.`);
+    logTrouble(saved);
     return { ...saved, unread, refused, requests: stats.requests };
   } catch (err) {
     console.error(`Record failed: ${err.status ?? err.name}`);

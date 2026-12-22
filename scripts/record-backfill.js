@@ -86,7 +86,7 @@ try {
   if (opts.withdraw) {
     const res = await runWithdraw({ store, owner, name: opts.withdraw, portfolio, apply: opts.apply });
     say(`${res.removed} event(s) in ${res.files} file(s) ${opts.apply ? 'withdrawn' : 'would be withdrawn (add --apply)'}.${res.ok ? '' : ` Not finished: ${res.reason}.`}`);
-    if (opts.apply) say('The data branch\'s git history still holds them.');
+    if (opts.apply) say('A later pipeline run checks once more and then drops its name from the state file. The data branch\'s git history still holds everything.');
     if (!res.ok) process.exitCode = 1;
   } else if (opts.restore) {
     const res = await runRestore({ store, name: opts.restore, portfolio, apply: opts.apply });
@@ -99,7 +99,7 @@ try {
     });
     const res = await runBackfill({ gh, store, owner, host, portfolio, rows, apply: opts.apply, fromScratch: opts.fromScratch });
     for (const r of res.repos) say(`${r.name}: ${r.events} event(s)`);
-    say(`${res.derived} event(s) derived, ${res.ideas} of them about ideas, in ${res.requests} GraphQL request(s).`);
+    say(`${res.events.length} event(s) derived, ${res.ideas} of them about ideas, in ${res.requests} GraphQL request(s).`);
     if (opts.out) {
       mkdirSync(opts.out, { recursive: true });
       const { events } = mergeEvents([], res.events);
@@ -111,15 +111,15 @@ try {
     if (res.applied) {
       say(`${res.added} added and ${res.amended} amended in ${res.written.length} month(s).`);
       if (res.failed.size) say(`Not written: ${[...res.failed].map(([m, why]) => `${m} (${why})`).join(', ')}. Run it again.`);
-      if (res.blocked.length) say(`Nothing written for ${res.blocked.length} repo(s) (${tally(res.blocked)}). Run it again.`);
       if (!res.stateSaved) say('The position was not saved. Run it again.');
     } else {
       say('Dry run: nothing was written to GitHub. Add --apply to write.');
     }
-    if (res.invalid) say(`${res.invalid} event(s) failed validation and are left out (${[...new Set(res.invalidKinds)].join(', ')}).`);
+    if (res.invalid.length) say(`${res.invalid.length} event(s) failed validation and are left out (${tally(res.invalid)}).`);
+    if (res.blocked.length) say(`Nothing ${res.applied ? '' : 'would be '}written for ${res.blocked.length} repo(s) (${tally(res.blocked)}). Run it again.`);
     if (res.refused) say(`${res.refused} repo(s) refused: their name is recorded for another repo.`);
     if (res.unread.length) say(`${res.unread.length} repo(s) could not be read (${tally(res.unread)}). Run it again.`);
-    if (res.invalid || res.refused || res.unread.length || res.failed?.size || res.blocked?.length || res.stateSaved === false) process.exitCode = 1;
+    if (res.invalid.length || res.refused || res.unread.length || res.failed.size || res.blocked.length || !res.stateSaved) process.exitCode = 1;
   }
 } catch (err) {
   process.stderr.write(`Error: ${err.message}\n`);
