@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// record-backfill.js — start the butler's record from GitHub's history, repair
+// it, or take a repo out of it. The owner runs it; the daily pipeline keeps the
+// record going from there and does nothing until this has run once.
+//
+// Usage:
+//   node scripts/record-backfill.js [--verdicts FILE] [--from-scratch] [--out DIR] [--apply]
+//   node scripts/record-backfill.js withdraw <repo> [--apply]
+//
+// Writes nothing to GitHub without --apply. Safe to stop, and to run again:
+// what is already recorded is left as it is. --from-scratch derives all of
+// history again and adds what is missing. --verdicts is a list of idea verdicts
+// rescued from old Actions logs. --out saves the derived events to DIR, one
+// file per month, to look at first.
+//
+// Approved and watched ideas come from the history of the data branch in this
+// checkout, so fetch it first:  git fetch origin repo-butler-data
+//
+// Uses GH_TOKEN or GITHUB_TOKEN, else `gh auth token`; it must be the owner's
+// own token. REPO_BUTLER_REPO (owner/name) names the butler's repo.
+//
+// Exit: 0 done, 1 something was left out or not written, 2 on a usage error.
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createClient } from '../src/github.js';
+import { mergeEvents } from '../src/record.js';
+import { fileHistory, ideaRows, ownerPortfolio, runBackfill, runWithdraw } from '../src/record-backfill.js';
+import { createStore } from '../src/store.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DATA_REF = 'origin/repo-butler-data';
+const say = line => process.stdout.write(`${line}\n`);
+
+function usage(message) {
+  process.stderr.write(`Error: ${message}\nUsage:\n  node scripts/record-backfill.js [--verdicts FILE] [--from-scratch] [--out DIR] [--apply]\n  node scripts/record-backfill.js withdraw <repo> [--apply]\n`);
+  process.exit(2);
+}
+
+const opts = { apply: false, fromScratch: false, verdicts: null, out: null, withdraw: null };
+const args = process.argv.slice(2);
+while (args.length) {
+  const arg = args.shift();
+  if (arg === '--apply') opts.apply = true;
+  else if (arg === '--from-scratch') opts.fromScratch = true;
+  else if (arg === '--verdicts') opts.verdicts = args.shift() ?? usage('--verdicts needs a file');
+  else if (arg === '--out') opts.out = args.shift() ?? usage('--out needs a directory');
+  else if (arg === 'withdraw') opts.withdraw = args.shift() ?? usage('withdraw needs a repo name');
+  else usage(`unknown argument: ${arg}`);
+}
+
+const [owner, host] = (process.env.REPO_BUTLER_REPO || 'IsmaelMartinez/repo-butler').split('/');
+if (!owner || !host) usage('REPO_BUTLER_REPO must be owner/name');
+const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
+  || execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+
+function history(file) {
+  try {
+    return fileHistory(ROOT, DATA_REF, `snapshots/${file}`);
+  } catch {
+    process.stderr.write(`Warning: ${DATA_REF} is not in this checkout, so past verdicts in ${file} are left out. Run: git fetch origin repo-butler-data\n`);
+    process.exitCode = 1;
+    return [];
+  }
+}
+
+try {
+  const gh = createClient(token, { redactPaths: true });
+  const store = createStore({ owner, repo: host, token });
+  const portfolio = await ownerPortfolio(gh, owner);
+
+  if (opts.withdraw) {
+    const res = await runWithdraw({ store, owner, name: opts.withdraw, portfolio, apply: opts.apply });
+    say(`${res.removed} event(s) in ${res.files} file(s) ${opts.apply ? 'withdrawn' : 'would be withdrawn (add --apply)'}.${res.ok ? '' : ` Not finished: ${res.reason}.`}`);
+    if (opts.apply) say('The data branch\'s git history still holds them.');
+    if (!res.ok) process.exitCode = 1;
+  } else {
+    const rows = ideaRows({
+      soak: history('propose-soak.json'), watchlist: history('watchlist.json'),
+      rescued: opts.verdicts ? JSON.parse(readFileSync(opts.verdicts, 'utf8')) : [],
+    });
+    const res = await runBackfill({ gh, store, owner, host, portfolio, rows, apply: opts.apply, fromScratch: opts.fromScratch });
+    for (const r of res.repos) say(`${r.name}: ${r.events} event(s)`);
+    say(`${res.derived} event(s) derived, ${res.ideas} of them about ideas, in ${res.requests} GraphQL request(s).`);
+    if (opts.out) {
+      mkdirSync(opts.out, { recursive: true });
+      const { events } = mergeEvents([], res.events);
+      for (const month of new Set(events.map(e => e.ts.slice(0, 7)))) {
+        writeFileSync(join(opts.out, `record-${month}.json`), JSON.stringify({ schema_version: 'v1', month, events: events.filter(e => e.ts.startsWith(month)) }, null, 2));
+      }
+      say(`Saved to ${opts.out}.`);
+    }
+    if (res.applied) {
+      say(`${res.added} added and ${res.amended} amended in ${res.written.length} month(s).`);
+      if (res.failed.size) say(`Not written: ${[...res.failed].map(([m, why]) => `${m} (${why})`).join(', ')}. Run it again.`);
+      if (!res.stateSaved) say('The position was not saved. Run it again.');
+    } else {
+      say('Dry run: nothing was written to GitHub. Add --apply to write.');
+    }
+    if (res.invalid) say(`${res.invalid} event(s) failed validation and are left out.`);
+    if (res.refused) say(`${res.refused} repo(s) refused: their name is recorded for another repo.`);
+    if (res.unread.length) say(`${res.unread.length} repo(s) could not be read (${res.unread.join(', ')}). Run it again.`);
+    if (res.invalid || res.refused || res.unread.length || res.failed?.size || res.stateSaved === false) process.exitCode = 1;
+  }
+} catch (err) {
+  process.stderr.write(`Error: ${err.message}\n`);
+  process.exitCode = 1;
+}
