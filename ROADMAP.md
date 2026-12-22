@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-22
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -72,6 +72,22 @@ Security review hardening shipped 2026-11-22 (PR #515). Addresses validator bypa
 Release advisor replaces the release-pending detector shipped 2026-12-02 (PR #514). Upgrades the governance and internal agent mechanics, enhancing how the agent evaluates release readiness in alignment with its continuous roadmap planning mandate.
 
 Routing table, shared track record, and per-cause work orders shipped 2026-12-03 (PR #518). Implements Phase 3 of ADR-016, advancing the factory routing capabilities for the agent's internal mechanics and owner-move handling.
+
+Update mechanism hardening and unrecorded feature re-offering shipped 2026-12-21 (PR #541). Protects open roadmap PRs from being overwritten by main and ensures unrecorded features are properly re-offered.
+
+Read-only drift check against the workstation manifest shipped 2026-12-21 (PR #542). Advances phase 2 of the workstation feature set by safely verifying local manifest alignment.
+
+Manifest schema, committed public manifest and loader shipped 2026-12-09 (PR #524). Implements ADR-017, establishing the foundation for workstation manifest structures and public loaders.
+
+Strict Content-Security-Policy support for generated HTML reports shipped 2026-12-09 (PR #526). Hardens report deployment safety and aligns dashboard outputs with strict CSP constraints.
+
+Render-api facade for the private view shipped 2026-12-09 (PR #527). Implements ADR-018 to structure the rendering interface for private repository views.
+
+Local owner-only render of private repos shipped 2026-12-09 (PR #529). Implements ADR-018 Option A, enabling secure local rendering of private repository dashboards.
+
+Illustrated anime-style comic strip with acting, sprite-library household rendering, and Haggis integration shipped across 2026-12-11 and 2026-12-13 (PRs #536, #537, #539). Enhances visual storytelling features for the project.
+
+Portfolio cockpit for herdr with analysed alerts shipped 2026-12-13 (PR #534). Integrates specialized observation and alert analysis capabilities tailored for herdr.
 
 ---
 
