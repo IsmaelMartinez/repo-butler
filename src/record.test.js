@@ -496,7 +496,9 @@ describe('withdrawing', () => {
       await withdraw({ by: 'owner' });
       return undefined;
     } });
-    await put(store, [lib(50, '2026-12-20T00:00:00Z'), event(51, { ts: '2026-12-20T00:00:00Z', title: 'After new-lib' })]);
+    await put(store, [lib(50, '2026-12-20T00:00:00Z'), event(51, { ts: '2026-12-20T00:00:00Z', title: 'After new-lib' })],
+      { results: [{ id: 4, key: 'old-lib', through: '2026-12-20T00:00:00Z', events: [] }] });
+    assert.equal(held().withdrawn, 'owner', 'moving the position must not undo the marker');
     assert.deepEqual(gh.ids().filter(id => id.startsWith('old-lib')), []);
     assert.equal(gh.recorded().find(e => e.id === 'app#51').title, 'After [other-repo]');
   });
