@@ -579,7 +579,13 @@ export async function getAutomatedSecurityFixesState(gh, owner, repo) {
 // partial answer and throws — absence must not be inferred from an API that
 // did not say so. Deliberately separate from getFileContent, whose
 // null-on-anything contract several callers rely on to fail closed.
-export async function getLargeFileContent(gh, owner, repo, filePath, { ref } = {}) {
+export async function getLargeFileContent(gh, owner, repo, filePath, options) {
+  return (await getLargeFile(gh, owner, repo, filePath, options))?.text ?? null;
+}
+
+// The same read with the blob sha it was made at, for a caller that writes the
+// file back only if nobody else has.
+export async function getLargeFile(gh, owner, repo, filePath, { ref } = {}) {
   let data;
   try {
     data = await gh.request(`/repos/${owner}/${repo}/contents/${filePath}`, ref ? { params: { ref } } : undefined);
@@ -588,7 +594,7 @@ export async function getLargeFileContent(gh, owner, repo, filePath, { ref } = {
     throw err;
   }
   if (typeof data?.content === 'string' && data.content.length > 0) {
-    return Buffer.from(data.content, 'base64').toString('utf-8');
+    return { text: Buffer.from(data.content, 'base64').toString('utf-8'), sha: data.sha };
   }
   if (typeof data?.sha !== 'string' || data.sha === '') {
     throw new Error(`contents response for ${filePath} carried neither content nor a blob sha`);
@@ -597,7 +603,7 @@ export async function getLargeFileContent(gh, owner, repo, filePath, { ref } = {
   if (typeof blob?.content !== 'string') {
     throw new Error(`blob ${data.sha.slice(0, 8)} for ${filePath} carried no content`);
   }
-  return Buffer.from(blob.content, 'base64').toString('utf-8');
+  return { text: Buffer.from(blob.content, 'base64').toString('utf-8'), sha: data.sha };
 }
 
 // Paginate /repos/{owner}/{repo}/issues and filter out PRs (which the GitHub
