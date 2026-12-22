@@ -26,7 +26,7 @@
     "type": "open-vulnerability",
     "repo": "teams-for-linux",
     "critical": 0,
-    "high": 1,
+    "high": 3,
     "secretScanning": 0,
     "sources": [
       "dependabot"
@@ -35,13 +35,13 @@
     "priority": "medium",
     "autofixEnabled": true,
     "fixInFlight": false,
-    "unaddressedAlerts": 1,
+    "unaddressedAlerts": 3,
     "unpatchedAlerts": 0,
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
       "intent": "Remediate open security alerts in teams-for-linux",
-      "rationale": "0 critical / 1 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 1 alert(s).",
+      "rationale": "0 critical / 3 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 3 alert(s).",
       "acceptanceCriteria": [
         "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
       ],
