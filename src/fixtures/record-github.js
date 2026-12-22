@@ -44,11 +44,20 @@ export function fakeGitHub(repos = {}) {
   const log = [];
   const faults = [];
   const counts = { commits: 0 };
+  const asked = [];
   const fake = { files, log, faults, counts, repos };
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   fake.json = json;
 
   function graphql({ query, variables: v }) {
+    if (v.n0 !== undefined) {
+      // The last look before a write: one alias per repo.
+      const found = {};
+      for (const [name, n] of Object.entries(v)) {
+        if (/^n\d+$/.test(name)) found[`a${name.slice(1)}`] = repos[n] ? { databaseId: repos[n].id, isPrivate: repos[n].isPrivate ?? false } : null;
+      }
+      return { data: found, ...(Object.values(found).includes(null) ? { errors: [{ type: 'NOT_FOUND' }] } : {}) };
+    }
     const repo = repos[v.r];
     if (!repo) return { data: { repository: null }, errors: [{ type: 'NOT_FOUND' }] };
     const all = { issue: repo.issues ?? [], pullRequest: repo.pulls ?? [], release: repo.releases ?? [] };
@@ -64,6 +73,11 @@ export function fakeGitHub(repos = {}) {
         releases: page(all.release),
       } } };
     }
+    if (v.after !== undefined && v.n !== undefined) {
+      const item = [...all.issue, ...all.pullRequest].find(i => i.number === v.n);
+      const field = /(\w+)\(number:\$n\)/.exec(query)[1];
+      return { data: { repository: { [field]: { timelineItems: item.timelinePages[v.after] } } } };
+    }
     const found = {};
     const errors = [];
     for (const [, alias, field, arg, variable] of query.matchAll(/(a\d+): (\w+)\((\w+):\$(v\d+)\)/g)) {
@@ -76,6 +90,10 @@ export function fakeGitHub(repos = {}) {
   function route(method, path, body) {
     if (path === 'graphql') return json(200, graphql(body));
     if (path.startsWith('branches/')) return json(200, {});
+    if (path.startsWith('git/blobs/')) {
+      const text = [...files.values()].find(t => shaOf(t) === path.slice('git/blobs/'.length));
+      return text === undefined ? json(404, {}) : json(200, { encoding: 'base64', content: Buffer.from(text).toString('base64') });
+    }
     const p = path.replace(/^contents\/?/, '');
     const held = files.get(p);
     if (method === 'GET') {
@@ -98,6 +116,7 @@ export function fakeGitHub(repos = {}) {
     const path = decodeURIComponent(new URL(url).pathname.replace(/^\/repos\/[^/]+\/[^/]+\//, '').replace(/^\//, ''));
     const body = init.body ? JSON.parse(init.body) : undefined;
     log.push(`${method} ${path}`);
+    if (path === 'graphql' && body.variables.r) asked.push(body.variables.r);
     const fault = faults.find(f => f.when({ method, path, body }));
     if (fault) {
       if (!fault.sticky) faults.splice(faults.indexOf(fault), 1);
@@ -113,10 +132,13 @@ export function fakeGitHub(repos = {}) {
   fake.write = (path, value) => files.set(path, JSON.stringify(value, null, 2));
   /** Every event on the branch, whatever month it is in. */
   fake.recorded = () => [...files.keys()].filter(k => /record-\d{4}-\d{2}\.json$/.test(k)).sort().flatMap(k => fake.read(k).events);
+  /** The repos asked about, one per GraphQL request. */
+  fake.asked = () => asked;
   fake.ids = () => fake.recorded().map(e => e.id).sort();
   return fake;
 }
 
 export const onPut = path => ({ method, path: p }) => method === 'PUT' && p === `contents/${path}`;
 export const onGet = path => ({ method, path: p }) => method === 'GET' && p === `contents/${path}`;
+export const onRecheck = ({ path, body }) => path === 'graphql' && body.variables.n0 !== undefined;
 export const onRepo = name => ({ path, body }) => path === 'graphql' && body.variables.r === name;

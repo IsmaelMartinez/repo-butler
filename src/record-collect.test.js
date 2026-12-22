@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { RECORD_STATE_PATH, pathOf } from './record.js';
 import { graphql, roleOf, runRecord } from './record-collect.js';
-import { HOST, OWNER, closed, fakeGitHub, issue, onGet, onPut, onRepo, pull, release, renamed, reopened } from './fixtures/record-github.js';
+import { HOST, OWNER, closed, fakeGitHub, issue, onGet, onPut, onRecheck, onRepo, pull, release, renamed, reopened } from './fixtures/record-github.js';
 
 const wait = async () => {};
 const START = '2026-03-01T00:00:00Z';
@@ -84,7 +84,44 @@ describe('what the collector derives', () => {
       closed('2026-03-01T10:00:00Z'), reopened('2026-03-01T11:00:00Z'), closed('2026-03-02T10:00:01Z'),
     ] })] } });
     await gh.run();
-    assert.deepEqual(gh.recorded().map(e => [e.kind, e.reason]), [['declined', 'governance-declined'], ['shipped', undefined]]);
+    assert.deepEqual(gh.recorded().map(e => [e.kind, e.reason]), [['declined', 'unmerged'], ['shipped', undefined]]);
+  });
+
+  it('lets governance-declined speak for the last close only, and calls that one declined', async () => {
+    const timeline = [closed('2026-03-02T10:00:00Z'), reopened('2026-03-03T10:00:00Z'), closed('2026-03-04T10:00:00Z')];
+    const gh = setUp({ app: { id: 1, issues: [issue(1, { labels: ['governance-declined'], timeline })], pulls: [
+      pull(2, { mergedAt: null, labels: ['governance-declined'], timeline }),
+      // Merged, with no close event of its own recorded.
+      pull(3, { mergedAt: '2026-03-05T10:00:00Z', labels: ['governance-declined'], timeline: timeline.slice(0, 2) }),
+    ] } });
+    await gh.run();
+    const verdicts = n => gh.recorded().filter(e => e.id.startsWith(`app#${n}@`) && e.kind !== 'reopened').map(e => [e.kind, e.reason]);
+    assert.deepEqual(verdicts(1), [['decided', 'completed'], ['declined', 'governance-declined']]);
+    assert.deepEqual(verdicts(2), [['declined', 'unmerged'], ['declined', 'governance-declined']]);
+    assert.deepEqual(verdicts(3), [['declined', 'unmerged'], ['shipped', undefined]]);
+  });
+
+  it('keeps every release: odd tags get their own id and a safe address', async () => {
+    const day = n => `2026-03-0${n}T10:00:00Z`;
+    const gh = setUp({ app: { id: 1, releases: [release('pkg/v1', day(3)), release('pkg-v1', day(4)), release("it's(v1)", day(5)), release('v'.repeat(150), day(6)), release('secret-thing-v1', day(7))] } });
+    const res = await gh.run({ portfolio: { privateRepos: [{ id: 9, name: 'secret-thing', private: true }] } });
+    assert.deepEqual([res.invalid, res.added, new Set(gh.ids()).size], [0, 5, 5]);
+    assert.ok(gh.ids().includes('app:pkg-v1'));
+    assert.ok(gh.recorded().some(e => e.url.endsWith('/releases/tag/pkg%2Fv1')));
+    const hidden = gh.recorded().find(e => e.ts === day(7));
+    assert.deepEqual([hidden.id, hidden.title, hidden.url], [`app:release-${epoch(day(7))}`, '[other-repo]-v1', `https://github.com/${OWNER}/app/releases`]);
+  });
+
+  it('reads past a linked item it may not see, and the rest of a long timeline', async () => {
+    const long = issue(1, { answeredBy: [null], timeline: [closed('2026-03-02T10:00:00Z')] });
+    long.timelineItems.pageInfo = { hasNextPage: true, endCursor: 'c1' };
+    long.timelinePages = {
+      c1: { pageInfo: { hasNextPage: true, endCursor: 'c2' }, nodes: [reopened('2026-03-03T10:00:00Z')] },
+      c2: { pageInfo: { hasNextPage: false }, nodes: [closed('2026-03-04T10:00:00Z')] },
+    };
+    const gh = setUp({ app: { id: 1, issues: [long] } });
+    assert.deepEqual((await gh.run()).unread, []);
+    assert.deepEqual(gh.recorded().map(e => e.kind), ['proposed', 'decided', 'reopened', 'decided']);
   });
 
   it('records an ADR when it appears and when its status changes, not when its text does', async () => {
@@ -198,7 +235,39 @@ describe('when something fails', () => {
     const gh = setUp(two());
     const half = { databaseId: 1, isPrivate: false, issues: { pageInfo: {}, nodes: [] }, pullRequests: { pageInfo: {}, nodes: [] }, releases: { pageInfo: {}, nodes: [] } };
     gh.faults.push({ sticky: true, when: onRepo('app'), answer: () => gh.json(200, { data: { repository: half }, errors: [{ type: 'INTERNAL' }] }) });
-    assert.deepEqual((await gh.run()).unread, ['GRAPHQL_ERRORS']);
+    assert.deepEqual((await gh.run()).unread, ['GRAPHQL_INTERNAL']);
+  });
+
+  it('says loudly, with the reason, when the token may not read', async () => {
+    const gh = setUp(two());
+    gh.faults.push({ sticky: true, when: ({ path }) => path === 'graphql', answer: () => gh.json(200, { data: { repository: null }, errors: [{ type: 'FORBIDDEN', message: 'app secrets' }] }) });
+    await gh.run();
+    assert.match(logs.join('\n'), /2 of 2 repo\(s\) could not be read \(GRAPHQL_FORBIDDEN x2\)\. Nothing was read at all/);
+    assert.doesNotMatch(logs.join('\n'), /app secrets/);
+  });
+
+  it('one slow repo does not stop the others, and the oldest position goes first', async () => {
+    const repos = { slow: { id: 1, issues: [issue(1)] }, app: { id: 2, issues: [issue(1)] }, lib: { id: 3, issues: [issue(1)] } };
+    const gh = setUp(repos);
+    const state = gh.read(RECORD_STATE_PATH);
+    state.repos[1].through = '2026-02-01T00:00:00Z';
+    state.repos[3].through = '2026-02-02T00:00:00Z';
+    gh.write(RECORD_STATE_PATH, state);
+    const realNow = Date.now;
+    let late = 0;
+    Date.now = () => realNow() + late;
+    try {
+      // Every page takes 40 seconds and there is always another one.
+      gh.faults.push({ sticky: true, when: onRepo('slow'), answer: async ({ apply }) => {
+        late += 40_000;
+        const body = await apply().json();
+        body.data.repository.issues = { nodes: [], pageInfo: { hasNextPage: true, endCursor: 'x' } };
+        return gh.json(200, body);
+      } });
+      assert.deepEqual((await gh.run()).unread, ['OUT_OF_TIME']);
+    } finally { Date.now = realNow; }
+    assert.deepEqual(gh.ids(), ['app#1', 'lib#1']);
+    assert.deepEqual(gh.asked().filter((n, i, all) => all.indexOf(n) === i), ['slow', 'lib', 'app']);
   });
 
   it('one passing failure is retried', async () => {
@@ -263,6 +332,7 @@ describe('starting, dry runs and requests', () => {
     const gh = setUp({ app: { id: 1, issues: [issue(1)] } }, { state: null });
     assert.equal(await gh.run(), null);
     assert.deepEqual([gh.counts.commits, gh.log.includes('POST graphql')], [0, false]);
+    assert.match(logs.at(-1), /not started/);
   });
 
   it('reads a repo that is new to the portfolio from the beginning', async () => {
@@ -321,8 +391,54 @@ describe('privacy', () => {
     }
   });
 
+  it('writes nothing of a repo that turned private while it was being read', async () => {
+    const repos = { app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1)] } };
+    const gh = setUp(repos);
+    gh.faults.push({ when: onRecheck, answer: () => { repos.app.isPrivate = true; } });
+    const res = await gh.run();
+    assert.deepEqual([res.blocked, res.held], [['NOT_PUBLIC'], 1]);
+    assert.deepEqual([gh.ids(), gh.through(1)], [['lib#1'], START]);
+    assert.match(logs.join('\n'), /nothing written for 1 repo\(s\) \(NOT_PUBLIC x1\)/);
+  });
+
+  it('writes nothing when that last look fails', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    gh.faults.push({ when: onRecheck, answer: () => gh.json(403, {}) });
+    assert.deepEqual((await gh.run()).blocked, ['403']);
+    assert.deepEqual([gh.counts.commits, gh.through(1)], [0, START]);
+  });
+
+  it('gives a new repo its state entry before its first event, so a run that dies can still be withdrawn', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1), issue(2, { at: '2026-04-01T10:00:00Z' })] } }, { state: { schema_version: 'v1', repos: {} } });
+    gh.faults.push({ sticky: true, when: onPut(pathOf('2026-04')), answer: () => gh.json(500, {}) });
+    await gh.run();
+    assert.deepEqual([gh.ids(), gh.read(RECORD_STATE_PATH).repos[1]], [['app#1'], { name: 'app', through: null }]);
+    await gh.run({ portfolio: { repos: [], privateRepos: [{ id: 1, name: 'app', private: true }] } });
+    assert.deepEqual(gh.ids(), []);
+  });
+
+  it('writes no event when that entry cannot be saved', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } }, { state: { schema_version: 'v1', repos: {} } });
+    gh.faults.push({ sticky: true, when: onPut(RECORD_STATE_PATH), answer: () => gh.json(500, {}) });
+    const res = await gh.run();
+    assert.deepEqual([gh.ids(), res.blocked.length], [[], 1]);
+  });
+
+  it('writes nothing of a repo the owner withdrew while it was being read', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } });
+    gh.faults.push({ when: onRecheck, answer: () => { gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { withdrawn: 'owner' } } }); } });
+    assert.deepEqual((await gh.run()).blocked, ['WITHDRAWN']);
+    assert.deepEqual(gh.ids(), []);
+  });
+
+  it('records a repo again when GitHub lists it as public again', async () => {
+    const gh = setUp({ app: { id: 1, issues: [issue(1)] } }, { state: { schema_version: 'v1', repos: { 1: { withdrawn: 'private' } } } });
+    await gh.run();
+    assert.deepEqual([gh.ids(), gh.read(RECORD_STATE_PATH).repos[1].name], [['app#1'], 'app']);
+  });
+
   it('withdraws a repo that turned private from the files, by itself, without naming it', async () => {
-    const repos = { app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1), issue(2, { fields: { title: 'Like app' } })] } };
+    const repos = { app: { id: 1, issues: [issue(1)] }, lib: { id: 2, issues: [issue(1), issue(2, { fields: { title: `Like ${OWNER}/app` } })] } };
     const gh = setUp(repos);
     await gh.run();
     assert.deepEqual(gh.ids(), ['app#1', 'lib#1', 'lib#2']);
@@ -340,6 +456,7 @@ describe('privacy', () => {
     await gh.run();
     await gh.run({ portfolio: { repos: [] } });
     assert.deepEqual(gh.ids(), ['app#1']);
+    assert.match(logs.join('\n'), /1 recorded repo\(s\) are not in this token's listing; hidden/);
   });
 
   it('follows a rename by id: the recorded name stays the key', async () => {

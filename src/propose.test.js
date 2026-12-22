@@ -579,12 +579,13 @@ describe('propose — what the record reads', () => {
     portfolio: { repos: [] }, config: { limits: { propose_live: true, max_issues_per_run: 5 } }, gh: stubGh(), ideas, ...over,
   });
   const idea = (title, body = 'Plain.') => ({ title, body, priority: 'medium', labels: [], targetRepo: null });
-  const bad = idea('Bad body', 'Ping @someone about it.');
+  const bad = { ...idea('Bad body', 'Ping @someone about it.'), targetRepo: 'app' };
+  const dropped = { title: 'Bad body', targetRepo: 'app' };
 
   it('names every idea a safety check dropped, whichever way it returns', async () => {
-    assert.deepEqual((await run([idea('Good one'), bad])).unsafe, [{ title: 'Bad body' }]);
-    assert.deepEqual((await run([bad])).unsafe, [{ title: 'Bad body' }]);
-    assert.deepEqual((await run([idea('Good one'), bad], { config: { limits: { propose_live: false } } })).unsafe, [{ title: 'Bad body' }]);
+    assert.deepEqual((await run([idea('Good one'), bad])).unsafe, [dropped]);
+    assert.deepEqual((await run([bad])).unsafe, [dropped]);
+    assert.deepEqual((await run([idea('Good one'), bad], { config: { limits: { propose_live: false } } })).unsafe, [dropped]);
     assert.deepEqual((await run([idea('Good one')])).unsafe, []);
   });
 
@@ -592,6 +593,7 @@ describe('propose — what the record reads', () => {
     for (const [endpoint, item] of [['/issues', 'issue'], ['/pulls', 'pr']]) {
       const gh = { ...stubGh(), paginate: async path => (path.endsWith(endpoint) ? [{ number: 7, title: 'Good one', state: 'open', labels: [] }] : []) };
       const [skipped] = (await run([idea('Good one')], { gh })).skippedDuplicates;
+      assert.equal(skipped.targetRepo, null);
       assert.deepEqual([skipped.repo, skipped.item, skipped.duplicate.number], ['repo-butler', item, 7]);
     }
   });

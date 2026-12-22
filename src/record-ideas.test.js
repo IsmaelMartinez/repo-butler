@@ -54,6 +54,15 @@ describe('idea outcomes', () => {
     assert.deepEqual(outcomes.map(o => o.outcome), ['approved', 'approved', 'approved', 'watch', 'dismissed', 'approved', null]);
   });
 
+  it('tells two ideas with one title apart by their target, in both results', () => {
+    const [a, b, c, d] = ['app', 'lib', 'web', null].map(t => idea('Add CI', t));
+    const outcomes = ideaOutcomes({
+      generatedIdeas: [a, b, c, d], councilResult: { approved: [a, c, d], watchlist: [], dismissed: [b] },
+      proposeResult: { unsafe: [{ title: 'Add CI', targetRepo: 'web' }], skippedDuplicates: [{ title: 'Add CI', targetRepo: null, item: 'pr', duplicate: {} }] },
+    });
+    assert.deepEqual(outcomes.map(o => o.outcome), ['approved', 'dismissed', 'unsafe', 'duplicate']);
+  });
+
   it('links a duplicate only to an issue: a pull request has no event under its bare number', () => {
     const skippedDuplicates = [{ title: 'Dup', duplicate: { number: 12 }, repo: HOST, item: 'pr' }];
     assert.equal(ideaOutcomes({ generatedIdeas: [idea('Dup')], proposeResult: { skippedDuplicates } })[0].duplicateOf, undefined);

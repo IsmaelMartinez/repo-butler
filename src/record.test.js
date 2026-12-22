@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  FIELDS, ID_PATTERN, KINDS, MAX_TITLE, REASONS, RECORD_STATE_PATH, ROLES, WITHHELD,
+  FIELDS, invalidNote, ID_PATTERN, KINDS, MAX_TITLE, REASONS, RECORD_STATE_PATH, ROLES, WITHHELD,
   advanceRecordState, appendRecord, cleanTitle, isValidEvent, makeScrubber, mergeEvents, pathOf,
-  readRecordState, recordKeys, visibleEvents, withdrawRepo,
+  readRecordState, recordKeys, registerRepos, restoreRepo, visibleEvents, withdrawRepo,
 } from './record.js';
 import { OWNER, fakeGitHub, onGet, onPut } from './fixtures/record-github.js';
 
@@ -87,11 +87,30 @@ describe('appendRecord', () => {
     });
   }
 
-  it('does not write over a month too large to read back', async () => {
-    gh.write(pathOf('2026-12'), { events: [{ id: 'x#1', ts: '2026-12-01T00:00:00Z', pad: 'y'.repeat(1024 * 1024) }] });
-    const res = await appendRecord(store, dec, opts);
-    assert.deepEqual([...res.failed.values()], ['unreadable']);
-    assert.equal(gh.counts.commits, 0);
+  describe('a month over 1 MB', () => {
+    beforeEach(() => gh.write(pathOf('2026-12'), { events: [{ id: 'x#1', ts: '2026-12-01T00:00:00Z', pad: 'y'.repeat(1024 * 1024) }] }));
+
+    it('is still read and added to', async () => {
+      const res = await appendRecord(store, dec, opts);
+      assert.equal(res.failed.size, 0);
+      assert.deepEqual(gh.ids(), [...idsOf(dec), 'x#1']);
+    });
+
+    it('is written only at the version that was read', async () => {
+      gh.faults.push({ when: ({ path }) => path.startsWith('git/blobs/'), answer: ({ apply }) => {
+        const old = apply();
+        gh.write(pathOf('2026-12'), { events: [...gh.read(pathOf('2026-12')).events, dec[0]] });
+        return old;
+      } });
+      await appendRecord(store, [dec[1]], opts);
+      assert.deepEqual(gh.ids(), ['app#4', 'app#5', 'x#1']);
+    });
+
+    it('is not written when its blob cannot be read', async () => {
+      gh.faults.push({ sticky: true, when: ({ path }) => path.startsWith('git/blobs/'), answer: () => gh.json(502, {}) });
+      assert.deepEqual([...(await appendRecord(store, dec, opts)).failed.values()], ['unreadable']);
+      assert.equal(gh.counts.commits, 0);
+    });
   });
 
   it('adds nothing twice when a write lands but its answer is lost', async () => {
@@ -131,6 +150,9 @@ describe('appendRecord', () => {
   it('refuses an event for a repo outside the public portfolio, and counts it', async () => {
     const res = await appendRecord(store, [event(1, { id: 'hidden#1', repo: 'hidden' })], opts);
     assert.deepEqual([res.added, res.invalid, gh.counts.commits], [0, 1, 0]);
+    // Named by kind, but not by a repo that may not be public.
+    assert.deepEqual(res.invalidKinds, ['other proposed']);
+    assert.equal(invalidNote(await appendRecord(store, [event(1, { url: 'x' })], opts)), ', 1 invalid and left out (app proposed)');
   });
 });
 
@@ -138,6 +160,8 @@ describe('mergeEvents', () => {
   it('leaves a stored event as it is, but adds a late link and a late governance-declined', () => {
     const held = event(9, { id: 'app#9@1', kind: 'declined', reason: 'not-planned', answers: ['app#9'] });
     const again = { ...held, title: 'Rewritten', ts: '2026-11-11T00:00:00Z', kind: 'decided' };
+    const done = { ...held, kind: 'decided', reason: 'completed' };
+    assert.deepEqual(mergeEvents([done], [{ ...done, kind: 'declined', reason: 'governance-declined' }]).events, [{ ...held, reason: 'governance-declined' }]);
     assert.deepEqual(mergeEvents([held], [again]), { events: [held], added: 0, amended: 0 });
     const late = mergeEvents([held], [{ ...again, reason: 'governance-declined', answers: ['app#10', 'app#2'] }]);
     assert.equal(late.amended, 1);
@@ -201,6 +225,9 @@ describe('titles', () => {
     const scrub = makeScrubber({ owner: OWNER, publicNames: ['app', 'app-docs'], privateNames: ['secret-thing', 'notes'] });
     assert.equal(scrub('Move Secret-Thing code to app-docs'), 'Move [other-repo] code to app-docs');
     assert.equal(scrub(`see ${OWNER}/notes, ${OWNER}/unknown and ${OWNER}/app-docs`), `see ${OWNER}/[other-repo], ${OWNER}/[other-repo] and ${OWNER}/app-docs`);
+    assert.equal(scrub('secret-thing-v2, secret-thing_old and secret-thing/x'), '[other-repo]-v2, [other-repo]_old and [other-repo]/x');
+    const near = makeScrubber({ owner: OWNER, publicNames: ['secret-thing-docs'], privateNames: ['secret-thing'] });
+    assert.equal(near('secret-thing-docs, not secret-thing-v2'), 'secret-thing-docs, not [other-repo]-v2');
     assert.equal(scrub('Add release notes for not-secret-thing-x'), 'Add release notes for not-secret-thing-x');
   });
 });
@@ -263,6 +290,17 @@ describe('visibleEvents', () => {
     assert.ok(!see([app, { id: 9, name: 'lib' }]).some(e => e.repo === 'lib'));
   });
 
+  it('hides a withdrawn repo and its name while it is listed, public or not', () => {
+    const marked = by => ({ repos: { 1: { name: 'app', through: null }, 2: { withdrawn: by } } });
+    const show = (by, repo) => visibleEvents(events, { owner: OWNER, state: marked(by), repos: [app, repo] });
+    for (const seen of [show('owner', lib), show('owner', { ...lib, private: true }), show('private', { ...lib, private: true })]) {
+      assert.deepEqual(seen.map(e => [e.id, e.title]), [['app#1', 'Thing 1'], ['app#2', 'Port from [other-repo]']]);
+    }
+    assert.equal(show('private', lib).length, 3, 'public again');
+    const taken = visibleEvents(events, { owner: OWNER, state: marked('private'), repos: [app, { ...lib, private: true }, { id: 9, name: 'lib' }] });
+    assert.equal(taken.length, 3, 'the name belongs to a public repo now');
+  });
+
   it('drops what is not a valid event, and the later of two with one id', () => {
     const extra = [null, { id: 'app#5' }, event(6, { url: 'javascript:alert(1)' }), event(1, { ts: '2026-12-01T00:00:00Z', title: 'Later' })];
     const seen = visibleEvents([...extra, ...events], { owner: OWNER, state, repos: [app, lib] });
@@ -271,22 +309,22 @@ describe('visibleEvents', () => {
 });
 
 describe('withdrawRepo', () => {
-  const libEvent = (n, ts) => event(n, { id: `lib#${n}`, repo: 'lib', ts, url: `https://github.com/${OWNER}/lib/issues/${n}` });
-  const target = { owner: OWNER, id: 2, key: 'lib', names: ['library'], publicNames: ['app', 'butler'], wait };
+  const libEvent = (n, ts) => event(n, { id: `old-lib#${n}`, repo: 'old-lib', ts, url: `https://github.com/${OWNER}/old-lib/issues/${n}` });
+  const target = { owner: OWNER, id: 2, key: 'old-lib', names: ['new-lib'], publicNames: ['app', 'butler'], wait };
   beforeEach(async () => {
     await appendRecord(store, [
       ...both, libEvent(1, '2026-11-01T00:00:00Z'), libEvent(2, '2026-12-01T00:00:00Z'),
-      event(20, { title: `Move lib code to ${OWNER}/app`, answers: ['lib#1', 'app#1'] }), event(21, { title: 'Follow library' }),
+      event(20, { title: `Move old-lib code to ${OWNER}/app`, answers: ['old-lib#1', 'app#1'] }), event(21, { title: 'Follow new-lib' }),
       { ...libEvent(3, '2026-12-02T00:00:00Z'), id: 'butler:idea-abc' },
-    ], opts);
-    gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: 'app', through: null }, 2: { name: 'lib', through: null } } });
+    ], { ...opts, repos: new Set([...repos, 'old-lib']) });
+    gh.write(RECORD_STATE_PATH, { schema_version: 'v1', repos: { 1: { name: 'app', through: null }, 2: { name: 'old-lib', through: null } } });
   });
   const everything = () => [...gh.files.values()].join('\n');
 
   it('takes every trace of the repo out of the files, and leaves the rest', async () => {
     const res = await withdrawRepo(store, target);
     assert.deepEqual(res, { ok: true, removed: 3, files: 2 });
-    assert.doesNotMatch(everything(), /\blib/);
+    assert.doesNotMatch(everything(), /\blib\b/);
     assert.deepEqual(gh.ids(), [...idsOf(both), 'app#20', 'app#21'].sort());
     const kept = gh.recorded().find(e => e.id === 'app#20');
     assert.deepEqual([kept.title, kept.answers], [`Move [other-repo] code to ${OWNER}/app`, ['app#1']]);
@@ -296,14 +334,33 @@ describe('withdrawRepo', () => {
     gh.faults.push({ when: onGet(pathOf('2026-11')), answer: () => gh.json(500, {}) });
     const res = await withdrawRepo(store, target);
     assert.deepEqual([res.ok, res.reason], [false, 'unreadable']);
-    assert.ok(gh.read(RECORD_STATE_PATH).repos[2]);
+    assert.equal(gh.read(RECORD_STATE_PATH).repos[2].name, 'old-lib');
     assert.equal((await withdrawRepo(store, target)).ok, true);
-    assert.doesNotMatch(everything(), /\blib/);
+    assert.doesNotMatch(everything(), /\blib\b/);
   });
 
   it('does nothing when the months cannot be listed', async () => {
     gh.faults.push({ when: onGet('snapshots'), answer: () => gh.json(500, {}) });
     assert.deepEqual(await withdrawRepo(store, target), { ok: false, removed: 0, files: 0, reason: 'unreadable' });
+  });
+
+  it('leaves an ordinary word alone in the files, and only takes it out after the owner\'s name', async () => {
+    await appendRecord(store, [event(30, { title: 'Fix notes crash' }), event(31, { title: `See ${OWNER}/notes and ${OWNER}/other` })], opts);
+    await withdrawRepo(store, { ...target, key: 'notes', names: [] });
+    const titles = gh.recorded().filter(e => /^app#3\d/.test(e.id)).map(e => e.title);
+    assert.deepEqual(titles, ['Fix notes crash', `See ${OWNER}/[other-repo] and ${OWNER}/other`]);
+  });
+
+  it('leaves a marker that names nothing, which only restoreRepo takes away', async () => {
+    await withdrawRepo(store, { ...target, by: 'owner' });
+    assert.deepEqual(gh.read(RECORD_STATE_PATH).repos[2], { withdrawn: 'owner' });
+    const { state } = await readRecordState(store);
+    assert.deepEqual([...recordKeys(state, [{ id: 2, name: 'old-lib' }]).keys], []);
+    assert.equal((await registerRepos(store, [[2, 'old-lib']], { wait })).held.size, 0);
+    await advanceRecordState(store, [{ id: 2, key: 'old-lib', through: '2026-12-05T00:00:00Z' }], { wait });
+    assert.deepEqual(gh.read(RECORD_STATE_PATH).repos[2], { withdrawn: 'owner' });
+    await restoreRepo(store, '2', { wait });
+    assert.equal(gh.read(RECORD_STATE_PATH).repos[2], undefined);
   });
 
   it('only counts in a dry run', async () => {

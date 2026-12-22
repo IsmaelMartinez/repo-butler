@@ -7,7 +7,7 @@
 
 import {
   cleanTitle, epochOf, isoSeconds, makeScrubber, shortHash, slimEvent,
-  appendRecord, readRecordState, recordKeys,
+  appendRecord, invalidNote, readRecordState, recordKeys,
 } from './record.js';
 import { recordPortfolio } from './record-collect.js';
 
@@ -43,7 +43,7 @@ export function ideaEvents({ host, targetKey = null, title, ts, url, outcome, an
  * @returns {{ idea: object, outcome: string|null, duplicateOf?: {repo:string,number:number} }[]}
  */
 export function ideaOutcomes({ generatedIdeas = [], councilResult = null, proposeResult = null }) {
-  const listed = (list, idea) => (list ?? []).find(i => i.title === idea.title);
+  const listed = (list, idea) => (list ?? []).find(i => i.title === idea.title && (i.targetRepo ?? null) === (idea.targetRepo ?? null));
   return generatedIdeas.map(idea => {
     if (listed(proposeResult?.unsafe, idea)) return { idea, outcome: 'unsafe' };
     const duplicate = listed(proposeResult?.skippedDuplicates, idea);
@@ -99,7 +99,7 @@ export async function recordIdeaOutcomes(context, { now = Date.now(), env = proc
       });
     });
     const res = await appendRecord(store, events, { owner, repos: new Set(keys.values()), wait });
-    console.log(`Record: ${outcomes.length} idea(s) saved with their outcome, ${res.added} new event(s)${res.invalid ? `, ${res.invalid} invalid` : ''}.`);
+    console.log(`Record: ${outcomes.length} idea(s) saved with their outcome, ${res.added} new event(s)${invalidNote(res)}.`);
     if (res.failed.size) console.warn(`Record: ideas not saved (${[...res.failed.values()].join(', ')}).`);
     return res;
   } catch (err) {

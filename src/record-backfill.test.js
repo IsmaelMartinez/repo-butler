@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileHistory, ideaRows, ownerPortfolio, runBackfill, runWithdraw } from './record-backfill.js';
+import { fileHistory, ideaRows, ownerPortfolio, runBackfill, runRestore, runWithdraw } from './record-backfill.js';
 import { RECORD_STATE_PATH, pathOf } from './record.js';
 import { HOST, OWNER, fakeGitHub, issue, onGet, onPut, onRepo, pull } from './fixtures/record-github.js';
 
@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => { globalThis.fetch = real.fetch; console.log = real.log; });
 
-const portfolio = { repos: [{ id: 1, name: 'app' }, { id: 2, name: HOST }], privateRepos: [] };
+const portfolio = { repos: [{ id: 1, name: 'app' }, { id: 2, name: HOST }], privateRepos: [], privateReposKnown: true };
 const rows = ideaRows({
   soak: [[{ at: '2026-06-29T07:00:00.1Z', created: [{ title: 'Pin actions', target_repo: 'app' }] }]],
   watchlist: [[{ added_at: '2026-07-06T07:00:00Z', title: 'Watch me', targetRepo: null }]],
@@ -51,9 +51,10 @@ describe('runBackfill', () => {
   });
 
   it('is finished by a second run when the first one died half way', async () => {
-    gh.faults.push({ sticky: true, when: ({ method, path }) => method === 'PUT' && path !== `contents/${pathOf('2020-05')}`, answer: () => { throw new Error('killed'); } });
+    gh.faults.push({ sticky: true, when: ({ method, path }) => method === 'PUT' && path !== `contents/${pathOf('2020-05')}` && !(path === `contents/${RECORD_STATE_PATH}` && !gh.files.has(RECORD_STATE_PATH)), answer: () => { throw new Error('killed'); } });
     const first = await backfill({ apply: true });
-    assert.deepEqual([first.added, first.stateSaved, gh.read(RECORD_STATE_PATH)], [1, false, null]);
+    assert.equal(first.added, 1);
+    assert.ok(Object.values(gh.read(RECORD_STATE_PATH).repos).every(r => r.through === null));
     gh.faults.length = 0;
     assert.equal((await backfill({ apply: true })).added, 11);
   });
@@ -63,6 +64,7 @@ describe('runBackfill', () => {
     const res = await backfill({ apply: true });
     assert.deepEqual(res.unread, ['403']);
     assert.deepEqual(Object.keys(gh.read(RECORD_STATE_PATH).repos), ['2']);
+    assert.ok(!gh.recorded().some(e => e.repo === 'app'), 'nor an idea about it');
     await backfill({ apply: true });
     assert.ok(gh.ids().includes('app#1'));
   });
@@ -130,14 +132,43 @@ describe('the owner\'s commands', () => {
     assert.deepEqual([p.repos.map(r => r.name), p.privateRepos.map(r => r.name)], [['app'], ['secret-thing']]);
   });
 
+  it('refuse a listing that may lack a private repo', async () => {
+    const listing = [{ id: 1, name: 'app' }, { id: 2, name: 'secret-thing', private: true }];
+    const known = async (me, scopes, list = listing) => (await ownerPortfolio({ request: async () => ({ login: OWNER, ...me }), paginate: async () => list }, OWNER, { scopes })).privateReposKnown;
+    assert.equal(await known({ owned_private_repos: 1 }), true);
+    assert.equal(await known({ owned_private_repos: 7 }, 'repo'), false);
+    assert.equal(await known({}, 'gist, repo'), true);
+    assert.equal(await known({}, 'public_repo'), false);
+    assert.equal(await known({}, null), false, 'a fine-grained token');
+    assert.equal(await known({}, 'repo', Array.from({ length: 2000 }, (_, i) => ({ id: i, name: `r${i}` }))), false);
+    await assert.rejects(backfill({ apply: true, portfolio: { ...portfolio, privateReposKnown: false } }), /may be incomplete/);
+    assert.deepEqual(gh.log, []);
+  });
+
+  it('keep a repo that is still public out until it is restored', async () => {
+    await backfill({ apply: true, rows: [] });
+    const o = { store: gh.store(), owner: OWNER, name: 'app', portfolio, wait };
+    await runWithdraw({ ...o, apply: true });
+    await backfill({ apply: true, rows: [] });
+    await backfill({ apply: true, rows: [], fromScratch: true });
+    assert.deepEqual(gh.ids(), [`${HOST}#1`]);
+    await runRestore(o);
+    assert.ok(gh.read(RECORD_STATE_PATH).repos[1].withdrawn, 'a dry run changes nothing');
+    await runRestore({ ...o, apply: true });
+    await backfill({ apply: true, rows: [] });
+    assert.equal(gh.ids().length, 4);
+    await assert.rejects(runRestore(o), /not withdrawn/);
+  });
+
   it('withdraw a repo by its old or its current name, only when told to', async () => {
     await backfill({ apply: true, rows: [] });
-    const renamed = { repos: [{ id: 2, name: HOST }], privateRepos: [{ id: 1, name: 'app-two' }] };
+    const renamed = { repos: [{ id: 2, name: HOST }], privateRepos: [{ id: 1, name: 'app-two' }], privateReposKnown: true };
     const withdraw = o => runWithdraw({ store: gh.store(), owner: OWNER, name: 'app-two', portfolio: renamed, wait, ...o });
     assert.equal((await withdraw()).removed, 3);
     assert.equal(gh.ids().length, 4);
     await withdraw({ apply: true, name: 'app' });
     assert.deepEqual(gh.ids(), [`${HOST}#1`]);
-    await assert.rejects(withdraw(), /no repo is recorded/);
+    assert.deepEqual(gh.read(RECORD_STATE_PATH).repos[1], { withdrawn: 'owner' });
+    await assert.rejects(withdraw({ name: 'nothing' }), /no repo of yours/);
   });
 });

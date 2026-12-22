@@ -10,19 +10,30 @@ import { execFileSync } from 'node:child_process';
 import { toPortfolioRepo } from './report-shared.js';
 import { ideaEvents } from './record-ideas.js';
 import { collectRecord, graphql, recordPortfolio, saveCollected } from './record-collect.js';
-import { isValidEvent, makeScrubber, readRecordState, recordKeys, withdrawRepo } from './record.js';
+import { isValidEvent, makeScrubber, readRecordState, recordKeys, restoreRepo, withdrawRepo } from './record.js';
+
+const MAX_REPOS = 2000;
 
 /**
- * The owner's repos, with the owner's own token: the only one that is sure to
- * see every private repo, whose names have to be kept out of public titles.
+ * The owner's repos, with the owner's own token: the only one that can see
+ * every private repo, whose names have to be kept out of public titles.
+ *
+ * `privateReposKnown` only when the listing is proven whole: GitHub's own count
+ * of private repos agrees, or, as it shows that count only to a token with the
+ * `user` scope, the token is a classic one whose `repo` scope covers them all.
+ * A fine-grained token limited to some repos proves neither.
+ * @param {string|null} [scopes]  the token's X-OAuth-Scopes header
  */
-export async function ownerPortfolio(gh, owner) {
+export async function ownerPortfolio(gh, owner, { scopes = null } = {}) {
   const me = await gh.request('/user');
   if (me?.login?.toLowerCase() !== owner.toLowerCase()) {
     throw new Error(`the token must belong to ${owner}: another account cannot see which repos are private`);
   }
-  const listed = (await gh.paginate('/user/repos', { params: { affiliation: 'owner', visibility: 'all' }, max: 2000 })).map(r => toPortfolioRepo(r));
-  return { repos: listed.filter(r => !r.private), privateRepos: listed.filter(r => r.private), privateReposKnown: true };
+  const listed = (await gh.paginate('/user/repos', { params: { affiliation: 'owner', visibility: 'all' }, max: MAX_REPOS })).map(r => toPortfolioRepo(r));
+  const privateRepos = listed.filter(r => r.private);
+  const counted = Number.isInteger(me.owned_private_repos) ? me.owned_private_repos === privateRepos.length
+    : (scopes ?? '').split(',').some(s => s.trim() === 'repo');
+  return { repos: listed.filter(r => !r.private), privateRepos, privateReposKnown: counted && listed.length < MAX_REPOS };
 }
 
 // --- Idea verdicts from before the record ---
@@ -103,6 +114,9 @@ export function eventsFromRows(rows, { owner, host, keyOf, scrub }) {
  * @param {object[]} [o.rows]  idea rows (ideaRows)
  */
 export async function runBackfill({ gh, store, owner, host, portfolio, rows = [], apply = false, fromScratch = false, wait }) {
+  if (!portfolio.privateReposKnown) {
+    throw new Error('the list of private repos may be incomplete, so their names cannot be kept out of public titles; use a classic token with the repo scope (gh auth login)');
+  }
   const { readable, state, reason } = await readRecordState(store);
   if (!readable) throw new Error(`the record's state file is ${reason}; nothing was read or written`);
   const { repos, publicNames, privateRepos } = recordPortfolio(portfolio);
@@ -114,27 +128,45 @@ export async function runBackfill({ gh, store, owner, host, portfolio, rows = []
   const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state: from, publicNames, privateNames });
 
   const keyOf = name => keys.get(repos.find(r => r.name === name)?.id) ?? null;
-  const ideas = eventsFromRows(rows, { owner, host, keyOf, scrub: makeScrubber({ owner, publicNames, privateNames }) });
+  const readKeys = new Set(results.map(r => r.key));
+  // An idea about a repo that could not be read waits, like the repo's own events.
+  const ideas = eventsFromRows(rows, { owner, host, keyOf, scrub: makeScrubber({ owner, publicNames, privateNames }) }).filter(e => readKeys.has(e.repo));
   const allowed = new Set(keys.values());
   const events = [...results.flatMap(r => r.events), ...ideas];
   const report = {
-    events, derived: events.length, ideas: ideas.length, invalid: events.filter(e => !isValidEvent(e, { owner, repos: allowed })).length,
+    events, derived: events.length, ideas: ideas.length, invalid: events.filter(e => !isValidEvent(e, { owner, repos: allowed })).length, invalidKinds: events.filter(e => !isValidEvent(e, { owner, repos: allowed })).map(e => `${e.repo} ${e.kind}`),
     repos: results.map(r => ({ name: r.key, events: r.events.length })), unread, refused, requests: stats.requests,
   };
   if (!apply) return { ...report, applied: false };
   // One write a second: GitHub limits how fast one client may create content.
-  const saved = await saveCollected(store, { owner, keys: allowed, results, extra: ideas, betweenWrites: 1000, wait });
+  const saved = await saveCollected(store, { query, owner, repos, keys, results, extra: ideas, betweenWrites: 1000, wait });
   return { ...report, applied: true, ...saved };
 }
 
-/** Withdraw a repo by a name it is or was recorded under. */
-export async function runWithdraw({ store, owner, name, portfolio, apply = false, wait }) {
+async function findRepo({ store, name, portfolio }) {
   const { readable, state, reason } = await readRecordState(store);
   if (!readable) throw new Error(`the record's state file is ${reason}`);
   const all = [...portfolio.repos, ...portfolio.privateRepos];
-  const nowNamed = id => all.find(r => String(r.id) === id)?.name;
-  const id = Object.keys(state?.repos ?? {}).find(i => state.repos[i].name === name || nowNamed(i) === name);
-  if (!id) throw new Error('no repo is recorded under that name');
-  const publicNames = portfolio.repos.map(r => r.name).filter(n => n !== name && n !== nowNamed(id));
-  return withdrawRepo(store, { owner, id, key: state.repos[id].name, names: [nowNamed(id)].filter(Boolean), publicNames, dryRun: !apply, wait });
+  const recorded = state?.repos ?? {};
+  const id = Object.keys(recorded).find(i => recorded[i].name === name) ?? all.find(r => r.name === name)?.id;
+  if (id === undefined) throw new Error('no repo of yours is recorded or listed under that name');
+  return { id: String(id), entry: recorded[id], current: all.find(r => String(r.id) === String(id))?.name };
+}
+
+/**
+ * Withdraw a repo by a name it is or was recorded under, or keep one out that
+ * was never recorded. Lasts until runRestore, whether or not the repo is public.
+ */
+export async function runWithdraw({ store, owner, name, portfolio, apply = false, wait }) {
+  const { id, entry, current } = await findRepo({ store, name, portfolio });
+  const key = entry?.name ?? current ?? name;
+  const publicNames = portfolio.repos.map(r => r.name).filter(n => n !== key && n !== current);
+  return withdrawRepo(store, { owner, id, key, names: [current].filter(Boolean), publicNames, by: 'owner', dryRun: !apply, wait });
+}
+
+/** Reverse a withdrawal: the next run records the repo again if it is public. */
+export async function runRestore({ store, name, portfolio, apply = false, wait }) {
+  const { id, entry } = await findRepo({ store, name, portfolio });
+  if (!entry?.withdrawn) throw new Error('that repo is not withdrawn');
+  return apply ? restoreRepo(store, id, { wait }) : { ok: true, wrote: false };
 }

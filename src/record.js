@@ -94,30 +94,43 @@ export function cleanTitle(raw) {
 }
 
 const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const anyOf = names => names.sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).map(escapeRegExp).join('|');
-const asWord = names => new RegExp(`(?<![A-Za-z0-9_-])(?:${anyOf(names)})(?![A-Za-z0-9_-])`, 'gi');
+const anyOf = names => [...names].sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).map(escapeRegExp).join('|');
+const NAME_START = '(?<![A-Za-z0-9_-])';
+const NAME_END = '(?![A-Za-z0-9_-])';
+// A short plain word ("notes") is ordinary English far more often than a repo.
+const isDistinctive = name => /[-_.]/.test(name) || name.length >= 10;
 
 /**
- * A function that takes hidden repo names out of a title.
+ * A function that takes hidden repo names out of a text.
  *
  * `<owner>/<anything not public>` always goes, known or not. A private name
- * standing alone goes when it is distinctive: a short plain word ("notes") is
- * ordinary English far more often than a repo. `exact` names go wherever they
- * stand: they are repos this record has already named in public.
+ * standing alone goes when it is distinctive, with or without a suffix
+ * (`secret-thing-v2`), unless that makes it a public repo's name. `exact` names
+ * go wherever they stand, ordinary word or not: only for what a reader is
+ * shown, because in a stored title the original word could not be got back.
+ * `onlyNamed` leaves `<owner>/<unknown>` alone.
  */
-export function makeScrubber({ owner, publicNames = [], privateNames = [], exact = [] }) {
+export function makeScrubber({ owner, publicNames = [], privateNames = [], exact = [], onlyNamed = false }) {
   const shown = new Set([...publicNames].map(n => n.toLowerCase()));
-  const hidden = [
-    ...[...privateNames].filter(n => /[-_.]/.test(n) || n.length >= 10),
-    ...exact,
-  ].filter(n => n && !shown.has(n.toLowerCase()));
-  const notPublic = shown.size ? `(?!(?:${anyOf([...shown])})(?![A-Za-z0-9_-]))` : '';
-  const qualified = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(owner)}/${notPublic}[A-Za-z0-9._-]+`, 'gi');
-  const word = hidden.length ? asWord(hidden) : null;
+  const hidden = names => [...names].filter(n => n && !shown.has(n.toLowerCase()));
+  const named = hidden(privateNames);
+  const distinctive = named.filter(isDistinctive);
+  const whole = hidden(exact);
+  const other = onlyNamed
+    ? (named.length ? `(?:${anyOf(named)})${NAME_END}` : '(?!)')
+    : `${shown.size ? `(?!(?:${anyOf(shown)})${NAME_END})` : ''}[A-Za-z0-9._-]+`;
+  const qualified = new RegExp(`${NAME_START}${escapeRegExp(owner)}/${other}`, 'gi');
+  // A public name is matched first, and kept.
+  const words = [
+    distinctive.length && `(?:${anyOf(distinctive)})(?![A-Za-z0-9])`,
+    whole.length && `(?:${anyOf(whole)})${NAME_END}`,
+  ].filter(Boolean);
+  const word = words.length
+    ? new RegExp(`${NAME_START}(?:${shown.size ? `(?<kept>(?:${anyOf(shown)})${NAME_END})|` : '(?<kept>(?!))|'}${words.join('|')})`, 'gi') : null;
   return text => {
     if (typeof text !== 'string') return '';
     const t = text.replace(qualified, `${owner}/${OTHER_REPO}`);
-    return word ? t.replace(word, OTHER_REPO) : t;
+    return word ? t.replace(word, (match, kept) => (kept === undefined ? OTHER_REPO : match)) : t;
   };
 }
 
@@ -158,7 +171,7 @@ export function isValidEvent(e, { owner, repos = null }) {
  * Merge derived events into a month. History is not edited: a stored event wins
  * over a second derivation of it, except for the two things GitHub can only say
  * later. A link made after the merge is added (never removed), and an owner's
- * `governance-declined` label put on an already closed item becomes its reason.
+ * `governance-declined` label put on an already closed item makes it declined.
  */
 export function mergeEvents(existing, incoming) {
   const byId = new Map(existing.map(e => [e.id, e]));
@@ -176,7 +189,7 @@ export function mergeEvents(existing, incoming) {
     const late = (e.answers ?? []).filter(a => !heldAnswers.includes(a));
     const declined = e.reason === 'governance-declined' && held.reason !== e.reason;
     if (late.length === 0 && !declined) continue;
-    byId.set(e.id, slimEvent({ ...held, answers: [...heldAnswers, ...late], ...(declined ? { reason: e.reason } : {}) }));
+    byId.set(e.id, slimEvent({ ...held, answers: [...heldAnswers, ...late], ...(declined ? { kind: 'declined', reason: e.reason } : {}) }));
     amended += 1;
   }
   return { events: [...byId.values()].sort(byTime), added, amended };
@@ -219,18 +232,23 @@ async function updateFile(store, path, accept, change, wait) {
  * reported and the others still go ahead, so one damaged file cannot stop the
  * record; the caller must not move the position of a repo with an event in a
  * failed month.
- * @returns {Promise<{ added: number, amended: number, written: string[], failed: Map<string, string>, invalid: number }>}
+ * @returns {Promise<{ added: number, amended: number, written: string[], failed: Map<string, string>, invalid: number, invalidKinds: string[] }>}
+ *   `invalidKinds`: "<repo> <kind>" for each event that cannot be stored; the
+ *   repo only when it is one of `repos`, because callers log it.
  */
 export async function appendRecord(store, incoming, { owner, repos, wait = pause, betweenWrites = 0 }) {
   const months = new Map();
-  let invalid = 0;
+  const invalidKinds = [];
   for (const raw of incoming) {
     const e = slimEvent(raw);
-    if (!isValidEvent(e, { owner, repos })) { invalid += 1; continue; }
+    if (!isValidEvent(e, { owner, repos })) {
+      invalidKinds.push(`${repos.has(e.repo) ? e.repo : 'other'} ${KINDS.includes(e.kind) ? e.kind : 'unknown'}`);
+      continue;
+    }
     if (!months.has(monthOf(e))) months.set(monthOf(e), []);
     months.get(monthOf(e)).push(e);
   }
-  const out = { added: 0, amended: 0, written: [], failed: new Map(), invalid };
+  const out = { added: 0, amended: 0, written: [], failed: new Map(), invalid: invalidKinds.length, invalidKinds };
   for (const month of [...months.keys()].sort()) {
     let merged = null;
     const res = await updateFile(store, pathOf(month), isMonthData, data => {
@@ -247,11 +265,18 @@ export async function appendRecord(store, incoming, { owner, repos, wait = pause
   return out;
 }
 
+/** For a log line: what could not be stored, by public repo and kind. */
+export const invalidNote = ({ invalid, invalidKinds }) => (invalid ? `, ${invalid} invalid and left out (${[...new Set(invalidKinds)].join(', ')})` : '');
+
 // --- State: which repo is which, and how far each has been read ---
 
+// `{ name, through }`, or `{ withdrawn }` for a repo taken out: no name, as the
+// file is public. 'owner' lasts until the owner restores the repo; 'private'
+// until GitHub lists it as public again.
+const WITHDRAWN = ['owner', 'private'];
 const isState = s => !!s && typeof s.repos === 'object' && s.repos !== null && !Array.isArray(s.repos)
-  && Object.entries(s.repos).every(([id, r]) => /^\d+$/.test(id) && REPO_NAME_PATTERN.test(r?.name ?? '')
-    && (r.through === null || TS_PATTERN.test(r.through ?? '')));
+  && Object.entries(s.repos).every(([id, r]) => /^\d+$/.test(id) && (WITHDRAWN.includes(r?.withdrawn)
+    || (REPO_NAME_PATTERN.test(r?.name ?? '') && (r.through === null || TS_PATTERN.test(r.through ?? '')))));
 
 /**
  * @returns {Promise<{ readable: boolean, state: {repos: object}|null, reason?: string }>}
@@ -267,20 +292,46 @@ export async function readRecordState(store) {
 /**
  * The name each public repo is recorded under: the one it was first recorded
  * with, found by numeric id, so a rename never forks its history. A new repo
- * that takes a name another id already holds is refused, not mixed in.
+ * that takes a name another id already holds is refused, not mixed in. A repo
+ * the owner withdrew has no key.
  * @returns {{ keys: Map<number, string>, refused: number }}
  */
 export function recordKeys(state, repos) {
   const known = state?.repos ?? {};
-  const taken = new Set(Object.values(known).map(r => r.name));
+  const taken = new Set(Object.values(known).map(r => r.name).filter(Boolean));
   const keys = new Map();
   let refused = 0;
   for (const { id, name } of repos) {
-    if (known[id]) keys.set(id, known[id].name);
+    if (known[id]?.withdrawn === 'owner') continue;
+    if (known[id]?.name) keys.set(id, known[id].name);
     else if (taken.has(name)) refused += 1;
     else keys.set(id, name);
   }
   return { keys, refused };
+}
+
+/**
+ * Give each repo its entry before any of its events is written: only an entry
+ * lets a repo that turns private be found and withdrawn.
+ * @param {[number, string][]} entries  id and key
+ * @returns {Promise<{ ok: boolean, held: Set<string>, reason?: string }>}
+ *   `held`: the keys the file now ties to these ids. Not among them: a repo
+ *   withdrawn, or whose name was taken, since the state was read.
+ */
+export async function registerRepos(store, entries, { wait = pause } = {}) {
+  let after = {};
+  const res = await updateFile(store, RECORD_STATE_PATH, isState, data => {
+    after = { ...data?.repos };
+    let changed = false;
+    for (const [id, key] of entries) {
+      if (after[id]?.name || after[id]?.withdrawn === 'owner' || Object.values(after).some(r => r.name === key)) continue;
+      after[id] = { name: key, through: null };
+      changed = true;
+    }
+    return changed ? { schema_version: 'v1', repos: after } : null;
+  }, wait);
+  const held = new Set(res.ok ? entries.filter(([id, key]) => after[id]?.name === key).map(([, key]) => key) : []);
+  return { ok: res.ok, held, ...(res.ok ? {} : { reason: res.reason }) };
 }
 
 /** Move positions forward. Never moves one back: another run may have got further. */
@@ -290,7 +341,8 @@ export function advanceRecordState(store, moves, { wait = pause } = {}) {
     let changed = data === null;
     for (const { id, key, through } of moves) {
       const held = repos[id];
-      if (held ? held.name !== key : Object.values(repos).some(r => r.name === key)) continue;
+      if (held?.withdrawn === 'owner') continue;
+      if (held?.name ? held.name !== key : Object.values(repos).some(r => r.name === key)) continue;
       if (held?.through && held.through >= through) continue;
       repos[id] = { name: key, through };
       changed = true;
@@ -331,14 +383,22 @@ export function visibleEvents(events, { owner, state, repos, privateNames = [] }
   const current = new Map(shown.map(r => [String(r.id), r.name]));
   const nameOf = new Map(shown.map(r => [r.name, r.name]));
   const hidden = new Set();
+  const names = new Map(repos.map(r => [String(r.id), r.name]));
+  const masked = new Set();
+  // Its name today, unless a public repo has taken it.
+  const mask = id => {
+    if (names.has(id) && !shown.some(r => r.name === names.get(id) && String(r.id) !== id)) masked.add(names.get(id));
+  };
   for (const [id, r] of Object.entries(state?.repos ?? {})) {
-    if (current.has(id)) nameOf.set(r.name, current.get(id));
-    else hidden.add(r.name);
+    if (r.withdrawn) {
+      if (r.withdrawn === 'owner' || !current.has(id)) mask(id);
+    } else if (current.has(id)) nameOf.set(r.name, current.get(id));
+    else { hidden.add(r.name); mask(id); }
   }
-  const scrub = makeScrubber({ owner, publicNames: shown.map(r => r.name), privateNames, exact: [...hidden] });
+  const scrub = makeScrubber({ owner, publicNames: shown.map(r => r.name).filter(n => !masked.has(n)), privateNames, exact: [...hidden, ...masked] });
   const seen = new Set();
   const usable = events.filter(e => typeof e?.id === 'string' && typeof e.ts === 'string');
-  return withoutRepos([...usable].sort(byTime), hidden, scrub).filter(e => {
+  return withoutRepos([...usable].sort(byTime), new Set([...hidden, ...masked]), scrub).filter(e => {
     if (!nameOf.has(e.repo) || seen.has(e.id) || !isValidEvent(e, { owner })) return false;
     seen.add(e.id);
     return true;
@@ -358,16 +418,20 @@ export async function listRecordMonths(store) {
 
 /**
  * Take a repo out of the files: its events, links to them, its names in other
- * titles, and last its entry in the state file, so a run that stops half way is
- * picked up by the next one. The branch's git history still holds what was there.
- * `names`: other names it goes by; `publicNames`: the repos still public.
+ * titles where they can only mean the repo, and last its entry in the state
+ * file, so a run that stops half way is picked up by the next one. A name that
+ * is an ordinary word stays in other repos' titles: changing it there could not
+ * be undone, and visibleEvents hides it from readers. The branch's git history
+ * still holds what was there.
+ * `names`: other names it goes by; `publicNames`: the repos still public;
+ * `by`: 'owner' or 'private', the marker left in place of its entry.
  * @returns {Promise<{ ok: boolean, removed: number, files: number, reason?: string }>}
  */
-export async function withdrawRepo(store, { owner, id, key, names = [], publicNames, dryRun = false, wait = pause }) {
+export async function withdrawRepo(store, { owner, id, key, names = [], publicNames, by = 'private', dryRun = false, wait = pause }) {
   const out = { ok: false, removed: 0, files: 0 };
   const months = await listRecordMonths(store);
   if (months === null) return { ...out, reason: 'unreadable' };
-  const scrub = makeScrubber({ owner, publicNames, exact: [key, ...names] });
+  const scrub = makeScrubber({ owner, publicNames, privateNames: [key, ...names], onlyNamed: true });
   let failed = null;
   for (const month of months) {
     let removed = 0;
@@ -386,9 +450,17 @@ export async function withdrawRepo(store, { owner, id, key, names = [], publicNa
   if (failed) return { ...out, reason: failed };
   if (dryRun) return { ...out, ok: true };
   const res = await updateFile(store, RECORD_STATE_PATH, isState, data => {
-    if (!data?.repos[id]) return null;
-    const { [id]: _gone, ...repos } = data.repos;
-    return { ...data, repos };
+    if (data === null || data.repos[id]?.withdrawn === by) return null;
+    return { ...data, repos: { ...data.repos, [id]: { withdrawn: by } } };
   }, wait);
   return { ...out, ok: res.ok, ...(res.ok ? {} : { reason: res.reason }) };
+}
+
+/** Undo a withdrawal: the next run records the repo from the beginning. */
+export async function restoreRepo(store, id, { wait = pause } = {}) {
+  return updateFile(store, RECORD_STATE_PATH, isState, data => {
+    if (!data?.repos[id]?.withdrawn) return null;
+    const { [id]: _marker, ...repos } = data.repos;
+    return { ...data, repos };
+  }, wait);
 }

@@ -9,11 +9,11 @@
 
 import { createClient } from './github.js';
 import { eligibleRepos } from './governance-repos.js';
-import { ISSUE_REF_PATTERN_SOURCE } from './safety.js';
+import { findBlockedPattern, ISSUE_REF_PATTERN_SOURCE } from './safety.js';
 import { isRoadmapUpdatePr } from './update.js';
 import {
-  cleanTitle, epochOf, isoSeconds, makeScrubber, slimEvent,
-  appendRecord, advanceRecordState, readRecordState, recordKeys, withdrawRepo,
+  cleanTitle, epochOf, isoSeconds, makeScrubber, shortHash, slimEvent,
+  appendRecord, advanceRecordState, invalidNote, readRecordState, recordKeys, registerRepos, withdrawRepo,
 } from './record.js';
 
 // Read a little before the last position: a repo is read over several requests,
@@ -31,24 +31,30 @@ const unreadable = () => failure('NOT_READABLE');
 
 // --- GraphQL ---
 
+// GitHub answers null for a linked item this token may not see.
+const withoutNulls = v => (Array.isArray(v) ? v.filter(x => x !== null).map(withoutNulls)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withoutNulls(x)])) : v);
+
 /**
  * A query function over the shared client. Retries what can pass, stops at
  * `deadline`, and throws rather than return a partial answer: only "no such
  * item" (deleted, transferred, or an issue asked for as a PR) reads as null.
+ * GitHub's own error type becomes the code, so a missing permission is named.
  */
 export function graphql(gh, { wait = pause, deadline = Infinity, attempts = 3 } = {}) {
   const stats = { requests: 0 };
-  async function query(text, variables) {
+  async function query(text, variables, { until = deadline } = {}) {
     let last;
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0) await wait(attempt * 2000);
-      if (Date.now() > deadline) throw failure('OUT_OF_TIME');
+      if (Date.now() > Math.min(deadline, until)) throw failure('OUT_OF_TIME');
       stats.requests += 1;
       try {
         const body = await gh.request('/graphql', { method: 'POST', body: { query: text, variables } });
         const errors = Array.isArray(body?.errors) ? body.errors : [];
-        if (body?.data && errors.every(e => e?.type === 'NOT_FOUND')) return body.data;
-        last = failure('GRAPHQL_ERRORS');
+        if (body?.data && errors.every(e => e?.type === 'NOT_FOUND')) return withoutNulls(body.data);
+        const type = errors.find(e => e?.type !== 'NOT_FOUND')?.type;
+        last = failure(/^[A-Z_]{1,40}$/.test(type ?? '') ? `GRAPHQL_${type}` : 'GRAPHQL_ERRORS');
       } catch (err) {
         if (err.status >= 400 && err.status < 500) throw err;
         last = err;
@@ -59,10 +65,11 @@ export function graphql(gh, { wait = pause, deadline = Infinity, attempts = 3 } 
   return { query, stats };
 }
 
-const TIMELINE = `timelineItems(itemTypes:[CLOSED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT], first:60) { nodes { __typename
+const timeline = after => `timelineItems(itemTypes:[CLOSED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT], first:60${after}) { pageInfo { hasNextPage endCursor } nodes { __typename
   ... on ClosedEvent { createdAt stateReason actor { login __typename } closer { __typename ... on PullRequest { number repository { nameWithOwner } } } }
   ... on ReopenedEvent { createdAt actor { login __typename } }
   ... on RenamedTitleEvent { createdAt previousTitle } } }`;
+const TIMELINE = timeline('');
 const PR_REF = 'number mergedAt closedAt baseRefName repository { nameWithOwner }';
 const ISSUE = `number title createdAt updatedAt closedAt stateReason author { login __typename } labels(first:30) { nodes { name } }
   closedByPullRequestsReferences(first:20, includeClosedPrs:true) { nodes { ${PR_REF} } } ${TIMELINE}`;
@@ -139,6 +146,9 @@ export async function fetchChanges(query, { owner, name, id, since }) {
     .flatMap(p => p.closingIssuesReferences.nodes.filter(here).map(i => i.number)).filter(n => !issues.has(n)));
   for (const i of await lookUp(query, base, [...wantedIssues], 'Int', 'issue(number', ISSUE, 20)) issues.set(i.number, i);
 
+  await completeTimelines(query, base, issues.values(), 'issue');
+  await completeTimelines(query, base, pulls.values(), 'pullRequest');
+
   const releases = await lookUp(query, base, listed.map(r => r.tagName), 'String', 'release(tagName',
     'tagName name description publishedAt author { login __typename }', 25);
   const named = new Set(releases.flatMap(r => namedNumbers(r, owner, name)).filter(n => !pulls.has(n) && !issues.has(n)));
@@ -150,6 +160,21 @@ export async function fetchChanges(query, { owner, name, id, since }) {
     mergedRefs: [...pulls.values(), ...refs],
     here, seen,
   };
+}
+
+// The rest of an item's timeline, for the rare one longer than a page.
+async function completeTimelines(query, base, items, field) {
+  for (const item of items) {
+    let page = item.timelineItems.pageInfo;
+    while (page?.hasNextPage) {
+      const data = await query(`query($o:String!,$r:String!,$n:Int!,$after:String!) { repository(owner:$o, name:$r) { ${field}(number:$n) { ${timeline(', after:$after')} } } }`,
+        { ...base, n: item.number, after: page.endCursor });
+      const more = data.repository?.[field]?.timelineItems;
+      if (!more) throw unreadable();
+      item.timelineItems.nodes.push(...more.nodes);
+      page = more.pageInfo;
+    }
+  }
 }
 
 function namedNumbers(release, owner, name) {
@@ -182,15 +207,18 @@ const hasLabel = (item, name) => item.labels.nodes.some(l => l.name === name);
 // Names the default branches of these repos have had. A merge into anything
 // else is a step inside another pull request, not something shipped.
 const MAIN_LINES = ['main', 'master', 'develop'];
-const slug = tag => tag.replace(/[^A-Za-z0-9._+-]/g, '-');
+// A tag as an id: itself where the id's characters allow, otherwise cleaned
+// with a hash, so `pkg/v1` and `pkg-v1` stay two releases.
+const slug = tag => (/^[A-Za-z0-9._+-]{1,100}$/.test(tag) ? tag : `${tag.replace(/[^A-Za-z0-9._+-]/g, '-').slice(0, 80)}-${shortHash(tag)}`);
+const inUrl = tag => encodeURIComponent(tag).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /**
  * The events of one repo's items. In scope: what the portfolio proposed,
  * decided and built. Left out: dependency bumps, the butler's own roadmap
  * pull requests, and other people's issues unless a shipped pull request
- * answers one or the owner declined it.
+ * answers one or the owner declined it. `scrub` takes private names out of a tag.
  */
-export function deriveEvents({ owner, name, key, title, changes }) {
+export function deriveEvents({ owner, name, key, title, scrub = t => t, changes }) {
   const { issues, pulls, releases, mergedRefs, defaultBranch, here } = changes;
   const web = `https://github.com/${owner}/${name}`;
   const role = user => roleOf(user, owner);
@@ -226,12 +254,14 @@ export function deriveEvents({ owner, name, key, title, changes }) {
     if (i.closedAt && !turns.some(t => t.__typename === 'ClosedEvent')) {
       turns.push({ __typename: 'ClosedEvent', createdAt: i.closedAt, stateReason: i.stateReason, actor: null });
     }
+    // The label is on the item, so it speaks for its last close only.
+    const verdict = hasLabel(i, 'governance-declined') ? turns.findLast(t => t.__typename === 'ClosedEvent') : null;
     for (const t of turns) {
       const at = { id: `${id}@${epochOf(t.createdAt)}`, ts: t.createdAt, title: titleAt(i, t.createdAt), url, by: t.actor ? role(t.actor) : undefined };
       // Closed and reopened within one second must not share an id.
       if (t.__typename === 'ReopenedEvent') { add({ ...at, id: `${at.id}r`, kind: 'reopened' }, [id]); continue; }
-      const declined = t.stateReason === 'NOT_PLANNED' || t.stateReason === 'DUPLICATE';
-      const reason = hasLabel(i, 'governance-declined') ? 'governance-declined'
+      const declined = t === verdict || t.stateReason === 'NOT_PLANNED' || t.stateReason === 'DUPLICATE';
+      const reason = t === verdict ? 'governance-declined'
         : t.stateReason === 'DUPLICATE' ? 'duplicate' : declined ? 'not-planned' : 'completed';
       add({ ...at, kind: declined ? 'declined' : 'decided', reason }, [id]);
     }
@@ -250,14 +280,16 @@ export function deriveEvents({ owner, name, key, title, changes }) {
       add({ id: shippedId(p), ts: closedAt(p), kind: 'shipped', title: was, url, by: p.mergedBy ? by : undefined, author: written(by), type: typeOf(was) },
         [...answered.get(p.number)].filter(n => known.has(n)).map(n => `${key}#${n}`));
     }
-    // Closed unmerged, then reopened and merged, it was judged twice.
+    // Closed unmerged, then reopened and merged, it was judged twice. The label
+    // speaks for the last close, which for a merged one is the merge.
+    const verdict = hasLabel(p, 'governance-declined') && !p.mergedAt ? p.timelineItems.nodes.findLast(t => t.__typename === 'ClosedEvent') : null;
     for (const t of p.timelineItems.nodes) {
       if (t.__typename !== 'ClosedEvent' || (p.mergedAt && t.createdAt >= p.mergedAt)) continue;
       const by = role(t.actor);
       const was = titleAt(p, t.createdAt);
       add({
         id: `${key}#${p.number}@${epochOf(t.createdAt)}`, ts: t.createdAt, kind: 'declined', title: was, url, by, author: written(by), type: typeOf(was),
-        reason: hasLabel(p, 'governance-declined') ? 'governance-declined' : 'unmerged',
+        reason: t === verdict ? 'governance-declined' : 'unmerged',
       });
     }
   }
@@ -266,9 +298,10 @@ export function deriveEvents({ owner, name, key, title, changes }) {
   for (const r of releases) {
     if (!r.publishedAt) continue;
     const answers = namedNumbers(r, owner, name).map(n => merged.get(n)).filter(p => p && closedAt(p) <= r.publishedAt).map(shippedId);
+    const plain = scrub(r.tagName) === r.tagName && !findBlockedPattern(r.tagName);
     add({
-      id: `${key}:${slug(r.tagName)}`, ts: r.publishedAt, kind: 'released', title: r.name || r.tagName,
-      url: `${web}/releases/tag/${encodeURIComponent(r.tagName)}`, by: role(r.author),
+      id: `${key}:${plain ? slug(r.tagName) : `release-${epochOf(r.publishedAt)}`}`, ts: r.publishedAt, kind: 'released', title: r.name || r.tagName,
+      url: plain ? `${web}/releases/tag/${inUrl(r.tagName)}` : `${web}/releases`, by: role(r.author),
     }, answers);
   }
   // Two events of one kind on one item in the same second share an id; the first stands.
@@ -329,28 +362,34 @@ export async function adrEvents(query, { owner, name, key, title, since }) {
 
 /**
  * Derive events for each repo. One repo that cannot be read costs only itself:
- * it yields nothing and is counted, so its position stays where it was.
+ * it yields nothing and is counted, so its position stays where it was. The
+ * oldest position is read first, and no repo may use more than half of the time
+ * left before `deadline`, so a slow one cannot starve the rest on every run.
  * @returns {Promise<{ results: {id:number,key:string,events:object[],through:string}[], unread: string[], refused: number }>}
  *   `unread` holds one status or error code per repo that could not be read.
  */
-export async function collectRecord(query, { owner, host, repos, state, publicNames, privateNames, now = () => Date.now() }) {
+export async function collectRecord(query, { owner, host, repos, state, publicNames, privateNames, deadline = Infinity, now = () => Date.now() }) {
   const { keys, refused } = recordKeys(state, repos);
   const scrub = makeScrubber({ owner, publicNames, privateNames });
   const title = text => cleanTitle(scrub(text)) || '[untitled]';
   const results = [];
   const unread = [];
-  for (const { id, name } of repos) {
+  const positionOf = r => state?.repos?.[r.id]?.through ?? null;
+  const oldestFirst = [...repos].sort((a, b) => Date.parse(positionOf(a) ?? 0) - Date.parse(positionOf(b) ?? 0));
+  for (const { id, name } of oldestFirst) {
     const key = keys.get(id);
     if (!key) continue;
-    const position = state?.repos?.[id]?.through ?? null;
+    const position = positionOf({ id });
+    const until = Date.now() + (deadline - Date.now()) / 2;
+    const ask = (text, variables) => query(text, variables, { until });
     const since = position && isoSeconds(Date.parse(position) - OVERLAP_MS);
     const started = isoSeconds(now());
     try {
-      const changes = await fetchChanges(query, { owner, name, id, since });
-      const events = deriveEvents({ owner, name, key, title, changes });
+      const changes = await fetchChanges(ask, { owner, name, id, since });
+      const events = deriveEvents({ owner, name, key, title, scrub, changes });
       const { seen } = changes;
       if (name === host) {
-        const adrs = await adrEvents(query, { owner, name, key, title, since });
+        const adrs = await adrEvents(ask, { owner, name, key, title, since });
         events.push(...adrs.events);
         seen.push(...adrs.seen);
       }
@@ -360,7 +399,7 @@ export async function collectRecord(query, { owner, host, repos, state, publicNa
       results.push({ id, key, events, through: latest < started ? latest : started });
     } catch (err) {
       // Counted, not named: a repo that turned private a moment ago ends here.
-      unread.push(String(err.status ?? err.code ?? err.name));
+      unread.push(codeOf(err));
     }
   }
   return { results, unread, refused };
@@ -375,17 +414,49 @@ export function recordPortfolio(portfolio) {
   };
 }
 
+// The ids of these repos that are public this second, under the same name.
+async function publicNow(query, owner, repos) {
+  const names = repos.map((_, n) => `$n${n}:String!`).join(',');
+  const aliases = repos.map((_, n) => `a${n}: repository(owner:$o, name:$n${n}) { databaseId isPrivate }`).join('\n');
+  const data = await query(`query($o:String!,${names}) { ${aliases} }`, { o: owner, ...Object.fromEntries(repos.map((r, n) => [`n${n}`, r.name])) });
+  return new Set(repos.filter((r, n) => data[`a${n}`]?.isPrivate === false && data[`a${n}`].databaseId === r.id).map(r => r.id));
+}
+
 /**
  * Write what was collected, then move the position of every repo whose events
- * all landed. In that order: a run that dies in between is read again.
- * `keys`: the names events may be recorded under.
+ * all landed. In that order: a run that dies in between is read again. Before
+ * anything of a repo is written it is checked once more to be public, since
+ * collecting takes minutes, and given its state entry, without which it could
+ * never be withdrawn.
+ * `repos`: id and current name; `keys`: id to the name it is recorded under.
+ * @returns {Promise<object>} appendRecord's result, plus `held`: repos to read
+ *   again; `blocked`: why nothing of some repos was written, one code each.
  */
-export async function saveCollected(store, { owner, keys, results, extra = [], ...options }) {
-  const appended = await appendRecord(store, [...results.flatMap(r => r.events), ...extra], { owner, repos: keys, ...options });
-  const landed = results.filter(r => !r.events.some(e => appended.failed.has(e.ts.slice(0, 7))));
+export async function saveCollected(store, { query, owner, repos, keys, results, extra = [], ...options }) {
+  const events = [...results.flatMap(r => r.events), ...extra];
+  const named = new Set(events.map(e => e.repo));
+  const writing = repos.filter(r => named.has(keys.get(r.id)));
+  let allowed = new Set();
+  const blocked = [];
+  if (writing.length) {
+    try {
+      const open = await publicNow(query, owner, writing);
+      const reg = await registerRepos(store, writing.filter(r => open.has(r.id)).map(r => [r.id, keys.get(r.id)]), options);
+      allowed = reg.held;
+      for (const r of writing) if (!allowed.has(keys.get(r.id))) blocked.push(!open.has(r.id) ? 'NOT_PUBLIC' : reg.ok ? 'WITHDRAWN' : `STATE_${reg.reason}`);
+    } catch (err) {
+      blocked.push(...writing.map(() => codeOf(err)));
+    }
+  }
+  const appended = await appendRecord(store, events.filter(e => allowed.has(e.repo)), { owner, repos: allowed, ...options });
+  const landed = results.filter(r => r.events.every(e => allowed.has(e.repo) && !appended.failed.has(e.ts.slice(0, 7))));
   const state = await advanceRecordState(store, landed, options);
-  return { ...appended, held: results.length - landed.length, stateSaved: state.ok };
+  return { ...appended, held: results.length - landed.length, blocked, stateSaved: state.ok };
 }
+
+const codeOf = err => String(err.status ?? err.code ?? err.name);
+/** `403 x2, OUT_OF_TIME x1`: what stopped repos, for a public log. */
+export const tally = codes => [...new Set(codes)].map(c => `${c} x${codes.filter(x => x === c).length}`).join(', ');
 
 /**
  * Pipeline step, before UPDATE. Never throws, and logs counts only: a failure
@@ -411,22 +482,33 @@ export async function runRecord(context, { wait } = {}) {
     }
     const { repos, publicNames, privateRepos } = recordPortfolio(portfolio);
 
-    for (const r of privateRepos.filter(p => state.repos[p.id])) {
+    for (const r of privateRepos.filter(p => state.repos[p.id]?.name)) {
       const res = await withdrawRepo(store, { owner, id: r.id, key: state.repos[r.id].name, names: [r.name], publicNames, dryRun, wait });
       console.log(`Record: a repo is no longer public; ${res.removed} event(s) ${dryRun ? 'would be ' : ''}withdrawn from ${res.files} file(s)${res.ok ? '' : `, unfinished (${res.reason})`}.`);
     }
 
+    const listed = new Set([...portfolio.repos, ...privateRepos].map(r => String(r.id)));
+    const missing = Object.keys(state.repos).filter(id => state.repos[id].name && !listed.has(id)).length;
+    // Absence is no proof of being private, so nothing is withdrawn for it.
+    if (missing) console.warn(`Record: ${missing} recorded repo(s) are not in this token's listing; hidden from readers, kept in the files.`);
+
     const gh = context.gh ?? createClient(token, { redactPaths: true, maxRateLimitWaitSec: 30 });
-    const { query, stats } = graphql(gh, { wait, deadline: Date.now() + DAILY_BUDGET_MS });
-    const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state, publicNames, privateNames: privateRepos.map(r => r.name) });
-    const problems = `${unread.length ? `, ${unread.length} repo(s) unread (${[...new Set(unread)].join(', ')})` : ''}${refused ? `, ${refused} repo(s) refused (name already recorded for another)` : ''}`;
+    const deadline = Date.now() + DAILY_BUDGET_MS;
+    const { query, stats } = graphql(gh, { wait, deadline });
+    const { results, unread, refused } = await collectRecord(query, { owner, host, repos, state, publicNames, privateNames: privateRepos.map(r => r.name), deadline });
+    const problems = `${unread.length ? `, ${unread.length} repo(s) unread` : ''}${refused ? `, ${refused} repo(s) refused (name already recorded for another)` : ''}`;
+    if (unread.length) {
+      console.warn(`Record: ${unread.length} of ${results.length + unread.length} repo(s) could not be read (${tally(unread)}).${results.length ? '' : ' Nothing was read at all: check what this token may read.'}`);
+    }
     if (dryRun) {
       console.log(`Record: dry run, ${results.reduce((n, r) => n + r.events.length, 0)} event(s) derived from ${results.length} repo(s) in ${stats.requests} request(s)${problems}.`);
       return { results, unread, refused, requests: stats.requests };
     }
-    const saved = await saveCollected(store, { owner, keys: new Set(results.map(r => r.key)), results, wait });
-    console.log(`Record: ${saved.added} new event(s), ${saved.amended} amended, from ${results.length} repo(s) in ${stats.requests} request(s)${problems}${saved.invalid ? `, ${saved.invalid} invalid` : ''}.`);
+    // Writing gets its own few minutes: what was read should not be thrown away.
+    const saved = await saveCollected(store, { query: graphql(gh, { wait }).query, owner, repos, keys: recordKeys(state, repos).keys, results, wait });
+    console.log(`Record: ${saved.added} new event(s), ${saved.amended} amended, from ${results.length} repo(s) in ${stats.requests} request(s)${problems}${invalidNote(saved)}.`);
     if (saved.failed.size) console.warn(`Record: ${saved.failed.size} month(s) not written (${[...new Set(saved.failed.values())].join(', ')}); ${saved.held} repo(s) will be read again.`);
+    if (saved.blocked.length) console.warn(`Record: nothing written for ${saved.blocked.length} repo(s) (${tally(saved.blocked)}).`);
     if (!saved.stateSaved) console.warn('Record: position not saved; the next run reads the same changes again.');
     return { ...saved, unread, refused, requests: stats.requests };
   } catch (err) {
