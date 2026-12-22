@@ -1,12 +1,12 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-22T14:45:53.955Z",
+  "generated_at": "2026-12-22T21:13:32.753Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
-      "title": "teams-for-linux: 1 high security alert(s)",
+      "title": "teams-for-linux: 3 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -26,7 +26,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in teams-for-linux. That clears 2 other findings with it."
+      "nextAction": "Fix, or dismiss with a reason, the 3 high alert(s) in teams-for-linux. That clears 2 other findings with it."
     },
     {
       "id": "wo-a0d9a65c76f4",
