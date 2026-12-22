@@ -289,6 +289,7 @@ describe('runIdeate', () => {
     const ctx = ideateContext(store);
     await runIdeate(ctx);
     assert.equal(ctx.ideas.length, 0, 'the council watchlisted the only idea');
+    assert.deepEqual(ctx.generatedIdeas.map(i => i.title), ['Watch me'], 'the record still sees every idea');
   });
 
   it('does not throw when no store is configured', async () => {

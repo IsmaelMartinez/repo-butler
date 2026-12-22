@@ -573,6 +573,32 @@ describe('propose — cross-repo routing wired into the write path (G5)', () => 
   });
 });
 
+describe('propose — what the record reads', () => {
+  const run = (ideas, over = {}) => propose({
+    owner: 'octo', repo: 'repo-butler', token: 'unused', dryRun: true, governanceFindings: [],
+    portfolio: { repos: [] }, config: { limits: { propose_live: true, max_issues_per_run: 5 } }, gh: stubGh(), ideas, ...over,
+  });
+  const idea = (title, body = 'Plain.') => ({ title, body, priority: 'medium', labels: [], targetRepo: null });
+  const bad = { ...idea('Bad body', 'Ping @someone about it.'), targetRepo: 'app' };
+  const dropped = { title: 'Bad body', targetRepo: 'app' };
+
+  it('names every idea a safety check dropped, whichever way it returns', async () => {
+    assert.deepEqual((await run([idea('Good one'), bad])).unsafe, [dropped]);
+    assert.deepEqual((await run([bad])).unsafe, [dropped]);
+    assert.deepEqual((await run([idea('Good one'), bad], { config: { limits: { propose_live: false } } })).unsafe, [dropped]);
+    assert.deepEqual((await run([idea('Good one')])).unsafe, []);
+  });
+
+  it('says where a duplicate is, and whether it is an issue or a pull request', async () => {
+    for (const [endpoint, item] of [['/issues', 'issue'], ['/pulls', 'pr']]) {
+      const gh = { ...stubGh(), paginate: async path => (path.endsWith(endpoint) ? [{ number: 7, title: 'Good one', state: 'open', labels: [] }] : []) };
+      const [skipped] = (await run([idea('Good one')], { gh })).skippedDuplicates;
+      assert.equal(skipped.targetRepo, null);
+      assert.deepEqual([skipped.repo, skipped.item, skipped.duplicate.number], ['repo-butler', item, 7]);
+    }
+  });
+});
+
 describe('propose — per-target volume cap (G6)', () => {
   const base = (over) => ({
     owner: 'octo', repo: 'repo-butler', token: 'unused', dryRun: true,

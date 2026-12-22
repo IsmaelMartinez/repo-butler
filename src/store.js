@@ -1,7 +1,7 @@
 // Snapshot persistence via GitHub Contents API on a data branch.
 // Stores snapshots as JSON files so the ASSESS phase can diff runs.
 
-import { createClient, getLargeFileContent } from './github.js';
+import { createClient, getLargeFile, getLargeFileContent } from './github.js';
 import { createHash } from 'node:crypto';
 import { trustedRepoCache, finiteOrNull, isWeekKey } from './data-trust.js';
 import { tierStatus, openIssuesOf, isReleaseExempt, nextTier, isCheckRequiredForTier, observedFailingChecks } from './report-shared.js';
@@ -437,13 +437,16 @@ export function createStore(context) {
   // read-merge-write caller that must not overwrite a concurrent writer
   // (ADR-016's track record has two: the pipeline and the owner's machine).
   // Absence is proven the same way: only a non-empty listing that lacks the
-  // file. Content the Contents API will not inline (over 1 MB) is unreadable.
+  // file. Content the Contents API will not inline (over 1 MB) is read from the
+  // blob it names, so the sha is still the one the data came from.
   async function readJSONForUpdate(path) {
-    let res;
+    let file;
     try {
-      res = await gh.request(`/repos/${owner}/${repo}/contents/${path}`, { params: { ref: DATA_BRANCH } });
-    } catch (err) {
-      if (err.status !== 404) return { data: null, sha: null, readable: false, reason: 'unreadable' };
+      file = await getLargeFile(gh, owner, repo, path, { ref: DATA_BRANCH });
+    } catch {
+      return { data: null, sha: null, readable: false, reason: 'unreadable' };
+    }
+    if (file === null) {
       const slash = path.lastIndexOf('/');
       const listing = await listBranchDir(slash === -1 ? '' : path.slice(0, slash));
       const name = slash === -1 ? path : path.slice(slash + 1);
@@ -451,11 +454,9 @@ export function createStore(context) {
         ? { data: null, sha: null, readable: true, reason: 'absent' }
         : { data: null, sha: null, readable: false, reason: 'unreadable' };
     }
-    if (res?.encoding !== 'base64' || typeof res.content !== 'string' || typeof res.sha !== 'string') {
-      return { data: null, sha: null, readable: false, reason: 'unreadable' };
-    }
+    if (typeof file.sha !== 'string') return { data: null, sha: null, readable: false, reason: 'unreadable' };
     try {
-      return { data: JSON.parse(Buffer.from(res.content, 'base64').toString('utf8')), sha: res.sha, readable: true };
+      return { data: JSON.parse(file.text), sha: file.sha, readable: true };
     } catch {
       return { data: null, sha: null, readable: false, reason: 'unparseable' };
     }
@@ -476,6 +477,14 @@ export function createStore(context) {
     }
   }
 
+  // The names in snapshots/, or null when they cannot be listed. listBranchDir
+  // answers [] on error too, and the directory is never empty once the pipeline
+  // has run, so an empty listing is not an answer.
+  async function listSnapshotFiles() {
+    const names = await listBranchDir('snapshots');
+    return names.length > 0 ? names : null;
+  }
+
   return {
     readSnapshot, readPreviousSnapshot, writeSnapshot,
     readWeeklyHistory, writePortfolioWeekly, readRepoWeeklyHistory, readLatestPortfolioWeekly,
@@ -484,6 +493,7 @@ export function createStore(context) {
     writeGovernanceWeekly, readLatestGovernanceWeekly,
     readRepoCache, writeRepoCache,
     readJSON, readJSONChecked, writeJSON, readJSONForUpdate, writeJSONIfMatch,
+    listSnapshotFiles,
   };
 }
 

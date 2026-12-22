@@ -73,6 +73,41 @@ describe('observePortfolio — repo discovery', () => {
     assert.equal(typeof result.repos[0].id, 'number', 'repo should carry its GitHub numeric id');
     assert.equal(result.repos[0].private, false);
     assert.ok(!result.repos.find(r => r.name === 'sekrit-thing'), 'private repo should be filtered out');
+    assert.equal(result.privateReposKnown, true);
+  });
+
+  it('knows the private repos only when GitHub\'s own count agrees with the listing', async () => {
+    const { observePortfolio } = await import('./observe.js');
+    const headers = new Map([['x-ratelimit-remaining', '4999']]);
+    const ok = body => ({ ok: true, status: 200, headers, json: async () => body });
+    const missing = { ok: false, status: 404, headers, text: async () => '', json: async () => ({}) };
+    const known = async answer => {
+      globalThis.fetch = async url => { const u = new URL(url); return answer(u.pathname, Number(u.searchParams.get('page') ?? 1)); };
+      return (await observePortfolio({ owner: 'alice', token: 'fake' })).privateReposKnown;
+    };
+    const installed = (listed, total_count) => (path, page) => (path === '/installation/repositories'
+      ? ok({ total_count, repositories: Array.from({ length: Math.max(0, Math.min(100, listed - (page - 1) * 100)) }, (_, i) => makeRepo(`r${page}-${i}`)) }) : ok({}));
+    assert.equal(await known(installed(120, 120)), true);
+    assert.equal(await known(installed(100, 101)), false, 'a page went missing');
+    assert.equal(await known(installed(600, 600)), false, 'past the 500-repo cap');
+    assert.equal(await known(installed(3, undefined)), false, 'no count to check against');
+    const user = me => path => (path === '/user/repos' ? ok([makeRepo('a'), makeRepo('b', { private: true })]) : path === '/user' ? me : path.startsWith('/repos/') ? ok({}) : missing);
+    assert.equal(await known(user(ok({ owned_private_repos: 1 }))), true);
+    assert.equal(await known(user(ok({ owned_private_repos: 7 }))), false);
+    assert.equal(await known(user(ok({}))), false, 'the count is withheld');
+    assert.equal(await known(user(missing)), false);
+  });
+
+  it('says private repos are not known when only the public listing answered', async () => {
+    globalThis.fetch = mock.fn(async (url) => {
+      const u = url.toString();
+      const headers = new Map([['x-ratelimit-remaining', '4999']]);
+      if (u.includes('/users/alice/repos')) return { ok: true, status: 200, headers, json: async () => [makeRepo('public-repo')] };
+      return { ok: false, status: 404, headers, text: async () => 'Not Found', json: async () => ({}) };
+    });
+    const { observePortfolio } = await import('./observe.js');
+    const result = await observePortfolio({ owner: 'alice', token: 'fake' });
+    assert.deepEqual([result.repos.length, result.privateReposKnown], [1, false]);
   });
 
   // Private repos are monitored but never published. `repos` must stay

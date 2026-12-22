@@ -10,6 +10,8 @@ import { runReport, reportCacheHit } from './report.js';
 import { runMonitor } from './monitor.js';
 import { runGovernance } from './governance.js';
 import { runApply } from './apply-run.js';
+import { runRecord } from './record-collect.js';
+import { recordIdeaOutcomes } from './record-ideas.js';
 import { createStore } from './store.js';
 import { GeminiProvider } from './providers/gemini.js';
 import { ClaudeProvider } from './providers/claude.js';
@@ -18,10 +20,16 @@ import { onboard } from './onboard.js';
 
 const PHASES = ['observe', 'assess', 'update', 'governance', 'ideate', 'propose', 'report', 'monitor'];
 
-const PHASE_RUNNERS = {
+// Exported for the dispatcher tests.
+export const PHASE_RUNNERS = {
   observe: runObserve,
   assess: runAssess,
-  update: runUpdate,
+  // The record is brought up to date first, so UPDATE can read what shipped
+  // from it. runRecord never throws: it cannot fail this phase.
+  update: async context => {
+    await runRecord(context);
+    return runUpdate(context);
+  },
   governance: runGovernance,
   ideate: runIdeate,
   propose: runPropose,
@@ -127,6 +135,9 @@ export async function runPhases(phasesToRun, context, defaultProvider, deepProvi
     }
   }
   activePhase = null;
+  // After every phase, because the last word on an idea is PROPOSE's and a
+  // failed PROPOSE must not lose the council's. Never throws.
+  if (context.generatedIdeas?.length) await recordIdeaOutcomes(context);
   return pipelineResults.slice();
 }
 

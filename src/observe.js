@@ -160,7 +160,8 @@ export async function observePortfolio(context) {
 
   console.log(`Observing portfolio for ${owner}...`);
 
-  let repos = await fetchInstallationRepos(gh);
+  const installed = await fetchInstallationRepos(gh);
+  let repos = installed?.repos ?? null;
   let source = 'installation';
 
   if (!repos) {
@@ -247,7 +248,13 @@ export async function observePortfolio(context) {
   // public repo — so it is computed from public repos only.
   const classification = classifyRepos(portfolio);
 
-  return { timestamp: new Date().toISOString(), owner, repos: portfolio, privateRepos, classification };
+  // Whether `privateRepos` is all of them. The record needs to know: it takes
+  // private names out of public titles. Never from the public listing, and
+  // otherwise only when GitHub's own count agrees with what was listed.
+  const privateReposKnown = source === 'installation' ? installed.complete
+    : source === 'user' && await ownsExactly(gh, privateRepos.length);
+
+  return { timestamp: new Date().toISOString(), owner, repos: portfolio, privateRepos, privateReposKnown, classification };
 }
 
 // /installation/repositories returns `{ total_count, repositories: [...] }`
@@ -258,21 +265,33 @@ async function fetchInstallationRepos(gh) {
   const results = [];
   const perPage = 100;
   let page = 1;
+  let total = null;
   try {
     while (results.length < 500) {
       const data = await gh.request('/installation/repositories', {
         params: { per_page: perPage, page },
       });
+      total = data.total_count;
       const batch = data.repositories || [];
       if (batch.length === 0) break;
       results.push(...batch);
       if (batch.length < perPage) break;
       page++;
     }
-    return results.length > 0 ? results : null;
+    return results.length > 0 ? { repos: results, complete: results.length === total } : null;
   } catch (err) {
     if (err.status === 404 || err.status === 403 || err.status === 401) return null;
     throw err;
+  }
+}
+
+// GitHub withholds the count from a token without the `user` scope; then the
+// listing cannot be proven whole and the answer is no.
+async function ownsExactly(gh, listed) {
+  try {
+    return (await gh.request('/user')).owned_private_repos === listed;
+  } catch {
+    return false;
   }
 }
 
