@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IsmaelMartinez/repo-butler/schemas/v1/record.v1.schema.json",
+  "title": "Record",
+  "description": "One calendar month (of the event's own time, UTC) of the butler's append-only record of what was proposed, decided, shipped, released and declined, at snapshots/record-YYYY-MM.json on the public repo-butler-data branch. Written by src/record.js. Read it through visibleEvents, which hides repos that are not public now.",
+  "type": "object",
+  "required": ["schema_version", "month", "events"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "v1" },
+    "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$" },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/Event" }, "description": "Sorted by ts, then id." }
+  },
+  "$defs": {
+    "Event": {
+      "type": "object",
+      "required": ["id", "ts", "repo", "kind", "title", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,100}[#:][A-Za-z0-9._+-]{1,100}(@\\d{1,11}r?)?$",
+          "description": "<repo>#<n> opened; <repo>#<n>@<epoch> closed or merged (the track record's id without its cloud: prefix); the same with r reopened; <repo>:<tag>, <repo>:adr-NNN, <repo>:idea-<hash>, with @<epoch> for a later decision."
+        },
+        "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
+        "repo": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$", "description": "A public portfolio repo, under the name it was first recorded with (snapshots/record-state.json ties that name to its numeric id)." },
+        "kind": { "enum": ["proposed", "decided", "shipped", "released", "declined", "reopened"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The title as it stood at ts, cleaned. The only copied text." },
+        "url": { "type": "string", "pattern": "^https://github\\.com/" },
+        "by": { "enum": ["owner", "butler", "bot", "other"], "description": "Who caused this event. A role, never a login." },
+        "author": { "enum": ["owner", "butler", "bot", "other"], "description": "Who wrote the pull request, when not the same role as `by`." },
+        "type": { "type": "string", "pattern": "^[a-z]{2,12}!?$", "description": "Conventional-commit type of a pull request title." },
+        "reason": { "enum": ["completed", "not-planned", "duplicate", "unmerged", "governance-declined", "accepted", "approved", "watch", "dismissed", "unsafe"] },
+        "answers": { "type": "array", "items": { "type": "string" }, "description": "Ids of the earlier events this one answers: GitHub's closing references, pull requests a release names, and links the butler made itself. Never a bare mention." }
+      }
+    }
+  }
+}

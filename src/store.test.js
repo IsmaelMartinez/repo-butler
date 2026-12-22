@@ -594,6 +594,14 @@ describe('readJSONChecked', () => {
 // `encoding: "none"`, an empty `content` and the blob `sha`. repo-cache.json
 // crossed that line (#449), so a Contents-only read returned null on every run
 // and fetchPortfolioDetails never saw a cache hit.
+describe('listSnapshotFiles', () => {
+  it('lists the names, and calls an empty listing unreadable', async () => {
+    const store = existing => createStore({ owner: 'o', repo: 'r', token: 't', gh: makeFakeGh({ existing }) });
+    assert.deepEqual(await store(['record-2026-01.json']).listSnapshotFiles(), ['record-2026-01.json']);
+    assert.equal(await store([]).listSnapshotFiles(), null);
+  });
+});
+
 describe('readRepoCache', () => {
   const CACHE = { repos: { a: { schemaVersion: 1, pushed_at: '2026-01-01T00:00:00Z', details: { ci: 2 } } } };
   const BLOB_SHA = 'c1eee2546c92c6407e1107f6f88062808dc1553a';

@@ -476,6 +476,14 @@ export function createStore(context) {
     }
   }
 
+  // The names in snapshots/, or null when they cannot be listed. listBranchDir
+  // answers [] on error too, and the directory is never empty once the pipeline
+  // has run, so an empty listing is not an answer.
+  async function listSnapshotFiles() {
+    const names = await listBranchDir('snapshots');
+    return names.length > 0 ? names : null;
+  }
+
   return {
     readSnapshot, readPreviousSnapshot, writeSnapshot,
     readWeeklyHistory, writePortfolioWeekly, readRepoWeeklyHistory, readLatestPortfolioWeekly,
@@ -484,6 +492,7 @@ export function createStore(context) {
     writeGovernanceWeekly, readLatestGovernanceWeekly,
     readRepoCache, writeRepoCache,
     readJSON, readJSONChecked, writeJSON, readJSONForUpdate, writeJSONIfMatch,
+    listSnapshotFiles,
   };
 }
 
