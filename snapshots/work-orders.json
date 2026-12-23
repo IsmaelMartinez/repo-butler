@@ -1,12 +1,12 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-23T14:36:20.439Z",
+  "generated_at": "2026-12-23T21:00:42.930Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
-      "title": "teams-for-linux: 4 high security alert(s)",
+      "title": "teams-for-linux: 3 high security alert(s)",
       "priority": "high",
       "station": "report-only",
       "repos": [
@@ -26,7 +26,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 4 high alert(s) in teams-for-linux. That clears 2 other findings with it."
+      "nextAction": "Fix, or dismiss with a reason, the 3 high alert(s) in teams-for-linux. That clears 2 other findings with it."
     },
     {
       "id": "wo-9e466c74067f",
@@ -71,7 +71,7 @@
           "number": 3388
         }
       ],
-      "nextAction": "4 features and 9 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6)."
+      "nextAction": "5 features and 9 fixes queued; a good moment arrives in 4 days (this repo usually ships every 6)."
     }
   ]
 }
