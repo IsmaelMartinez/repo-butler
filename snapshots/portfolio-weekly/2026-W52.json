@@ -213,15 +213,15 @@
       "id": 151476958,
       "open_issues": 23,
       "open_bugs": 7,
-      "commits_6mo": 442,
-      "stars": 5326,
+      "commits_6mo": 444,
+      "stars": 5327,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9047619047619048,
+      "ciPassRate": 1,
       "vulns": {
-        "count": 11,
+        "count": 10,
         "critical": 0,
-        "high": 3,
+        "high": 2,
         "medium": 8,
         "low": 0,
         "max_severity": "high"
@@ -239,7 +239,7 @@
       },
       "ci": 19,
       "released_at": "2026-12-20T21:34:11Z",
-      "pushed_at": "2026-12-23T14:01:17Z",
+      "pushed_at": "2026-12-23T19:24:37Z",
       "traffic": {
         "views_14d": {
           "count": 9391,
@@ -525,7 +525,7 @@
       "id": 1006952856,
       "open_issues": 1,
       "open_bugs": 0,
-      "commits_6mo": 103,
+      "commits_6mo": 105,
       "stars": 2,
       "license": "MIT",
       "communityHealth": 100,
@@ -551,7 +551,7 @@
       },
       "ci": 9,
       "released_at": "2026-11-15T13:46:00Z",
-      "pushed_at": "2026-12-23T13:55:54Z",
+      "pushed_at": "2026-12-23T19:25:37Z",
       "traffic": {
         "views_14d": {
           "count": 9,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-23T12:48:28Z",
+      "pushed_at": "2026-12-23T14:37:10Z",
       "traffic": {
         "views_14d": {
           "count": 22,
