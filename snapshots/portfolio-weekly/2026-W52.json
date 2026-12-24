@@ -213,11 +213,11 @@
       "id": 151476958,
       "open_issues": 23,
       "open_bugs": 7,
-      "commits_6mo": 444,
+      "commits_6mo": 446,
       "stars": 5327,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.9130434782608695,
       "vulns": {
         "count": 10,
         "critical": 0,
@@ -239,15 +239,15 @@
       },
       "ci": 19,
       "released_at": "2026-12-20T21:34:11Z",
-      "pushed_at": "2026-12-23T19:24:37Z",
+      "pushed_at": "2026-12-23T21:56:44Z",
       "traffic": {
         "views_14d": {
-          "count": 9391,
-          "uniques": 4830
+          "count": 9697,
+          "uniques": 4884
         },
         "clones_14d": {
-          "count": 12612,
-          "uniques": 971
+          "count": 12815,
+          "uniques": 1016
         }
       },
       "computed": {
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-23T14:27:05Z",
+      "pushed_at": "2026-12-24T10:05:28Z",
       "traffic": {
         "views_14d": {
           "count": 12,
@@ -733,7 +733,7 @@
       "id": 1185787142,
       "open_issues": 11,
       "open_bugs": 0,
-      "commits_6mo": 181,
+      "commits_6mo": 185,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-23T14:37:10Z",
+      "pushed_at": "2026-12-24T12:53:47Z",
       "traffic": {
         "views_14d": {
           "count": 22,
@@ -837,18 +837,18 @@
       "id": 1196601911,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 133,
+      "commits_6mo": 137,
       "stars": 4,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.979381443298969,
+      "ciPassRate": 0.9795918367346939,
       "vulns": {
-        "count": 1,
+        "count": 0,
         "critical": 0,
-        "high": 1,
+        "high": 0,
         "medium": 0,
         "low": 0,
-        "max_severity": "high"
+        "max_severity": null
       },
       "codeScanning": {
         "count": 0,
@@ -863,7 +863,7 @@
       },
       "ci": 8,
       "released_at": "2026-10-31T08:20:21Z",
-      "pushed_at": "2026-12-22T22:51:28Z",
+      "pushed_at": "2026-12-24T11:00:23Z",
       "traffic": {
         "views_14d": {
           "count": 20,
@@ -875,7 +875,7 @@
         }
       },
       "computed": {
-        "tier": "silver",
+        "tier": "gold",
         "provisional": false,
         "checks": [
           {
@@ -910,7 +910,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": false,
+            "passed": true,
             "required_for": "gold"
           },
           {
@@ -934,7 +934,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": "Zero critical/high security findings"
+        "next_step": null
       }
     },
     "lounge-tv": {
