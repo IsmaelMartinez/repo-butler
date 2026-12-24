@@ -72,34 +72,38 @@
       "type": "release-advice",
       "repo": "teams-for-linux",
       "owner": "IsmaelMartinez",
-      "number": 3388,
-      "version": "2.37.0",
-      "verdict": "wait",
-      "reason": "5 features and 11 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6).",
-      "goodMomentInDays": 3,
-      "daysSinceRelease": 3,
-      "gapDays": 6,
+      "number": 3418,
+      "version": "2.38.0",
+      "verdict": "quiet",
+      "reason": "Only docs, chores or dependency bumps are waiting.",
+      "goodMomentInDays": null,
+      "daysSinceRelease": 0,
+      "gapDays": 5,
       "gapSource": "history",
-      "features": 5,
-      "fixes": 11,
+      "features": 0,
+      "fixes": 0,
       "security": [],
       "regressionIssues": [],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "25af014391c965876ac35a1dfb9fa7171de48548",
+      "headSha": "3b57584389943695f697c135c587638d98462fd6",
       "mergeMethod": "squash",
       "lifecycle": {
-        "releaseReadyOpen": 1
+        "prerelease": {
+          "tag": "v2.37.0",
+          "days": 0
+        },
+        "releaseReadyOpen": 4
       },
-      "since": "2026-12-22",
+      "since": "2026-12-24",
       "priority": "low",
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Release advice for teams-for-linux 2.37.0: wait",
-        "rationale": "5 features and 11 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: 1 issue(s) labelled \"release ready\" are still open.",
+        "intent": "Release advice for teams-for-linux 2.38.0: nothing to ship",
+        "rationale": "Only docs, chores or dependency bumps are waiting. After the last release: v2.37.0 has been a pre-release for 0 day(s); 4 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
-          "The owner has decided on release PR #3388"
+          "The owner has decided on release PR #3418"
         ],
         "commands": [],
         "station": "report-only"
