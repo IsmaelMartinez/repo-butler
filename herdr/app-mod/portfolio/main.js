@@ -4,7 +4,7 @@
 // which only notifies after a read-only Claude run has suggested a next step.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, spaces, panes, theme, run, notify, home, checking, nextCommand, window } from "herdr";
+import { exec, spaces, panes, theme, run, notify, home, checking, nextCommand, window, appHome } from "herdr";
 
 const SITE_URL = "https://ismaelmartinez.github.io/repo-butler/";
 const REFRESH_MS = 5 * 60 * 1000;
@@ -168,7 +168,7 @@ export default class Portfolio extends View {
   async website() {
     const open = panes().find((p) => p.mod === "butler-site");
     if (open) return run("tab.select", { id: open.tab });
-    const has = await exec("test", ["-f", `${home()}/.config/herdr-app/mods/butler-site/main.js`]).catch(() => ({ code: 1 }));
+    const has = await exec("test", ["-f", `${appHome()}/mods/butler-site/main.js`]).catch(() => ({ code: 1 }));
     if (has.code === 0) run("tab.new", { name: "site", mod: "butler-site" });
     else exec("xdg-open", [this.data?.site || SITE_URL]);
   }

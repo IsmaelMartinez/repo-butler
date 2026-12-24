@@ -5,7 +5,7 @@
 //
 //   node shot.mjs <url> <out-prefix> [width] [light|dark] [scale]
 //
-// Writes <out-prefix>-<time>-0.png, -1.png … (strips, top to bottom) and
+// Writes <out-prefix>-<time>-<pid>-0.png, -1.png … (strips, top to bottom) and
 // <out-prefix>.json, and prints that JSON ({width, height, title, tiles, links}): links are
 // the page's anchors with their position, so the panel can make them clickable.
 import { spawn, execFileSync } from 'node:child_process';
@@ -24,6 +24,9 @@ const width = Math.max(480, Math.min(1600, Number(widthArg) || 1000));
 const scale = Math.max(1, Math.min(3, Number(scaleArg) || 2));
 const MAX_HEIGHT = 16000;
 const TILE = 2000;
+// Two tabs can show, or be taking, a picture of the same page: strips are removed
+// only once no tab can still need them (the panel takes a new one every 30 minutes).
+const KEEP_MS = 2 * 60 * 60 * 1000;
 
 function findBrowser() {
   const names = process.env.BUTLER_SITE_BROWSER ? [process.env.BUTLER_SITE_BROWSER]
@@ -141,12 +144,13 @@ try {
   mkdirSync(dirname(out), { recursive: true });
   const tiles = [];
   const stamp = Date.now();
+  const own = `${stamp}-${process.pid}`;
   for (let y = 0; y < height; y += TILE) {
     const h = Math.min(TILE, height - y);
     const shot = await send('Page.captureScreenshot', {
       format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width, height: h, scale: 1 },
     });
-    const file = `${out}-${stamp}-${tiles.length}.png`;
+    const file = `${out}-${own}-${tiles.length}.png`;
     // Written aside and renamed, so the panel never loads half a picture.
     writeFileSync(`${file}.tmp`, Buffer.from(shot.data, 'base64'));
     renameSync(`${file}.tmp`, file);
@@ -154,11 +158,12 @@ try {
   }
   const record = JSON.stringify({ url, at: stamp, scheme, width, height, title, tiles, links: links.filter((l) => l.y < height) });
   // Kept beside the strips so the panel can show the last picture at once next time.
-  writeFileSync(`${out}.json.tmp`, record);
-  renameSync(`${out}.json.tmp`, `${out}.json`);
-  const mine = new Set(tiles.map((t) => basename(t.file)));
+  writeFileSync(`${out}-${own}.json.tmp`, record);
+  renameSync(`${out}-${own}.json.tmp`, `${out}.json`);
   for (const name of readdirSync(dirname(out))) {
-    if (name.startsWith(`${basename(out)}-`) && name.endsWith('.png') && !mine.has(name)) rmSync(join(dirname(out), name), { force: true });
+    if (!name.startsWith(`${basename(out)}-`)) continue;
+    const taken = name.slice(basename(out).length + 1).match(/^(\d+)(?:-\d+)+(?:\.png|\.png\.tmp|\.json\.tmp)$/)?.[1];
+    if (taken && stamp - Number(taken) > KEEP_MS) rmSync(join(dirname(out), name), { force: true });
   }
   console.log(record);
   clearTimeout(timer);
