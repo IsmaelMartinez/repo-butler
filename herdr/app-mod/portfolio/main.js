@@ -163,6 +163,16 @@ export default class Portfolio extends View {
     splitBelow("portfolio", this.dir, ["claude", "/repo-butler"]);
   }
 
+  // Shows the site in the butler-site panel: its tab if one is open, else a new
+  // tab in this space. Without that panel installed, opens the browser.
+  async website() {
+    const open = panes().find((p) => p.mod === "butler-site");
+    if (open) return run("tab.select", { id: open.tab });
+    const has = await exec("test", ["-f", `${home()}/.config/herdr-app/mods/butler-site/main.js`]).catch(() => ({ code: 1 }));
+    if (has.code === 0) run("tab.new", { name: "site", mod: "butler-site" });
+    else exec("xdg-open", [this.data?.site || SITE_URL]);
+  }
+
   render() {
     const t = theme();
     const d = this.data;
@@ -174,7 +184,7 @@ export default class Portfolio extends View {
       .child(h_flex().items_center().justify_between()
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child(`Portfolio ${d?.week ?? ""}`))
         .child(h_flex().gap(6)
-          .child(button("site", "Website", () => exec("xdg-open", [d?.site || SITE_URL])))
+          .child(button("site", "Website", () => this.website()))
           .child(button("briefing", "Briefing", () => this.briefing()))
           .child(button("refresh", this.refreshing ? "Refreshing…" : "Refresh", (_e, cx) => { this.refresh(cx); this.refreshPrivate(cx); }))))
       .child(div().text_size(12).text_color(t.muted).child(d?.status ?? (this.error ? "" : "loading…")))
