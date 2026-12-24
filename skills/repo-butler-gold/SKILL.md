@@ -27,7 +27,7 @@ If `tier` is `gold`, say so and stop. If `provisional` is true, only an unread s
 
 - Fetch, and read the code at `origin/<default branch>`: a local checkout can be many merges behind, without the tests or packaging you are about to add.
 - `gh pr list` and recent branches on the repo: another session or Dependabot may already have a fix open. Do not duplicate it; name it. If it fixes a step, that is the plan: check its diff, trial it like your own fix, and ask the owner whether to merge it.
-- A red check on an open pull request may be out of date. Read the log for the cause, and see whether the default branch has fixed it since; if so, update the branch and let the checks run again.
+- A red check on an open pull request may be out of date. Read the log for the cause, and see whether the default branch has fixed it since; if so, trial the two merged in a scratch copy, and put updating the branch in the plan: it is a write to someone else's pull request, so it waits for the owner's yes.
 - Green checks do not clear a major update. Compare the runtime versions the new release supports (`engines`, `requires-python`) with what the repo promises: package managers often only warn. If it drops one, raising the repo's minimum is the owner's decision, and belongs in the same pull request.
 - For each alert, find out who pins the vulnerable version and whether a patched one is reachable, then trial the fix in a scratch copy before proposing it.
 - Run the tests on the oldest and newest version the repo says it supports, and install the package from outside the checkout. What breaks there is a real fix to plan, and worth more than the check.
@@ -49,7 +49,7 @@ Work in a git worktree on its own branch, never in the main checkout: `git workt
 | Has CI workflows, 2+ | Run what the repo already has: tests, lint, build. The second must earn its place, such as dependency review. Pin actions by commit SHA and give each job the least `permissions` it needs. Never add an empty workflow. |
 | Community health | Write the missing files for this repo, after reading its README and code. In a private repo keep them short: a README, how to work on it, a PR template. |
 
-Run the repo's tests, lint and build before pushing. Open the PR, wait for CI and the review bots, and answer every review comment. Never merge on your own: only when the owner names the PR, and then only that one, at the commit whose checks you saw pass (`gh pr merge <n> --match-head-commit <sha>`). If the request is loose, such as "merge them", say which ones you take it to mean, and hold back any that is failing or changes what the repo supports. Before merging several, merge them together in a scratch copy and run the tests and build there: each was only checked alone.
+Run the repo's tests, lint and build before pushing. Open the PR, wait for CI and the review bots, and answer every review comment. Never merge on your own: only when the owner names the PR, and then only that one, at the commit whose checks you saw pass (`gh pr merge <n> --match-head-commit <sha>`). If the request is loose, such as "merge them", list the pull request numbers, flag any that is failing or changes what the repo supports, and wait for a yes to that list. Before merging several, merge them together in a scratch copy and run the tests and build there: each was only checked alone.
 
 ## 5. Bring the rest to the owner
 
