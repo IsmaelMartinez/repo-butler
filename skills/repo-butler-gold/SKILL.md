@@ -25,13 +25,17 @@ If `tier` is `gold`, say so and stop. If `provisional` is true, only an unread s
 
 ## 2. Look before planning
 
+- Fetch, and read the code at `origin/<default branch>`: a local checkout can be many merges behind, without the tests or packaging you are about to add.
 - `gh pr list` and recent branches on the repo: another session or Dependabot may already have a fix open. Do not duplicate it; name it.
 - For each alert, find out who pins the vulnerable version and whether a patched one is reachable, then trial the fix in a scratch copy before proposing it.
+- Run the tests on the oldest and newest version the repo says it supports, and install the package from outside the checkout. What breaks there is a real fix to plan, and worth more than the check.
+- `Has CI workflows` is a count, not proof that anything is tested. It includes GitHub's own dynamic workflows (Dependency Graph, Dependabot) and any that have only run on an unmerged branch. Look at what the workflows run.
+- Look at recent Actions runs. A job cancelled after 24 hours with no runner name never started: compare the runner label it asked for with a job that did run. For a Dependabot job in a private repo asking for `dependabot`, the likely cause is the repo's Dependabot "Runner type" setting, which only the owner can change, on the website.
 - The repo's own `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and PR template: they win over this skill on how to work there.
 
 ## 3. Show the plan, ask once
 
-Give a short table: each blocker, what you will do, and whether it is yours or the owner's. Say plainly whether Gold is reachable now, or what it waits for. Then ask one question: whether to go ahead with the pull requests. Ask the owner's decisions separately, each on its own.
+Give a short table: each blocker, what you will do, and whether it is yours or the owner's. Say plainly whether Gold is reachable now, or what it waits for. Do not promise a community health percentage: GitHub decides what it counts, and in one private repo neither a Markdown issue template nor a YAML form had moved it when read right after merging. Say what you will add and read the figure once it is merged. Then ask one question: whether to go ahead with the pull requests. Ask the owner's decisions separately, each on its own.
 
 ## 4. Fix what a pull request can fix (`by: pr`)
 
@@ -43,15 +47,15 @@ Work in a git worktree on its own branch, never in the main checkout: `git workt
 | Has CI workflows, 2+ | Run what the repo already has: tests, lint, build. The second must earn its place, such as dependency review. Pin actions by commit SHA and give each job the least `permissions` it needs. Never add an empty workflow. |
 | Community health | Write the missing files for this repo, after reading its README and code. In a private repo keep them short: a README, how to work on it, a PR template. |
 
-Run the repo's tests, lint and build before pushing. Open the PR, wait for CI and the review bots, and answer every review comment. Never merge.
+Run the repo's tests, lint and build before pushing. Open the PR, wait for CI and the review bots, and answer every review comment. Never merge on your own: only when the owner names the PR, and then only that one, at the commit whose checks you saw pass.
 
 ## 5. Bring the rest to the owner
 
 These are never done without an explicit yes for that one item:
 
-- **Licence:** which one, or none. For a private repo, "none" is a sound choice, and it means the repo stays at Bronze. Say so.
-- **Release:** only when there is something to ship. Show what has merged since the last one. If the repo never releases by design, the answer may be `release_exempt` in repo-butler's `.github/roadmap.yml`, but only for a public repo: that file is public.
-- **Repo settings**, such as turning on Dependabot alerts.
+- **Licence:** which one, or none. Once chosen, change every place that says it is undecided: README, package metadata, decision records. For a private repo, "none" is a sound choice, and it means the repo stays at Bronze. Say so.
+- **Release:** only when there is something to ship. Show what has merged since the last one. For a first release, settle the name and version before drafting, and check that the README matches what the code does. Offer a draft; after a yes, publish from the exact commit on the default branch whose CI passed, then install from the tag to check it. If the repo never releases by design, the answer may be `release_exempt` in repo-butler's `.github/roadmap.yml`, but only for a public repo: that file is public.
+- **Repo settings**, such as turning on Dependabot alerts. When there is no API for one, give the owner the page and the exact option, and check the effect afterwards instead of assuming it was changed.
 - **Dismissing an alert:** give the reason and what is lost. Prefer leaving it open while an upstream fix is likely.
 
 Never close issues or bugs, push empty commits or change the tier rules to pass a check.
