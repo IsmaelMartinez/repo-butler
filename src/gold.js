@@ -36,6 +36,7 @@ const ORDER = Object.keys(CHECK_ROUTES);
 // them work.
 function unreadChecks(r) {
   const names = [];
+  if (r.license == null) names.push('Has a license'); // a repo read without one says 'None'
   if (r.ci == null) names.push('Has CI workflows', 'Has CI workflows (2+)');
   if (r.communityHealth == null) names.push('Community health above 50%', 'Community health above 80%');
   if (r.open_bugs == null && r.open_issues == null) names.push('Fewer than 20 open issues');

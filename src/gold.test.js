@@ -34,9 +34,9 @@ test('release exemption removes the release step', () => {
 });
 
 test('a check whose input was not read is unread, never a step', () => {
-  const plan = goldPlan(golden({ ci: null, communityHealth: null }));
+  const plan = goldPlan(golden({ license: null, ci: null, communityHealth: null }));
   assert.deepEqual(plan.steps, []);
-  assert.equal(plan.unread.length, 4);
+  assert.equal(plan.unread.length, 5);
   assert.notEqual(plan.tier, 'gold');
   const scanner = goldPlan(golden({ codeScanning: { unreadable: true } }));
   assert.equal(scanner.provisional, true);
