@@ -11,6 +11,7 @@ const REFRESH_MS = 5 * 60 * 1000;
 const WATCH_MS = 30 * 60 * 1000;
 const PRIVATE_MS = 30 * 60 * 1000; // read live from GitHub, about 12 calls a repo
 const GOLD_TAB = "gold";
+const OPENING_MS = 10 * 1000;
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 // The app starts outside an interactive shell, so mise's node is not on PATH:
 // run through sh with the shims dir first.
@@ -42,6 +43,7 @@ export default class Portfolio extends View {
     this.privateRepos = null; // in memory only: never written anywhere
     this.privateError = null;
     this.readingPrivate = false;
+    this.opening = new Map(); // repo -> until when a second "Go gold" click is ignored
     if (checking()) return;
     this.refresh(cx);
     this.refreshPrivate(cx);
@@ -129,20 +131,28 @@ export default class Portfolio extends View {
     else run("space.new", { name, folder: `${home()}/projects/${name}` });
   }
 
+  showGold(name) {
+    const space = spaces().find((s) => s.name === name);
+    const tab = space?.tabs.find((t) => t.name === GOLD_TAB);
+    if (!tab) return false;
+    run("space.select", { id: space.id });
+    run("tab.select", { id: tab.id });
+    return true;
+  }
+
   // Opens Claude on /repo-butler-gold in a "gold" tab of the repo's own space,
   // or shows that tab if it is already open, so a second click starts nothing.
+  // run() does not say when the tab exists, so clicks in between are ignored.
   async goGold(name) {
-    if (!REPO_NAME.test(name)) return;
-    const space = spaces().find((s) => s.name === name);
-    const open = space?.tabs.find((t) => t.name === GOLD_TAB);
-    if (open) {
-      run("space.select", { id: space.id });
-      return run("tab.select", { id: open.id });
-    }
+    if (!REPO_NAME.test(name) || this.showGold(name)) return;
+    if ((this.opening.get(name) ?? 0) > Date.now()) return;
+    this.opening.set(name, Date.now() + OPENING_MS);
     const checkout = `${home()}/projects/${name}`;
     const has = await exec("test", ["-d", checkout]).catch(() => ({ code: 1 }));
     const folder = has.code === 0 ? checkout : `${home()}/projects`;
     const argv = ["sh", "-c", `${PATH_PREFIX}; export PATH; exec claude "$1"`, "sh", `/repo-butler-gold ${name}`];
+    if (this.showGold(name)) return;
+    const space = spaces().find((s) => s.name === name);
     if (space) {
       run("space.select", { id: space.id });
       run("tab.new", { space: space.id, name: GOLD_TAB, folder, argv });

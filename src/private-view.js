@@ -99,10 +99,14 @@ const RESERVED = new Set(['index', 'digest', 'assets']);
 /**
  * Private, owned, not archived, not a fork (the details fetch and both
  * portfolio renderers exclude forks, so one would get no health reads).
- * Returns `{ repos, skipped }`, skipped counting reserved names.
  */
+export function eligibleRepos(rawRepos, owner, { includePublic = false } = {}) {
+  return rawRepos.filter(r => (r.private === true || (includePublic && r.private === false)) && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+}
+
+/** The eligible repos that can have a page: `{ repos, skipped }`, skipped counting reserved names. */
 export function selectPrivateRepos(rawRepos, owner, { includePublic = false } = {}) {
-  const eligible = rawRepos.filter(r => (r.private === true || (includePublic && r.private === false)) && !r.archived && !r.fork && (!r.owner || r.owner.login === owner));
+  const eligible = eligibleRepos(rawRepos, owner, { includePublic });
   const repos = eligible.filter(r => !RESERVED.has(r.name.toLowerCase()));
   return { repos, skipped: eligible.length - repos.length };
 }

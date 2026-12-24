@@ -6,9 +6,9 @@
 // machine, on demand, never stored). The tier itself is always
 // computeHealthTier's answer; this module only says what to do about it.
 
-import { computeHealthTier, isScannerUnreadable, observedFailingChecks, tierStatus, toPortfolioRepo } from './report-shared.js';
+import { UNREADABLE_SCANNER, computeHealthTier, getAlertSummary, isHighSeverity, isPublishedRelease, isScannerUnreadable, observedFailingChecks, tierStatus, toPortfolioRepo } from './report-shared.js';
 import { fetchPortfolioDetails } from './report-portfolio-data.js';
-import { selectPrivateRepos, DETAIL_BATCH } from './private-view.js';
+import { eligibleRepos, DETAIL_BATCH } from './private-view.js';
 import { REPO_NAME_PATTERN } from './safety.js';
 
 // Who moves each check. `pr`: a pull request can fix it. `owner`: a decision
@@ -39,6 +39,7 @@ function unreadChecks(r) {
   if (r.ci == null) names.push('Has CI workflows', 'Has CI workflows (2+)');
   if (r.communityHealth == null) names.push('Community health above 50%', 'Community health above 80%');
   if (r.open_bugs == null && r.open_issues == null) names.push('Fewer than 20 open issues');
+  if (r.releasesUnread) names.push('Release in the last 90 days');
   return names;
 }
 
@@ -68,6 +69,21 @@ export function tierCheckNames() {
 // issues, Actions or settings of its own and goes away with the advisory.
 export const isAdvisoryFork = name => /-ghsa(-[23456789cfghjmpqrvwx]{4}){3}$/i.test(name);
 
+const read = (promise) => promise.then(value => ({ value }), err => ({ status: err?.status ?? 'failed' }));
+
+// The details fetch folds two failed reads into real-looking values, which the
+// plan would turn into owner decisions: a failed repo read gives the licence
+// 'None', and a failed release list gives no release. The licence in the
+// listing was already read, so it wins; a missing release date is read again,
+// and one that still cannot be read is marked rather than taken as "none".
+async function verified(gh, owner, repo, details = {}) {
+  const r = { ...repo, ...details, license: repo.license ?? details.license ?? null };
+  if (r.released_at != null) return r;
+  const releases = await read(gh.paginate(`/repos/${owner}/${repo.name}/releases`, { max: 20 }));
+  if (!('value' in releases)) return { ...r, releasesUnread: true };
+  return { ...r, released_at: releases.value.find(isPublishedRelease)?.published_at ?? null };
+}
+
 const FETCH = { cache: null, libyear: false, commitsFromSearch: false };
 
 async function withDetails(gh, owner, repos, concurrency) {
@@ -75,7 +91,7 @@ async function withDetails(gh, owner, repos, concurrency) {
   for (let i = 0; i < repos.length; i += DETAIL_BATCH) {
     const batch = repos.slice(i, i + DETAIL_BATCH);
     const details = await fetchPortfolioDetails(gh, owner, batch, { ...FETCH, concurrency });
-    out.push(...batch.map(r => ({ ...r, ...details[r.name] })));
+    out.push(...await Promise.all(batch.map(r => verified(gh, owner, r, details[r.name]))));
   }
   return out;
 }
@@ -85,68 +101,86 @@ export async function fetchPrivateHealth(gh, owner, { concurrency = 8 } = {}) {
   const raw = await gh.paginate('/user/repos', {
     params: { affiliation: 'owner', visibility: 'private', sort: 'pushed', direction: 'desc' }, max: Infinity,
   });
-  const repos = selectPrivateRepos(raw, owner).repos.filter(r => !isAdvisoryFork(r.name));
+  const repos = eligibleRepos(raw, owner).filter(r => !isAdvisoryFork(r.name));
   const full = await withDetails(gh, owner, repos.map(r => toPortfolioRepo(r)), concurrency);
   return full.sort((a, b) => (b.commits || 0) - (a.commits || 0));
 }
 
-const read = (promise) => promise.then(value => ({ value }), err => ({ status: err?.status ?? 'failed' }));
 const HIGH = new Set(['critical', 'high']);
 
-// One page of open alerts. The alert endpoints page by
-// cursor, which paginate() does not speak (Dependabot answers `page` with a
-// 400), so a full page is reported as unread rather than as the whole list.
+// The critical/high alerts on one page of open alerts: `{ found, unread }`.
+// The alert endpoints page by cursor, which paginate() does not speak
+// (Dependabot answers `page` with a 400), so a full page is `truncated`: what
+// it shows is real, and there may be more.
 const ALERT_PAGE = 100;
-async function alertPage(gh, path, params) {
-  const data = await gh.request(path, { params: { state: 'open', per_page: ALERT_PAGE, ...params } });
-  if (!Array.isArray(data)) throw Object.assign(new Error('not a list'), { status: 'malformed' });
-  if (data.length >= ALERT_PAGE) throw Object.assign(new Error('truncated'), { status: 'truncated' });
-  return data;
+async function highAlerts(gh, path, severityOf, params) {
+  const page = await read(gh.request(path, { params: { state: 'open', per_page: ALERT_PAGE, ...params } }));
+  if (!('value' in page)) return { found: [], unread: page.status };
+  if (!Array.isArray(page.value)) return { found: [], unread: 'malformed' };
+  return { found: page.value.filter(a => HIGH.has(severityOf(a))), unread: page.value.length >= ALERT_PAGE ? 'truncated' : null };
 }
+
+// The scanner summary the tier is computed from, corrected by the alert list
+// read beside it: an alert that was seen always counts, a complete list settles
+// the question, and "nothing high" is not believed when neither read saw all.
+function reconcile(summary, { found, unread }, severityOf) {
+  if (found.length > 0 || unread === null) return getAlertSummary(found, severityOf);
+  if (summary == null || isScannerUnreadable(summary) || isHighSeverity(summary)) return summary;
+  return unread === 'truncated' || summary.count >= ALERT_PAGE ? UNREADABLE_SCANNER : summary;
+}
+
+const dependabotSeverity = a => a.security_vulnerability?.severity || a.security_advisory?.severity;
+const codeSeverity = a => a.rule?.security_severity_level;
 
 /**
  * One repo, public or private, with the evidence the skill needs to act: the
  * critical/high alerts and the community files that are missing. A list that
- * could not be read is `{ unread: <status> }`, never an empty list.
+ * could not be read whole is `{ unread: <status>, found: [...] }`, never an
+ * empty list; `found` holds the alerts that were seen.
  */
 export async function fetchGoldReport(gh, owner, name, options = {}) {
   if (typeof name !== 'string' || !REPO_NAME_PATTERN.test(name) || name === '.' || name === '..') throw new Error('invalid repo name');
   const path = `/repos/${owner}/${name}`;
   const raw = await gh.request(path);
   if (raw.archived || raw.fork) throw new Error(`${raw.archived ? 'archived repos' : 'forks'} carry no tier`);
-  const [[repo], dependabot, code, community] = await Promise.all([
+  const [[details], dependabot, code, community] = await Promise.all([
     withDetails(gh, owner, [toPortfolioRepo(raw)], 8),
-    read(alertPage(gh, `${path}/dependabot/alerts`, { severity: 'critical,high' })),
-    read(alertPage(gh, `${path}/code-scanning/alerts`)),
+    highAlerts(gh, `${path}/dependabot/alerts`, dependabotSeverity, { severity: 'critical,high' }),
+    highAlerts(gh, `${path}/code-scanning/alerts`, codeSeverity),
     read(gh.request(`${path}/community/profile`)),
   ]);
-  const list = (r, map) => ('value' in r ? map(r.value) : { unread: r.status });
+  const repo = {
+    ...details,
+    vulns: reconcile(details.vulns, dependabot, dependabotSeverity),
+    codeScanning: reconcile(details.codeScanning, code, codeSeverity),
+  };
+  const list = ({ found, unread }, map) => (unread === null ? found.map(map) : { unread, found: found.map(map) });
   return {
     repo: name,
     private: Boolean(raw.private),
     default_branch: raw.default_branch,
     ...goldPlan(repo, options),
     alerts: {
-      dependabot: list(dependabot, as => as.filter(a => HIGH.has(a.security_vulnerability?.severity)).map(a => ({
+      dependabot: list(dependabot, a => ({
         number: a.number,
-        severity: a.security_vulnerability.severity,
+        severity: dependabotSeverity(a),
         package: a.dependency?.package?.name ?? null,
         ecosystem: a.dependency?.package?.ecosystem ?? null,
         manifest: a.dependency?.manifest_path ?? null,
         relationship: a.dependency?.relationship ?? null,
-        range: a.security_vulnerability.vulnerable_version_range ?? null,
-        patched: a.security_vulnerability.first_patched_version?.identifier ?? null,
-      }))),
-      code_scanning: list(code, as => as.filter(a => HIGH.has(a.rule?.security_severity_level)).map(a => ({
-        number: a.number, severity: a.rule.security_severity_level, rule: a.rule.id ?? null, path: a.most_recent_instance?.location?.path ?? null,
-      }))),
+        range: a.security_vulnerability?.vulnerable_version_range ?? null,
+        patched: a.security_vulnerability?.first_patched_version?.identifier ?? null,
+      })),
+      code_scanning: list(code, a => ({
+        number: a.number, severity: codeSeverity(a), rule: a.rule.id ?? null, path: a.most_recent_instance?.location?.path ?? null,
+      })),
       secret_scanning: isScannerUnreadable(repo.secretScanning) ? { unread: 'failed' } : (repo.secretScanning?.count ?? null),
     },
-    community: list(community, p => ({
-      health: p.health_percentage ?? null,
-      missing: Object.entries(p.files || {}).filter(([, f]) => !f).map(([k]) => k)
+    community: !('value' in community) ? { unread: community.status } : {
+      health: community.value.health_percentage ?? null,
+      missing: Object.entries(community.value.files || {}).filter(([, f]) => !f).map(([k]) => k)
         // The profile API does not see YAML issue forms; the details read does.
         .filter(k => !(k === 'issue_template' && repo.hasIssueTemplate)),
-    })),
+    },
   };
 }
