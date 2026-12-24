@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-24T14:36:09.990Z",
+  "generated_at": "2026-12-24T20:59:22.424Z",
   "orders": [
     {
       "id": "wo-a9b8077c932d",
@@ -29,10 +29,10 @@
       "nextAction": "Fix, or dismiss with a reason, the 3 high alert(s) in teams-for-linux. That clears 2 other findings with it."
     },
     {
-      "id": "wo-a0d9a65c76f4",
-      "key": "single:release-advice:teams-for-linux:3388",
+      "id": "wo-daa18a63677e",
+      "key": "single:release-advice:teams-for-linux:3418",
       "cause": "single",
-      "title": "Release advice for teams-for-linux 2.37.0: wait",
+      "title": "Release advice for teams-for-linux 2.38.0: nothing to ship",
       "priority": "low",
       "station": "report-only",
       "repos": [
@@ -42,10 +42,10 @@
         {
           "type": "release-advice",
           "repo": "teams-for-linux",
-          "number": 3388
+          "number": 3418
         }
       ],
-      "nextAction": "5 features and 11 fixes queued; a good moment arrives in 3 days (this repo usually ships every 6). After the last release: 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.37.0 has been a pre-release for 0 day(s); 4 issue(s) labelled \"release ready\" are still open."
     }
   ]
 }
