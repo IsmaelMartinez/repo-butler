@@ -10,12 +10,12 @@
 //   ${XDG_CACHE_HOME:-~/.cache}/repo-butler/private/index.html
 // Exit: 0 rendered, 1 failed, 2 usage error.
 
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '../src/render-api.js';
-import { assertLocal, resolveOutputDir, renderPrivateView, writePrivateView } from '../src/private-view.js';
+import { assertLocal, ownerToken, resolveOutputDir, renderPrivateView, writePrivateView } from '../src/private-view.js';
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -35,15 +35,6 @@ function parseArgs(argv) {
   return opts;
 }
 
-function ghToken() {
-  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
-  try {
-    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    throw new Error('no token: set GITHUB_TOKEN or log in with `gh auth login`.');
-  }
-}
-
 async function main() {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) {
@@ -56,7 +47,7 @@ async function main() {
   }
   assertLocal();
   const dir = resolveOutputDir({ home: homedir(), override: opts.out, forbiddenRoot: CHECKOUT });
-  const gh = createClient(ghToken(), { maxRateLimitWaitSec: 120, redactPaths: true });
+  const gh = createClient(ownerToken(), { maxRateLimitWaitSec: 120, redactPaths: true });
   const owner = opts.owner || (await gh.request('/user')).login;
 
   const started = Date.now();

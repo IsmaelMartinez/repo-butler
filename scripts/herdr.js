@@ -9,6 +9,7 @@
 //   node scripts/herdr.js tokens [--every SECONDS]  push sidebar health tokens
 //   node scripts/herdr.js up [--dry-run]            build the cockpit layout
 //   node scripts/herdr.js json [--fetch]     snapshot for the Herdr app panel
+//   node scripts/herdr.js private            private repos for that panel, read live
 //   node scripts/herdr.js watch [--every SECONDS] [--no-analyse] [--fetch]
 //
 // See docs/herdr.md.
@@ -21,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { callTool } from '../src/mcp.js';
 import { isExcludedRepo } from '../src/report-shared.js';
 import {
-  alertState, analysisPrompt, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout,
+  alertState, analysisPrompt, appRow, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout,
   findingTarget, renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine, validateHerdrConfig,
 } from '../src/herdr.js';
 
@@ -300,19 +301,15 @@ function appSnapshot() {
   const portfolio = tool('query_portfolio');
   const findings = tool('get_governance_findings');
   const order = { high: 0, medium: 1, low: 2 };
+  const health = healthOf(portfolio);
   return {
     week: portfolio.week || null,
     site: SITE_URL,
     status: statusLine(portfolio),
     data_age_hours: portfolio.staleness?.data_age_hours ?? null,
     warnings: portfolio.staleness?.warnings || [],
-    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) => ({
-      name: r.name, tier: r.tier, provisional: Boolean(r.tier_provisional), token: healthToken(r),
-      open_issues: r.open_issues || 0, open_bugs: r.open_bugs || 0,
-      ci: typeof r.ciPassRate === 'number' ? Math.round(r.ciPassRate * 100) : null,
-      commits_6mo: r.commits_6mo || 0, next_step: r.computed?.next_step || null,
-      url: `${SITE_URL}${r.name}.html`,
-    })),
+    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) =>
+      appRow(r, { url: `${SITE_URL}${r.name}.html`, blockers: health[r.name]?.needed_for_next || [] })),
     findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
       .map((f) => ({ repo: findingTarget(f), type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
     prs: tool('get_open_governance_prs').prs || [],
@@ -320,6 +317,27 @@ function appSnapshot() {
     campaigns: (tool('get_campaign_status').campaigns || []).map((c) => ({ name: c.name, compliant: c.compliant, total: c.total, missing: c.non_compliant || [] })),
     watchlist: tool('get_watchlist').total ?? 0,
   };
+}
+
+// The owner's private repos, read live with their own token and printed to the
+// panel, which keeps them in memory only. Nothing here is written to disk, and
+// they stay out of `json`, the tokens, the status line and the alerts, whose
+// prompts and notifications are built from public data (ADR-018).
+async function privateSnapshot() {
+  const { assertLocal, ownerToken } = await import('../src/private-view.js');
+  const { createClient } = await import('../src/github.js');
+  const { fetchPrivateHealth, goldPlan } = await import('../src/gold.js');
+  assertLocal();
+  console.log = console.error; // stdout carries the JSON alone
+  const gh = createClient(ownerToken(), { maxRateLimitWaitSec: 30, redactPaths: true });
+  const owner = (await gh.request('/user')).login;
+  const repos = (await fetchPrivateHealth(gh, owner)).map((r) => {
+    const { tier, provisional, steps, unread } = goldPlan(r);
+    return appRow({ ...r, tier, tier_provisional: provisional }, {
+      url: `https://github.com/${owner}/${r.name}`, blockers: steps.map((s) => s.check), unread, isPrivate: true,
+    });
+  });
+  process.stdout.write(JSON.stringify({ repos }) + '\n');
 }
 
 // One poll for the app: analyse at most one alert (its exec is capped at 10
@@ -373,8 +391,9 @@ else if (cmd === 'status') {
 } else if (cmd === 'up') up();
 else if (cmd === 'watch') { if (flag('--once') || flag('--json')) watchJson(); else watch(); }
 else if (cmd === 'json') { if (flag('--fetch')) fetchDataBranch(); process.stdout.write(JSON.stringify(appSnapshot()) + '\n'); }
+else if (cmd === 'private') privateSnapshot().catch((err) => { console.error(`private: ${err.message}`); process.exitCode = 1; });
 else if (cmd === 'check') { loadConfig(); console.log('config/herdr.json is valid'); }
 else {
-  console.error('usage: herdr.js matrix|gaps|governance|monitor|repo <name>|status [--short]|tokens|up [--dry-run]|watch [--once --json]|json|check');
+  console.error('usage: herdr.js matrix|gaps|governance|monitor|repo <name>|status [--short]|tokens|up [--dry-run]|watch [--once --json]|json|private|check');
   process.exit(cmd ? 2 : 0);
 }

@@ -9,6 +9,7 @@
 
 import { mkdir, writeFile, chmod, cp } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join, resolve, relative, isAbsolute, dirname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,16 @@ export function assertLocal(env = process.env) {
     if (v !== undefined && v !== '' && v !== '0' && String(v).toLowerCase() !== 'false') {
       throw new Error(`refuses to run with ${key} set: private data must never reach a CI log or artifact.`);
     }
+  }
+}
+
+/** The owner's own token: $GITHUB_TOKEN, else `gh auth token`. */
+export function ownerToken(env = process.env) {
+  if (env.GITHUB_TOKEN) return env.GITHUB_TOKEN;
+  try {
+    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    throw new Error('no token: set GITHUB_TOKEN or log in with `gh auth login`.');
   }
 }
 

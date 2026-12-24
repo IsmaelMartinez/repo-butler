@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  alertState, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
+  alertState, appRow, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
   renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine, validateHerdrConfig, visibleLength, TOKEN_MAX,
 } from './herdr.js';
 
@@ -22,6 +22,13 @@ test('healthToken shows only what is wrong beyond the tier', () => {
   assert.equal(healthToken(repo({ tier: 'silver', codeScanning: { high: 2 } })), 'silver · 2 high');
   assert.equal(healthToken(repo({ tier_provisional: true })), 'gold?');
   assert.ok(healthToken(repo({ tier: 'x'.repeat(200) })).length <= TOKEN_MAX);
+});
+
+test('appRow offers the gold button only where there is something to do', () => {
+  assert.equal(appRow(repo(), { url: 'u' }).gold, false);
+  assert.equal(appRow(repo({ tier: 'silver', tier_provisional: true }), { url: 'u' }).gold, false);
+  const row = appRow(repo({ tier: 'bronze' }), { url: 'u', blockers: ['Has a license'], unread: ['x'], isPrivate: true });
+  assert.deepEqual([row.gold, row.private, row.token, row.blockers], [true, true, 'bronze · 1 unread', ['Has a license']]);
 });
 
 test('statusLine counts tiers, findings and data age', () => {

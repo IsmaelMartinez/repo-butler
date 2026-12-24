@@ -121,6 +121,19 @@ export function healthToken(repo) {
   return parts.join(' · ').slice(0, TOKEN_MAX);
 }
 
+// One repo as the Herdr app panel shows it. `gold` says whether to offer the
+// go-for-gold button: not for Gold, nor for a provisional repo, whose only
+// blocker is a scanner nobody could read.
+export function appRow(repo, { url, blockers = [], unread = [], isPrivate = false }) {
+  const token = healthToken(repo);
+  return {
+    name: repo.name, private: isPrivate, tier: repo.tier, provisional: Boolean(repo.tier_provisional),
+    token: unread.length ? `${token} · ${unread.length} unread`.slice(0, TOKEN_MAX) : token,
+    open_issues: repo.open_issues || 0, open_bugs: repo.open_bugs || 0, ci: pct(repo.ciPassRate),
+    gold: repo.tier !== 'gold' && !repo.tier_provisional, blockers, url,
+  };
+}
+
 export function statusLine(portfolio, { short = false } = {}) {
   const repos = portfolio?.repos || [];
   if (repos.length === 0) return '';

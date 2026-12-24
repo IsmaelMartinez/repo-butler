@@ -332,6 +332,7 @@ describe('committed config/workstation.json', () => {
       'skill:delegate-local:false',
       'skill:repo-butler:true',
       'skill:repo-butler-apply:true',
+      'skill:repo-butler-gold:true',
     ]);
   });
 });
