@@ -297,7 +297,8 @@ async function watch() {
 
 const SITE_URL = 'https://ismaelmartinez.github.io/repo-butler/';
 
-function appSnapshot() {
+async function appSnapshot() {
+  const { stepsToGold } = await import('../src/gold.js');
   const portfolio = tool('query_portfolio');
   const findings = tool('get_governance_findings');
   const order = { high: 0, medium: 1, low: 2 };
@@ -308,8 +309,10 @@ function appSnapshot() {
     status: statusLine(portfolio),
     data_age_hours: portfolio.staleness?.data_age_hours ?? null,
     warnings: portfolio.staleness?.warnings || [],
-    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) =>
-      appRow(r, { url: `${SITE_URL}${r.name}.html`, blockers: health[r.name]?.needed_for_next || [] })),
+    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) => {
+      const { steps, unread } = stepsToGold(r, health[r.name]?.checks || []);
+      return appRow(r, { url: `${SITE_URL}${r.name}.html`, blockers: steps.map((s) => s.check), unread });
+    }),
     findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
       .map((f) => ({ repo: findingTarget(f), type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
     prs: tool('get_open_governance_prs').prs || [],
@@ -390,7 +393,7 @@ else if (cmd === 'status') {
   if (every > 0) setInterval(run, every * 1000);
 } else if (cmd === 'up') up();
 else if (cmd === 'watch') { if (flag('--once') || flag('--json')) watchJson(); else watch(); }
-else if (cmd === 'json') { if (flag('--fetch')) fetchDataBranch(); process.stdout.write(JSON.stringify(appSnapshot()) + '\n'); }
+else if (cmd === 'json') { if (flag('--fetch')) fetchDataBranch(); appSnapshot().then((s) => process.stdout.write(JSON.stringify(s) + '\n'), (err) => { console.error(`json: ${err.message}`); process.exitCode = 1; }); }
 else if (cmd === 'private') privateSnapshot().catch((err) => { console.error(`private: ${err.message}`); process.exitCode = 1; });
 else if (cmd === 'check') { loadConfig(); console.log('config/herdr.json is valid'); }
 else {

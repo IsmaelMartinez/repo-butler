@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { CHECK_ROUTES, fetchGoldReport, fetchPrivateHealth, goldPlan, isAdvisoryFork, tierCheckNames } from './gold.js';
+import { CHECK_ROUTES, fetchGoldReport, fetchPrivateHealth, goldPlan, isAdvisoryFork, stepsToGold, tierCheckNames } from './gold.js';
+import { computeHealthTier } from './report-shared.js';
 
 const now = new Date().toISOString();
 const clean = { count: 0, critical: 0, high: 0, medium: 0, low: 0, max_severity: null };
@@ -41,6 +42,12 @@ test('a check whose input was not read is unread, never a step', () => {
   assert.equal(scanner.provisional, true);
   assert.deepEqual(scanner.steps, []);
   assert.deepEqual(scanner.unread, ['Zero critical/high security findings']);
+});
+
+test('stepsToGold lists every blocker of a Bronze repo, not only the next tier', () => {
+  const r = golden({ license: 'None', ci: 1, released_at: null });
+  const { steps } = stepsToGold(r, computeHealthTier(r).checks);
+  assert.deepEqual(steps.map(s => s.required_for), ['silver', 'gold', 'gold']);
 });
 
 test('advisory forks are recognised, ordinary names are not', () => {
@@ -98,8 +105,10 @@ test('an alert seen in either read is a step, whatever the summary says', async 
     assert.ok(r.steps.includes(SECURITY));
     assert.ok(!r.unread.includes(SECURITY));
   }
-  // The detailed list failed, but the summary saw the high.
-  assert.ok((await report({ summary: [alert(1, 'high')], dependabot: 500 })).steps.includes(SECURITY));
+  // Only the summary saw the high: the detailed list failed, or was read a moment earlier.
+  for (const dependabot of [500, []]) {
+    assert.ok((await report({ summary: [alert(1, 'high')], dependabot })).steps.includes(SECURITY));
+  }
 });
 
 test('a complete alert list settles an unread summary, an incomplete one does not', async () => {
@@ -108,6 +117,14 @@ test('a complete alert list settles an unread summary, an incomplete one does no
   assert.ok((await report({ summary: lows, dependabot: 500 })).unread.includes(SECURITY));
   const low = { number: 1, rule: { security_severity_level: 'low' } };
   assert.ok((await report({ code: Array.from({ length: 100 }, () => low) })).unread.includes(SECURITY));
+});
+
+test('the private list does not trust a full page of alerts with nothing high on it', async () => {
+  const list = [{ private: true, owner: { login: 'me' }, pushed_at: now, name: 'alpha' }];
+  const [full] = await fetchPrivateHealth(fakeClient({ list, summary: lows }), 'me');
+  assert.ok(goldPlan(full).unread.includes(SECURITY));
+  const [high] = await fetchPrivateHealth(fakeClient({ list, summary: [...lows.slice(1), alert(1, 'high')] }), 'me');
+  assert.ok(goldPlan(high).steps.some(s => s.check === SECURITY));
 });
 
 test('a failed release or repo read is never an owner decision', async () => {

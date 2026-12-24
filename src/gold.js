@@ -46,6 +46,11 @@ function unreadChecks(r) {
 /** The plan to Gold for one repo record: `{ tier, provisional, steps, unread }`. */
 export function goldPlan(r, options = {}) {
   const { tier, checks, provisional } = tierStatus(r, options);
+  return { tier, provisional, ...stepsToGold(r, checks) };
+}
+
+/** `{ steps, unread }` from a repo record and its tier checks, already computed. */
+export function stepsToGold(r, checks) {
   const observed = new Set(observedFailingChecks(r, checks).map(c => c.name));
   const nulls = new Set(unreadChecks(r));
   // Bronze checks never block Gold on their own: silver's activity check is stricter.
@@ -54,7 +59,7 @@ export function goldPlan(r, options = {}) {
   const steps = failing.filter(c => !unread.includes(c.name))
     .map(c => ({ check: c.name, required_for: c.required_for, ...(CHECK_ROUTES[c.name] || { by: 'owner', how: '' }) }))
     .sort((a, b) => ORDER.indexOf(a.check) - ORDER.indexOf(b.check));
-  return { tier, provisional, steps, unread };
+  return { steps, unread };
 }
 
 // Names of every check the tier rules can emit, for the test that keeps
@@ -69,6 +74,7 @@ export function tierCheckNames() {
 // issues, Actions or settings of its own and goes away with the advisory.
 export const isAdvisoryFork = name => /-ghsa(-[23456789cfghjmpqrvwx]{4}){3}$/i.test(name);
 
+const ALERT_PAGE = 100;
 const read = (promise) => promise.then(value => ({ value }), err => ({ status: err?.status ?? 'failed' }));
 
 // The details fetch folds two failed reads into real-looking values, which the
@@ -76,8 +82,12 @@ const read = (promise) => promise.then(value => ({ value }), err => ({ status: e
 // 'None', and a failed release list gives no release. The licence in the
 // listing was already read, so it wins; a missing release date is read again,
 // and one that still cannot be read is marked rather than taken as "none".
+// An alert summary covers one page, so a full page with nothing high on it
+// says nothing about the alerts after it.
+const wholePage = s => (s?.count >= ALERT_PAGE && !isHighSeverity(s) ? UNREADABLE_SCANNER : s);
 async function verified(gh, owner, repo, details = {}) {
-  const r = { ...repo, ...details, license: repo.license ?? details.license ?? null };
+  const r = { ...repo, ...details, license: repo.license ?? details.license ?? null,
+    vulns: wholePage(details.vulns), codeScanning: wholePage(details.codeScanning) };
   if (r.released_at != null) return r;
   const releases = await read(gh.paginate(`/repos/${owner}/${repo.name}/releases`, { max: 20 }));
   if (!('value' in releases)) return { ...r, releasesUnread: true };
@@ -112,7 +122,6 @@ const HIGH = new Set(['critical', 'high']);
 // The alert endpoints page by cursor, which paginate() does not speak
 // (Dependabot answers `page` with a 400), so a full page is `truncated`: what
 // it shows is real, and there may be more.
-const ALERT_PAGE = 100;
 async function highAlerts(gh, path, severityOf, params) {
   const page = await read(gh.request(path, { params: { state: 'open', per_page: ALERT_PAGE, ...params } }));
   if (!('value' in page)) return { found: [], unread: page.status };
@@ -121,12 +130,14 @@ async function highAlerts(gh, path, severityOf, params) {
 }
 
 // The scanner summary the tier is computed from, corrected by the alert list
-// read beside it: an alert that was seen always counts, a complete list settles
-// the question, and "nothing high" is not believed when neither read saw all.
+// read beside it: an alert seen in either always counts (the two run at the same
+// time, so one can be newer), a complete list settles an unread summary, and a
+// truncated one unsettles a clean summary.
 function reconcile(summary, { found, unread }, severityOf) {
-  if (found.length > 0 || unread === null) return getAlertSummary(found, severityOf);
-  if (summary == null || isScannerUnreadable(summary) || isHighSeverity(summary)) return summary;
-  return unread === 'truncated' || summary.count >= ALERT_PAGE ? UNREADABLE_SCANNER : summary;
+  if (found.length > 0) return getAlertSummary(found, severityOf);
+  if (isHighSeverity(summary)) return summary;
+  if (unread === null) return getAlertSummary([], severityOf);
+  return unread === 'truncated' ? UNREADABLE_SCANNER : summary;
 }
 
 const dependabotSeverity = a => a.security_vulnerability?.severity || a.security_advisory?.severity;

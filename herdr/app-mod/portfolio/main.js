@@ -182,8 +182,6 @@ export default class Portfolio extends View {
         : this.updated ? `updated ${this.updated.toTimeString().slice(0, 5)} · refreshes every 5 min` : ""))
       .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(this.error)));
 
-    if (!d) return v_flex().id("root").size_full().bg(t.surface).p(12).child(header);
-
     const repoRow = (r) => h_flex().id(`repo-${r.name}`).gap(8).py(3).px(4).rounded(4).items_center()
       .hover((s) => s.bg(t.hover)).on_click(() => this.openRepo(r.name)).tooltip(r.blockers?.length ? `${r.name} · blocking: ${r.blockers.join(", ")}` : `Open a space for ${r.name}`)
       .child(div().size(8).rounded(4).flex_none().bg(tierColor(t, r.tier)))
@@ -213,14 +211,17 @@ export default class Portfolio extends View {
     const watchLine = this.watching ? "looking at new alerts…"
       : this.lastWatch ? `alerts checked ${this.lastWatch.toLocaleTimeString()}` : "alerts checked every 30 min";
 
-    return v_flex().id("root").size_full().bg(t.surface).text_size(12.5).p(12).overflow_y_scrollbar()
+    // The private list has its own source, so it shows whether or not the public data loaded.
+    const body = v_flex().id("root").size_full().bg(t.surface).text_size(12.5).p(12).overflow_y_scrollbar()
       .child(header)
-      .child(head(`Repos (${d.repos.length})`))
-      .children(d.repos.map(repoRow))
+      .when(Boolean(d), (el) => el.child(head(`Repos (${d.repos.length})`)).children(d.repos.map(repoRow)))
       .child(head(`Private (${this.privateRepos?.length ?? "…"}) · only shown here`))
       .children((this.privateRepos ?? []).map(repoRow))
       .when(Boolean(this.privateError), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(`private repos not read: ${this.privateError}`)))
-      .when(!this.privateRepos && !this.privateError, (el) => el.child(div().text_color(t.dim).child("reading from GitHub…")))
+      .when(!this.privateRepos && !this.privateError, (el) => el.child(div().text_color(t.dim).child("reading from GitHub…")));
+    if (!d) return body;
+
+    return body
       .child(head(`Findings (${d.findings.length})`))
       .when(d.findings.length === 0, (el) => el.child(div().text_color(t.ansi2).child("none")))
       .children(d.findings.slice(0, 8).map(findingRow))
