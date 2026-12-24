@@ -161,6 +161,7 @@ export default class ButlerSite extends View {
         .w(Math.ceil(l.w * k)).h(Math.ceil(l.h * k)).rounded(3).cursor_pointer()
         .hover((s) => s.bg(t.hover)).tooltip(l.href).on_click((_e, cx) => this.follow(l, cx))));
 
-    return root.child(div().id("page").flex_1().min_h(0).overflow_scrollbar().child(sheet));
+    // Its own id for each page, so a link opens at the top and not where the last page was.
+    return root.child(div().id(`page-${slug(this.url)}`).flex_1().min_h(0).overflow_scrollbar().child(sheet));
   }
 }

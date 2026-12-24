@@ -11,7 +11,7 @@
 // not fit; links are the page's anchors with their position, so the panel can make them
 // clickable.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -49,18 +49,30 @@ function profileDir(browser) {
   const snap = browser.startsWith('/snap/') || real.includes('snap');
   const base = snap ? join(homedir(), 'snap', 'chromium', 'common') : tmpdir();
   mkdirSync(base, { recursive: true });
+  // Profiles left by captures that were killed outright; a live one is under a minute old.
+  for (const name of readdirSync(base)) {
+    if (!/^butler-site-\w{6}$/.test(name)) continue;
+    try {
+      if (Date.now() - statSync(join(base, name)).mtimeMs > KEEP_MS) rmSync(join(base, name), { recursive: true, force: true });
+    } catch { /* someone else's, or already gone */ }
+  }
   return mkdtempSync(join(base, 'butler-site-'));
 }
 
 const browser = findBrowser();
 const profile = profileDir(browser);
-const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-  '--hide-scrollbars', '--no-first-run', '--disable-extensions', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+// The unused debugging pipe ties the browser to this script: it closes when the script
+// ends, however it ends, and the browser quits with it.
+const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-pipe', `--user-data-dir=${profile}`,
+  '--hide-scrollbars', '--no-first-run', '--disable-extensions', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], detached: true });
 
 // Stops the browser and its helpers (they share its process group), then removes
 // the throwaway profile once they have stopped writing to it.
 const gone = new Promise((resolve) => child.on('exit', resolve));
-async function finish(code) {
+let finishing = null;
+// Once only: stopping the browser also fails whatever was waiting on it, which ends here too.
+const finish = (code) => (finishing ??= stop(code));
+async function stop(code) {
   try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
   await Promise.race([gone, new Promise((r) => setTimeout(r, 2000))]);
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
@@ -71,6 +83,7 @@ async function finish(code) {
   }
   process.exit(code);
 }
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => finish(1));
 const timer = setTimeout(() => { console.error('timed out'); finish(1); }, 45000);
 
 const endpoint = await new Promise((resolve, reject) => {
