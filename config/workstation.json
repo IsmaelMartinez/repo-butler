@@ -72,6 +72,17 @@
       "scope": "user",
       "enabled": true,
       "notes": "Acts on governance findings: remediation PRs and owner commands."
+    },
+    {
+      "kind": "skill",
+      "name": "repo-butler-gold",
+      "source": {
+        "repo": "repo-butler",
+        "path": "skills/repo-butler-gold"
+      },
+      "scope": "user",
+      "enabled": true,
+      "notes": "Takes one repo, public or private, to Gold."
     }
   ]
 }

@@ -168,13 +168,13 @@ The portfolio observer prefers the `/installation/repositories` endpoint (GitHub
 
 ## Claude Code skills
 
-Two skills ship from `skills/` for use inside Claude Code: `repo-butler` (read-side, briefing/debrief modes) and `repo-butler-apply` (write-side, confirm-gated governance dispatch). Install them into your local skill registry with:
+Three skills ship from `skills/` for use inside Claude Code: `repo-butler` (read-side, briefing/debrief modes), `repo-butler-apply` (write-side, confirm-gated governance dispatch) and `repo-butler-gold` (takes one repo, public or private, to Gold). Install them into your local skill registry with:
 
 ```bash
 ./scripts/install-skills.sh
 ```
 
-The script symlinks both skills into `$HOME/.claude/skills/`, cleans up dead symlinks from earlier `butler-briefing`/`butler-debrief`/`butler-apply` layouts, and is idempotent. Pass `--uninstall` to remove the symlinks, or `--skills-dir DIR` to target a custom location. Restart your Claude Code session afterwards so the new skills appear in the registry.
+The script symlinks the skills into `$HOME/.claude/skills/`, cleans up dead symlinks from earlier `butler-briefing`/`butler-debrief`/`butler-apply` layouts, and is idempotent. Pass `--uninstall` to remove the symlinks, or `--skills-dir DIR` to target a custom location. Restart your Claude Code session afterwards so the new skills appear in the registry.
 
 The same script installs the `repo-butler-comic` mod, which draws the `/repo-butler` briefing as a colour comic (the household's sprites and rooms were drawn by a small image model running locally, and live in `skills/repo-butler-comic/assets/`), as a local-scope plugin from the marketplace at the repository root (`.claude-plugin/marketplace.json`). It therefore loads only in sessions opened in that checkout; elsewhere the skill falls back to an ASCII strip. The installed copy is cached per commit, so re-run the script after pulling a change to the mod.
 

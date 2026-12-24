@@ -133,6 +133,7 @@ case "$ACTION" in
     clean_dead_predecessors
     link_skill repo-butler
     link_skill repo-butler-apply
+    link_skill repo-butler-gold
     install_comic
     echo
     echo "Done. Restart your Claude Code session to pick up the new skills,"
@@ -152,6 +153,7 @@ case "$ACTION" in
     echo "Removing repo-butler skills from $SKILLS_DIR"
     unlink_skill repo-butler
     unlink_skill repo-butler-apply
+    unlink_skill repo-butler-gold
     uninstall_comic
     ;;
 esac
