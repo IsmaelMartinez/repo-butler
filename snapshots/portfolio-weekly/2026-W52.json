@@ -211,13 +211,13 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 23,
-      "open_bugs": 7,
-      "commits_6mo": 447,
-      "stars": 5326,
+      "open_issues": 19,
+      "open_bugs": 6,
+      "commits_6mo": 449,
+      "stars": 5325,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9591836734693877,
+      "ciPassRate": 0.96,
       "vulns": {
         "count": 10,
         "critical": 0,
@@ -239,15 +239,15 @@
       },
       "ci": 19,
       "released_at": "2026-12-24T15:52:18Z",
-      "pushed_at": "2026-12-24T15:52:18Z",
+      "pushed_at": "2026-12-25T00:04:12Z",
       "traffic": {
         "views_14d": {
-          "count": 9697,
-          "uniques": 4884
+          "count": 9615,
+          "uniques": 4847
         },
         "clones_14d": {
-          "count": 12815,
-          "uniques": 1016
+          "count": 12863,
+          "uniques": 1078
         }
       },
       "computed": {
@@ -317,18 +317,18 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 244,
+      "commits_6mo": 252,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9895833333333334,
+      "ciPassRate": 1,
       "vulns": {
-        "count": 5,
+        "count": 6,
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 5,
         "low": 0,
-        "max_severity": "medium"
+        "max_severity": "high"
       },
       "codeScanning": {
         "count": 0,
@@ -343,19 +343,19 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-24T10:05:28Z",
+      "pushed_at": "2026-12-25T12:26:56Z",
       "traffic": {
         "views_14d": {
-          "count": 12,
-          "uniques": 12
+          "count": 9,
+          "uniques": 9
         },
         "clones_14d": {
-          "count": 842,
-          "uniques": 246
+          "count": 572,
+          "uniques": 196
         }
       },
       "computed": {
-        "tier": "gold",
+        "tier": "silver",
         "provisional": false,
         "checks": [
           {
@@ -390,7 +390,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": true,
+            "passed": false,
             "required_for": "gold"
           },
           {
@@ -414,7 +414,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": null
+        "next_step": "Zero critical/high security findings"
       }
     },
     "bonnie-wee-plot": {
@@ -733,7 +733,7 @@
       "id": 1185787142,
       "open_issues": 11,
       "open_bugs": 0,
-      "commits_6mo": 186,
+      "commits_6mo": 185,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-24T15:49:54Z",
+      "pushed_at": "2026-12-25T12:45:39Z",
       "traffic": {
         "views_14d": {
-          "count": 22,
+          "count": 27,
           "uniques": 16
         },
         "clones_14d": {
-          "count": 3262,
-          "uniques": 809
+          "count": 3092,
+          "uniques": 782
         }
       },
       "computed": {
@@ -837,11 +837,11 @@
       "id": 1196601911,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 138,
+      "commits_6mo": 140,
       "stars": 4,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9797979797979798,
+      "ciPassRate": 0.9791666666666666,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -862,16 +862,16 @@
         "count": 0
       },
       "ci": 8,
-      "released_at": "2026-10-31T08:20:21Z",
-      "pushed_at": "2026-12-24T15:16:57Z",
+      "released_at": "2026-12-24T23:09:49Z",
+      "pushed_at": "2026-12-24T23:09:48Z",
       "traffic": {
         "views_14d": {
-          "count": 20,
+          "count": 27,
           "uniques": 15
         },
         "clones_14d": {
-          "count": 534,
-          "uniques": 114
+          "count": 350,
+          "uniques": 103
         }
       },
       "computed": {
