@@ -217,7 +217,7 @@
       "stars": 5325,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.96,
+      "ciPassRate": 0.9583333333333334,
       "vulns": {
         "count": 10,
         "critical": 0,
@@ -317,7 +317,7 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 252,
+      "commits_6mo": 253,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-25T12:26:56Z",
+      "pushed_at": "2026-12-25T20:32:45Z",
       "traffic": {
         "views_14d": {
           "count": 9,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-25T12:45:39Z",
+      "pushed_at": "2026-12-25T14:30:02Z",
       "traffic": {
         "views_14d": {
           "count": 27,
