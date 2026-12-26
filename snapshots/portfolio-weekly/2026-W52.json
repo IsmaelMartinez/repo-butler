@@ -217,7 +217,7 @@
       "stars": 5326,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.8888888888888888,
+      "ciPassRate": 0.9393939393939394,
       "vulns": {
         "count": 10,
         "critical": 0,
@@ -239,7 +239,7 @@
       },
       "ci": 19,
       "released_at": "2026-12-24T15:52:18Z",
-      "pushed_at": "2026-12-26T13:53:45Z",
+      "pushed_at": "2026-12-26T14:07:10Z",
       "traffic": {
         "views_14d": {
           "count": 9468,
@@ -317,11 +317,11 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 272,
+      "commits_6mo": 276,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.9882352941176471,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-26T13:54:09Z",
+      "pushed_at": "2026-12-26T15:22:32Z",
       "traffic": {
         "views_14d": {
           "count": 8,
@@ -633,7 +633,7 @@
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.956989247311828,
+      "ciPassRate": 0.967741935483871,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -655,7 +655,7 @@
       },
       "ci": 8,
       "released_at": "2026-11-15T13:31:33Z",
-      "pushed_at": "2026-12-26T13:53:09Z",
+      "pushed_at": "2026-12-26T13:56:59Z",
       "traffic": {
         "views_14d": {
           "count": 9,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-26T12:01:18Z",
+      "pushed_at": "2026-12-26T13:57:37Z",
       "traffic": {
         "views_14d": {
           "count": 29,
@@ -967,14 +967,14 @@
       },
       "ci": 8,
       "released_at": "2026-11-15T13:10:47Z",
-      "pushed_at": "2026-12-19T20:55:56Z",
+      "pushed_at": "2026-12-26T17:02:13Z",
       "traffic": {
         "views_14d": {
-          "count": 35,
-          "uniques": 19
+          "count": 49,
+          "uniques": 24
         },
         "clones_14d": {
-          "count": 62,
+          "count": 60,
           "uniques": 30
         }
       },
