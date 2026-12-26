@@ -23,29 +23,6 @@
     }
   },
   {
-    "type": "tier-uplift",
-    "repo": "ismaelmartinez.me.uk",
-    "currentTier": "silver",
-    "targetTier": "gold",
-    "failingChecks": [
-      {
-        "name": "Zero critical/high security findings",
-        "required_for": "gold"
-      }
-    ],
-    "priority": "high",
-    "remediation": {
-      "executor": "agent",
-      "targetFiles": [],
-      "intent": "Uplift ismaelmartinez.me.uk from silver to gold",
-      "rationale": "1 check(s) block gold: Zero critical/high security findings.",
-      "acceptanceCriteria": [
-        "Check \"Zero critical/high security findings\" passes"
-      ],
-      "station": "agent-pr"
-    }
-  },
-  {
     "type": "open-vulnerability",
     "repo": "teams-for-linux",
     "critical": 0,
@@ -73,32 +50,6 @@
     }
   },
   {
-    "type": "open-vulnerability",
-    "repo": "ismaelmartinez.me.uk",
-    "critical": 0,
-    "high": 1,
-    "secretScanning": 0,
-    "sources": [
-      "dependabot"
-    ],
-    "max_severity": "high",
-    "priority": "medium",
-    "autofixEnabled": true,
-    "fixInFlight": false,
-    "unaddressedAlerts": 1,
-    "unpatchedAlerts": 0,
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Remediate open security alerts in ismaelmartinez.me.uk",
-      "rationale": "0 critical / 1 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 1 alert(s).",
-      "acceptanceCriteria": [
-        "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
     "type": "tier-regression",
     "repo": "teams-for-linux",
     "previousTier": "gold",
@@ -117,48 +68,31 @@
     }
   },
   {
-    "type": "tier-regression",
-    "repo": "ismaelmartinez.me.uk",
-    "previousTier": "gold",
-    "currentTier": "silver",
-    "priorWeek": "2026-W51",
-    "priority": "high",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Restore ismaelmartinez.me.uk to gold",
-      "rationale": "Health tier regressed from gold to silver since 2026-W51.",
-      "acceptanceCriteria": [
-        "ismaelmartinez.me.uk is back at gold in a subsequent weekly snapshot"
-      ],
-      "station": "report-only"
-    }
-  },
-  {
     "type": "release-advice",
     "repo": "teams-for-linux",
     "owner": "IsmaelMartinez",
     "number": 3418,
     "version": "2.38.0",
     "verdict": "wait",
-    "reason": "2 features queued; a good moment arrives in 4 days (this repo usually ships every 5).",
+    "reason": "4 features and 3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 5).",
     "goodMomentInDays": 4,
     "daysSinceRelease": 1,
     "gapDays": 5,
     "gapSource": "history",
-    "features": 2,
-    "fixes": 0,
+    "features": 4,
+    "fixes": 3,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "0083fde0a79a70b4659094bafd31f8e551c402e0",
+    "headSha": "043f42b8acec1fe528598f64247d68997ace52d1",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
         "tag": "v2.37.0",
         "days": 1
-      }
+      },
+      "releaseReadyOpen": 1
     },
     "since": "2026-12-25",
     "priority": "low",
@@ -166,7 +100,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.38.0: wait",
-      "rationale": "2 features queued; a good moment arrives in 4 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 1 day(s).",
+      "rationale": "4 features and 3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 1 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3418"
       ],
