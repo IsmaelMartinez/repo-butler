@@ -38,13 +38,41 @@
     "fixInFlight": false,
     "unaddressedAlerts": 2,
     "unpatchedAlerts": 0,
+    "alertStalled": true,
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
       "intent": "Remediate open security alerts in teams-for-linux",
-      "rationale": "0 critical / 3 high open alert(s) from dependabot, code-scanning. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 2 alert(s).",
+      "rationale": "0 critical / 3 high open alert(s) from dependabot, code-scanning. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 2 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
       "acceptanceCriteria": [
         "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
+      ],
+      "station": "report-only"
+    }
+  },
+  {
+    "type": "stalled-alert",
+    "repo": "teams-for-linux",
+    "alerts": [
+      {
+        "number": 368,
+        "package": "domutils",
+        "ecosystem": "npm",
+        "manifestPath": "docs-site/package-lock.json",
+        "severity": "high",
+        "ageDays": 4,
+        "classification": "disjoint-ranges",
+        "detail": "domutils@4.1.0 sits outside the major line declared by cheerio@^3.2.2, htmlparser2@^3.2.2, cheerio@^3.0.1, cheerio-select@^3.0.1, css-select@^3.0.1, htmlparser2@^3.0.1, css-select@^2.8.0, htmlparser2@"
+      }
+    ],
+    "priority": "medium",
+    "remediation": {
+      "executor": "manual",
+      "targetFiles": [],
+      "intent": "Unblock 1 stalled Dependabot alert(s) in teams-for-linux",
+      "rationale": "1 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 4 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+      "acceptanceCriteria": [
+        "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
       "station": "report-only"
     }
@@ -74,9 +102,9 @@
     "number": 3418,
     "version": "2.38.0",
     "verdict": "wait",
-    "reason": "4 features and 3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 5).",
-    "goodMomentInDays": 4,
-    "daysSinceRelease": 1,
+    "reason": "4 features and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 5).",
+    "goodMomentInDays": 3,
+    "daysSinceRelease": 2,
     "gapDays": 5,
     "gapSource": "history",
     "features": 4,
@@ -85,12 +113,12 @@
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "043f42b8acec1fe528598f64247d68997ace52d1",
+    "headSha": "fea0c86d62ebadbd55cd40999a7a6cba3b85b071",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
         "tag": "v2.37.0",
-        "days": 1
+        "days": 2
       },
       "releaseReadyOpen": 1
     },
@@ -100,7 +128,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.38.0: wait",
-      "rationale": "4 features and 3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 1 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "4 features and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 2 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3418"
       ],
