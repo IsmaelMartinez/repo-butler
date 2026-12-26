@@ -1,33 +1,7 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-25T21:03:12.156Z",
+  "generated_at": "2026-12-26T13:56:51.997Z",
   "orders": [
-    {
-      "id": "wo-5a2a58ce35ab",
-      "key": "repo-security:ismaelmartinez.me.uk",
-      "cause": "repo-security",
-      "title": "ismaelmartinez.me.uk: 1 high security alert(s)",
-      "priority": "high",
-      "station": "report-only",
-      "repos": [
-        "ismaelmartinez.me.uk"
-      ],
-      "members": [
-        {
-          "type": "open-vulnerability",
-          "repo": "ismaelmartinez.me.uk"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "ismaelmartinez.me.uk"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "ismaelmartinez.me.uk"
-        }
-      ],
-      "nextAction": "Fix, or dismiss with a reason, the 1 high alert(s) in ismaelmartinez.me.uk. That clears 2 other findings with it."
-    },
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
@@ -71,7 +45,7 @@
           "number": 3418
         }
       ],
-      "nextAction": "2 features queued; a good moment arrives in 4 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 1 day(s)."
+      "nextAction": "4 features and 3 fixes queued; a good moment arrives in 4 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 1 day(s); 1 issue(s) labelled \"release ready\" are still open."
     }
   ]
 }
