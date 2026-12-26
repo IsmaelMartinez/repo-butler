@@ -211,13 +211,13 @@
     },
     "teams-for-linux": {
       "id": 151476958,
-      "open_issues": 19,
+      "open_issues": 23,
       "open_bugs": 6,
-      "commits_6mo": 449,
-      "stars": 5325,
+      "commits_6mo": 454,
+      "stars": 5326,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9583333333333334,
+      "ciPassRate": 0.8888888888888888,
       "vulns": {
         "count": 10,
         "critical": 0,
@@ -239,15 +239,15 @@
       },
       "ci": 19,
       "released_at": "2026-12-24T15:52:18Z",
-      "pushed_at": "2026-12-25T00:04:12Z",
+      "pushed_at": "2026-12-26T13:53:45Z",
       "traffic": {
         "views_14d": {
-          "count": 9615,
-          "uniques": 4847
+          "count": 9468,
+          "uniques": 4685
         },
         "clones_14d": {
-          "count": 12863,
-          "uniques": 1078
+          "count": 12663,
+          "uniques": 1038
         }
       },
       "computed": {
@@ -317,18 +317,18 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 253,
+      "commits_6mo": 272,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
       "ciPassRate": 1,
       "vulns": {
-        "count": 6,
+        "count": 0,
         "critical": 0,
-        "high": 1,
-        "medium": 5,
+        "high": 0,
+        "medium": 0,
         "low": 0,
-        "max_severity": "high"
+        "max_severity": null
       },
       "codeScanning": {
         "count": 0,
@@ -343,19 +343,19 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-25T20:32:45Z",
+      "pushed_at": "2026-12-26T13:54:09Z",
       "traffic": {
         "views_14d": {
-          "count": 9,
-          "uniques": 9
+          "count": 8,
+          "uniques": 8
         },
         "clones_14d": {
-          "count": 572,
-          "uniques": 196
+          "count": 1482,
+          "uniques": 342
         }
       },
       "computed": {
-        "tier": "silver",
+        "tier": "gold",
         "provisional": false,
         "checks": [
           {
@@ -390,7 +390,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": false,
+            "passed": true,
             "required_for": "gold"
           },
           {
@@ -414,7 +414,7 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": "Zero critical/high security findings"
+        "next_step": null
       }
     },
     "bonnie-wee-plot": {
@@ -551,15 +551,15 @@
       },
       "ci": 9,
       "released_at": "2026-11-15T13:46:00Z",
-      "pushed_at": "2026-12-23T19:25:37Z",
+      "pushed_at": "2026-12-26T13:09:31Z",
       "traffic": {
         "views_14d": {
-          "count": 9,
-          "uniques": 8
+          "count": 5,
+          "uniques": 4
         },
         "clones_14d": {
-          "count": 1142,
-          "uniques": 348
+          "count": 1026,
+          "uniques": 299
         }
       },
       "computed": {
@@ -627,13 +627,13 @@
     },
     "ai-model-advisor": {
       "id": 1066410774,
-      "open_issues": 6,
+      "open_issues": 3,
       "open_bugs": 0,
-      "commits_6mo": 91,
+      "commits_6mo": 90,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9292929292929293,
+      "ciPassRate": 0.956989247311828,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -655,15 +655,15 @@
       },
       "ci": 8,
       "released_at": "2026-11-15T13:31:33Z",
-      "pushed_at": "2026-12-21T02:47:49Z",
+      "pushed_at": "2026-12-26T13:53:09Z",
       "traffic": {
         "views_14d": {
-          "count": 13,
-          "uniques": 12
+          "count": 9,
+          "uniques": 9
         },
         "clones_14d": {
-          "count": 156,
-          "uniques": 79
+          "count": 115,
+          "uniques": 62
         }
       },
       "computed": {
@@ -733,7 +733,7 @@
       "id": 1185787142,
       "open_issues": 11,
       "open_bugs": 0,
-      "commits_6mo": 185,
+      "commits_6mo": 186,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-25T14:30:02Z",
+      "pushed_at": "2026-12-26T12:01:18Z",
       "traffic": {
         "views_14d": {
-          "count": 27,
-          "uniques": 16
+          "count": 29,
+          "uniques": 18
         },
         "clones_14d": {
-          "count": 3092,
-          "uniques": 782
+          "count": 3023,
+          "uniques": 772
         }
       },
       "computed": {
