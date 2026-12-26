@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-26
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -90,6 +90,8 @@ Illustrated anime-style comic strip with acting, sprite-library household render
 Portfolio cockpit for herdr with analysed alerts shipped 2026-12-13 (PR #534). Integrates specialized observation and alert analysis capabilities tailored for herdr.
 
 Go-for-gold skill and private repository Herdr panel integration shipped 2026-12-24 (PRs #544, #547, #548). Introduces dedicated UI buttons, private repository support directly within the Herdr panel, an embedded website view instead of an external browser, and initial documentation capturing lessons learned from the skill's first full run.
+
+What a run from Bronze to Gold taught documentation shipped 2026-12-25 (PR #550). Captures architectural insights and lessons learned from the multi-tier maturity model directly into the repository.
 
 ---
 
