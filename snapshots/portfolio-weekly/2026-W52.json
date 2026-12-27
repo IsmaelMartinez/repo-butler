@@ -213,18 +213,18 @@
       "id": 151476958,
       "open_issues": 23,
       "open_bugs": 6,
-      "commits_6mo": 454,
+      "commits_6mo": 455,
       "stars": 5326,
       "license": "GPL-3.0",
       "communityHealth": 100,
       "ciPassRate": 1,
       "vulns": {
-        "count": 10,
+        "count": 4,
         "critical": 0,
-        "high": 2,
-        "medium": 8,
+        "high": 0,
+        "medium": 4,
         "low": 0,
-        "max_severity": "high"
+        "max_severity": "medium"
       },
       "codeScanning": {
         "count": 1,
@@ -239,19 +239,19 @@
       },
       "ci": 19,
       "released_at": "2026-12-24T15:52:18Z",
-      "pushed_at": "2026-12-26T22:51:15Z",
+      "pushed_at": "2026-12-26T23:39:13Z",
       "traffic": {
         "views_14d": {
-          "count": 9468,
-          "uniques": 4685
+          "count": 9533,
+          "uniques": 4722
         },
         "clones_14d": {
-          "count": 12663,
-          "uniques": 1038
+          "count": 13232,
+          "uniques": 1064
         }
       },
       "computed": {
-        "tier": "silver",
+        "tier": "gold",
         "provisional": false,
         "checks": [
           {
@@ -286,7 +286,7 @@
           },
           {
             "name": "Zero critical/high security findings",
-            "passed": false,
+            "passed": true,
             "required_for": "gold"
           },
           {
@@ -310,18 +310,18 @@
             "required_for": "bronze"
           }
         ],
-        "next_step": "Zero critical/high security findings"
+        "next_step": null
       }
     },
     "ismaelmartinez.me.uk": {
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 279,
+      "commits_6mo": 283,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9882352941176471,
+      "ciPassRate": 1,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -343,15 +343,15 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-26T23:13:49Z",
+      "pushed_at": "2026-12-27T14:09:19Z",
       "traffic": {
         "views_14d": {
-          "count": 8,
-          "uniques": 8
+          "count": 9,
+          "uniques": 9
         },
         "clones_14d": {
-          "count": 1482,
-          "uniques": 342
+          "count": 3040,
+          "uniques": 557
         }
       },
       "computed": {
@@ -523,9 +523,9 @@
     },
     "betis-escocia": {
       "id": 1006952856,
-      "open_issues": 1,
+      "open_issues": 2,
       "open_bugs": 0,
-      "commits_6mo": 105,
+      "commits_6mo": 108,
       "stars": 2,
       "license": "MIT",
       "communityHealth": 100,
@@ -551,15 +551,15 @@
       },
       "ci": 9,
       "released_at": "2026-11-15T13:46:00Z",
-      "pushed_at": "2026-12-26T13:09:31Z",
+      "pushed_at": "2026-12-27T14:02:26Z",
       "traffic": {
         "views_14d": {
-          "count": 5,
-          "uniques": 4
+          "count": 6,
+          "uniques": 5
         },
         "clones_14d": {
-          "count": 1026,
-          "uniques": 299
+          "count": 1061,
+          "uniques": 305
         }
       },
       "computed": {
@@ -759,15 +759,15 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-26T21:09:35Z",
+      "pushed_at": "2026-12-27T12:15:42Z",
       "traffic": {
         "views_14d": {
           "count": 29,
-          "uniques": 18
+          "uniques": 19
         },
         "clones_14d": {
-          "count": 3023,
-          "uniques": 772
+          "count": 2659,
+          "uniques": 678
         }
       },
       "computed": {
