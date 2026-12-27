@@ -1,40 +1,29 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-26T23:19:49.929Z",
+  "generated_at": "2026-12-27T14:10:23.852Z",
   "orders": [
     {
-      "id": "wo-a9b8077c932d",
-      "key": "repo-security:teams-for-linux",
-      "cause": "repo-security",
-      "title": "teams-for-linux: 2 high security alert(s)",
-      "priority": "high",
+      "id": "wo-4184876006af",
+      "key": "single:stalled-alert:teams-for-linux",
+      "cause": "single",
+      "title": "Unblock 3 stalled Dependabot alert(s) in teams-for-linux",
+      "priority": "medium",
       "station": "report-only",
       "repos": [
         "teams-for-linux"
       ],
       "members": [
         {
-          "type": "open-vulnerability",
-          "repo": "teams-for-linux"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "teams-for-linux"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "teams-for-linux"
-        },
-        {
           "type": "stalled-alert",
           "repo": "teams-for-linux",
           "alerts": [
-            369,
-            368
+            357,
+            356,
+            355
           ]
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in teams-for-linux. That clears 3 other findings with it."
+      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 15 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     },
     {
       "id": "wo-daa18a63677e",
