@@ -53,9 +53,9 @@
     "number": 3418,
     "version": "2.38.0",
     "verdict": "wait",
-    "reason": "4 features and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 5).",
-    "goodMomentInDays": 3,
-    "daysSinceRelease": 2,
+    "reason": "4 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 5).",
+    "goodMomentInDays": 2,
+    "daysSinceRelease": 3,
     "gapDays": 5,
     "gapSource": "history",
     "features": 4,
@@ -69,7 +69,7 @@
     "lifecycle": {
       "prerelease": {
         "tag": "v2.37.0",
-        "days": 2
+        "days": 3
       },
       "releaseReadyOpen": 1
     },
@@ -79,7 +79,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.38.0: wait",
-      "rationale": "4 features and 3 fixes queued; a good moment arrives in 3 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 2 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "4 features and 3 fixes queued; a good moment arrives in 2 days (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 3 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3418"
       ],
