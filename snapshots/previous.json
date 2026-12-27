@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-26T23:19:00.399Z",
+  "timestamp": "2026-12-27T14:09:39.371Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -13,7 +13,7 @@
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-26T21:09:35Z",
+    "pushed_at": "2026-12-27T12:15:42Z",
     "archived": false
   },
   "issues": {
@@ -348,104 +348,6 @@
         ],
         "closed_at": "2026-09-30T19:07:29Z",
         "created_at": "2026-09-26T06:43:12Z"
-      },
-      {
-        "number": 420,
-        "title": "simplify W3: split report.test.js per report module",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "enhancement",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-28T06:11:23Z",
-        "created_at": "2026-09-26T06:43:11Z"
-      },
-      {
-        "number": 449,
-        "title": "Repo details cache never hits: repo-cache.json exceeds the 1 MB Contents API limit",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "bug"
-        ],
-        "closed_at": "2026-09-27T14:25:25Z",
-        "created_at": "2026-09-27T13:37:02Z"
-      },
-      {
-        "number": 417,
-        "title": "simplify W2: move runApply out of index.js",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "enhancement",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:59:54Z",
-        "created_at": "2026-09-26T06:43:07Z"
-      },
-      {
-        "number": 416,
-        "title": "simplify W2: one eligibleRepos and listOpenPRs for the governance audits",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "enhancement",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:54:33Z",
-        "created_at": "2026-09-26T06:43:06Z"
-      },
-      {
-        "number": 418,
-        "title": "simplify W2: user-facing docs match the code",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "documentation",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:40:44Z",
-        "created_at": "2026-09-26T06:43:08Z"
-      },
-      {
-        "number": 438,
-        "title": "simplify W2: detect 404 by status, not by a substring of the error message",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "bug",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:30:34Z",
-        "created_at": "2026-09-26T07:11:42Z"
-      },
-      {
-        "number": 415,
-        "title": "simplify W2: report-side shared predicates (autofix, actionable bugs, campaigns)",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "enhancement",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:25:20Z",
-        "created_at": "2026-09-26T06:43:04Z"
-      },
-      {
-        "number": 414,
-        "title": "simplify W2: extract a pure apply-templates module",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "enhancement",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:19:33Z",
-        "created_at": "2026-09-26T06:43:03Z"
-      },
-      {
-        "number": 419,
-        "title": "simplify W2: archive executed plans and one-shot verify scripts",
-        "author": "IsmaelMartinez",
-        "labels": [
-          "documentation",
-          "agent-generated"
-        ],
-        "closed_at": "2026-09-27T13:16:12Z",
-        "created_at": "2026-09-26T06:43:10Z"
       }
     ]
   },
@@ -1043,125 +945,6 @@
         "author": "repo-butler-app[bot]",
         "labels": [],
         "merged_at": "2026-09-28T06:11:02Z"
-      },
-      {
-        "number": 451,
-        "title": "fix: read repo-cache.json through the blob API above the 1 MB Contents ceiling",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T14:25:24Z"
-      },
-      {
-        "number": 448,
-        "title": "simplify W2: move runApply out of index.js",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:59:53Z"
-      },
-      {
-        "number": 450,
-        "title": "refactor: share one eligibleRepos and listOpenPRs across the governance audits",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:54:32Z"
-      },
-      {
-        "number": 447,
-        "title": "docs: make user-facing docs match the code",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:40:43Z"
-      },
-      {
-        "number": 446,
-        "title": "fix: branch on numeric err.status instead of the error message",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:30:33Z"
-      },
-      {
-        "number": 444,
-        "title": "refactor: share autofix, actionable-bug and campaign predicates (#415)",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:25:19Z"
-      },
-      {
-        "number": 443,
-        "title": "refactor: extract a pure apply-templates module",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:19:32Z"
-      },
-      {
-        "number": 445,
-        "title": "docs: archive executed plans and one-shot verify scripts (#419)",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T13:16:11Z"
-      },
-      {
-        "number": 434,
-        "title": "fix: align config schema and DEFAULTS to prevent silent drift",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:32:02Z"
-      },
-      {
-        "number": 437,
-        "title": "test: inject an io seam to run mcp tests against a fixture data branch",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:33:32Z"
-      },
-      {
-        "number": 436,
-        "title": "fix: require merged-PR evidence for shipped roadmap entries",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:32:11Z"
-      },
-      {
-        "number": 435,
-        "title": "ci: make the test guard real and move workflows to Node 24",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:32:07Z"
-      },
-      {
-        "number": 432,
-        "title": "fix(onboard): skip declined PRs and refuse an unreadable CLAUDE.md",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:29:14Z"
-      },
-      {
-        "number": 433,
-        "title": "docs: remove fabricated entries from ROADMAP.md",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:26:37Z"
-      },
-      {
-        "number": 431,
-        "title": "fix(apply): require the boolean true for require_approval and share positiveCap",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:27:10Z"
-      },
-      {
-        "number": 430,
-        "title": "fix: only close private tracking issues for fully-read repos",
-        "author": "IsmaelMartinez",
-        "labels": [],
-        "merged_at": "2026-09-27T06:27:06Z"
-      },
-      {
-        "number": 439,
-        "title": "chore: update roadmap (repo-butler)",
-        "author": "repo-butler-app[bot]",
-        "labels": [],
-        "merged_at": "2026-09-27T06:25:02Z"
       }
     ]
   },
@@ -1377,8 +1160,8 @@
   },
   "ci_pass_rate": {
     "pass_rate": 1,
-    "total_runs": 79,
-    "passed": 79,
+    "total_runs": 80,
+    "passed": 80,
     "failed": 0
   },
   "automated_security_fixes": {
@@ -1392,10 +1175,10 @@
     "open_features": 4,
     "blocked_issues": 0,
     "awaiting_feedback": 0,
-    "recently_closed": 26,
-    "recently_merged_prs": 97,
+    "recently_closed": 17,
+    "recently_merged_prs": 80,
     "bot_prs": 11,
-    "human_prs": 86,
+    "human_prs": 69,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1416,8 +1199,8 @@
     "ci_pass_rate": 1,
     "bus_factor": 1,
     "time_to_close_median": {
-      "median_days": 1.3,
-      "sample_size": 26
+      "median_days": 0.4,
+      "sample_size": 17
     }
   }
 }
