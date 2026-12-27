@@ -1,106 +1,48 @@
 {
   "findings": [
     {
-      "type": "tier-uplift",
-      "repo": "teams-for-linux",
-      "currentTier": "silver",
-      "targetTier": "gold",
-      "failingChecks": [
-        {
-          "name": "Zero critical/high security findings",
-          "required_for": "gold"
-        }
-      ],
-      "priority": "high",
-      "remediation": {
-        "executor": "agent",
-        "targetFiles": [],
-        "intent": "Uplift teams-for-linux from silver to gold",
-        "rationale": "1 check(s) block gold: Zero critical/high security findings.",
-        "acceptanceCriteria": [
-          "Check \"Zero critical/high security findings\" passes"
-        ],
-        "station": "agent-pr"
-      }
-    },
-    {
-      "type": "open-vulnerability",
-      "repo": "teams-for-linux",
-      "critical": 0,
-      "high": 2,
-      "secretScanning": 0,
-      "sources": [
-        "dependabot"
-      ],
-      "max_severity": "high",
-      "priority": "medium",
-      "autofixEnabled": true,
-      "fixInFlight": false,
-      "unaddressedAlerts": 2,
-      "unpatchedAlerts": 0,
-      "alertStalled": true,
-      "remediation": {
-        "executor": "manual",
-        "targetFiles": [],
-        "intent": "Remediate open security alerts in teams-for-linux",
-        "rationale": "0 critical / 2 high open alert(s) from dependabot. Dependabot automated security fixes are ON but not landing a fix: no open Dependabot PR addresses 2 alert(s); a Dependabot alert here is stalled (see the stalled-alert finding).",
-        "acceptanceCriteria": [
-          "No open critical/high Dependabot or code-scanning alerts and no open secret-scanning alerts remain"
-        ],
-        "station": "report-only"
-      }
-    },
-    {
       "type": "stalled-alert",
       "repo": "teams-for-linux",
       "alerts": [
         {
-          "number": 369,
-          "package": "domutils",
+          "number": 357,
+          "package": "css-what",
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
-          "severity": "high",
-          "ageDays": 4,
+          "severity": "medium",
+          "ageDays": 15,
           "classification": "disjoint-ranges",
-          "detail": "domutils@4.1.0 sits outside the major line declared by cheerio@^3.2.2, htmlparser2@^3.2.2, cheerio@^3.0.1, cheerio-select@^3.0.1, css-select@^3.0.1, htmlparser2@^3.0.1, css-select@^2.8.0, htmlparser2@"
+          "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
         },
         {
-          "number": 368,
-          "package": "domutils",
+          "number": 356,
+          "package": "css-what",
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
-          "severity": "high",
-          "ageDays": 4,
+          "severity": "medium",
+          "ageDays": 15,
           "classification": "disjoint-ranges",
-          "detail": "domutils@4.1.0 sits outside the major line declared by cheerio@^3.2.2, htmlparser2@^3.2.2, cheerio@^3.0.1, cheerio-select@^3.0.1, css-select@^3.0.1, htmlparser2@^3.0.1, css-select@^2.8.0, htmlparser2@"
+          "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
+        },
+        {
+          "number": 355,
+          "package": "css-what",
+          "ecosystem": "npm",
+          "manifestPath": "docs-site/package-lock.json",
+          "severity": "medium",
+          "ageDays": 15,
+          "classification": "disjoint-ranges",
+          "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
         }
       ],
       "priority": "medium",
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Unblock 2 stalled Dependabot alert(s) in teams-for-linux",
-        "rationale": "2 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 4 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "intent": "Unblock 3 stalled Dependabot alert(s) in teams-for-linux",
+        "rationale": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 15 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
-        ],
-        "station": "report-only"
-      }
-    },
-    {
-      "type": "tier-regression",
-      "repo": "teams-for-linux",
-      "previousTier": "gold",
-      "currentTier": "silver",
-      "priorWeek": "2026-W51",
-      "priority": "high",
-      "remediation": {
-        "executor": "manual",
-        "targetFiles": [],
-        "intent": "Restore teams-for-linux to gold",
-        "rationale": "Health tier regressed from gold to silver since 2026-W51.",
-        "acceptanceCriteria": [
-          "teams-for-linux is back at gold in a subsequent weekly snapshot"
         ],
         "station": "report-only"
       }
@@ -122,8 +64,8 @@
       "security": [],
       "regressionIssues": [],
       "breaking": false,
-      "state": "awaiting-human",
-      "headSha": "fea0c86d62ebadbd55cd40999a7a6cba3b85b071",
+      "state": "ci-awaiting-approval",
+      "headSha": "e1f9c0e3794bffb3ca4c51f381d031920b948f67",
       "mergeMethod": "squash",
       "lifecycle": {
         "prerelease": {
