@@ -9,7 +9,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 15,
+        "ageDays": 16,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       },
@@ -19,7 +19,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 15,
+        "ageDays": 16,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       },
@@ -29,7 +29,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 15,
+        "ageDays": 16,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       }
@@ -39,7 +39,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 3 stalled Dependabot alert(s) in teams-for-linux",
-      "rationale": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 15 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+      "rationale": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 16 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
