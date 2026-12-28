@@ -546,5 +546,23 @@
     "skipped_duplicates": 2,
     "skipped_capped": 0,
     "failures": 0
+  },
+  {
+    "at": "2026-12-28T15:45:47.507Z",
+    "dry_run": true,
+    "created": [
+      {
+        "title": "Standardise and rank CI savings with pipeline optimiser",
+        "target_repo": null,
+        "routed_repo": "repo-butler",
+        "cross_repo": false,
+        "route_reason": "no-target",
+        "number": null
+      }
+    ],
+    "dropped": 1,
+    "skipped_duplicates": 1,
+    "skipped_capped": 0,
+    "failures": 0
   }
 ]
