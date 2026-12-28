@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-27T20:18:33.952Z",
+  "generated_at": "2026-12-28T15:45:31.897Z",
   "orders": [
     {
       "id": "wo-4184876006af",
@@ -23,7 +23,7 @@
           ]
         }
       ],
-      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 15 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 16 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     },
     {
       "id": "wo-daa18a63677e",
