@@ -462,10 +462,14 @@ describe('detectReleaseAdvice', () => {
   it('says nothing without a release PR, a published release, or a readable history', async () => {
     assert.deepEqual(await detectReleaseAdvice(makeGh({ prs: [makePR(7, { labels: [], user: { login: 'someone' } })] }), 'o', repos, { now: NOW }), []);
     assert.deepEqual(await detectReleaseAdvice(makeGh({ releases: [{ tag_name: 'v1', published_at: null, draft: true }] }), 'o', repos, { now: NOW }), []);
-    assert.deepEqual(await detectReleaseAdvice(makeGh({ compareThrows: true }), 'o', repos, { now: NOW }), []);
+    const unread = [];
+    const onUnread = n => unread.push(n);
+    assert.deepEqual(await detectReleaseAdvice(makeGh({ compareThrows: true }), 'o', repos, { now: NOW, onUnread }), []);
+    assert.deepEqual(unread, ['app'], 'a failed read is reported, not only skipped');
     // 300 commits fill the page cap: an incomplete history gives no advice.
-    assert.deepEqual(await detectReleaseAdvice(makeGh({ commits: Array(100).fill('feat: x') }), 'o', repos, { now: NOW }), []);
-    assert.deepEqual(await detectReleaseAdvice(makeGh(), 'o', [{ name: 'app', archived: true }], { now: NOW }), []);
+    assert.deepEqual(await detectReleaseAdvice(makeGh({ commits: Array(100).fill('feat: x') }), 'o', repos, { now: NOW, onUnread }), []);
+    assert.deepEqual(await detectReleaseAdvice(makeGh(), 'o', [{ name: 'app', archived: true }], { now: NOW, onUnread }), []);
+    assert.deepEqual(unread, ['app', 'app'], 'a history too long to judge counts; an ineligible repo does not');
     assert.deepEqual(await detectReleaseAdvice(makeGh(), 'o', null), []);
   });
 });

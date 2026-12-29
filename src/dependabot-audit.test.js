@@ -114,12 +114,14 @@ describe('auditDependabot', () => {
     assert.equal(findings[0].repo, 'good-repo');
   });
 
-  it('logs "skipping" only for a real 403/404 status, not for a 500 whose body mentions ": 404" (#438)', async () => {
+  it('reports and logs every repo it could not read, by status and never by message (#438)', async () => {
     const repos = [{ name: 'bad-repo', archived: false, fork: false }];
-    const run = (err) => captureLogs(() => auditDependabot({ paginate: async () => { throw err; } }, 'owner', repos));
+    const unread = [];
+    const run = (err) => captureLogs(() => auditDependabot({ paginate: async () => { throw err; } }, 'owner', repos, { onUnread: n => unread.push(n) }));
     const forbidden = await run(Object.assign(new Error('GitHub API GET /repos/owner/bad-repo/pulls: 403'), { status: 403 }));
-    assert.ok(forbidden.some(l => l.includes('dependabot-audit: skipping bad-repo')));
+    assert.deepEqual(forbidden, ['dependabot-audit: skipping bad-repo (403)']);
     const server = await run(Object.assign(new Error('GitHub API GET /repos/owner/bad-repo/pulls: 500 {"message":"upstream said: 404"}'), { status: 500 }));
-    assert.ok(!server.some(l => l.includes('skipping')), server.join('\n'));
+    assert.deepEqual(server, ['dependabot-audit: skipping bad-repo (500)']);
+    assert.deepEqual(unread, ['bad-repo', 'bad-repo']);
   });
 });
