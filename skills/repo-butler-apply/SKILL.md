@@ -159,15 +159,20 @@ A3. `gh workflow run` prints the URL of the run it created (gh 2.87 or newer), w
 
 ```bash
 RUN=<the id at the end of the URL A2 printed>
-for i in $(seq 1 30); do
-  STATUS=$(gh run view "$RUN" --repo "$OWNER/repo-butler" --json status --jq .status 2>/dev/null)
-  [ "$STATUS" = "completed" ] && break
+LAST="unreadable"
+END=$((SECONDS + 300))
+while [ $SECONDS -lt $END ]; do
+  # `|| true`: one failed lookup must not end the polling of a run already dispatched.
+  NOW=$(gh run view "$RUN" --repo "$OWNER/repo-butler" --json status,conclusion,url \
+    --jq '[.status, .conclusion, .url] | join(" ")' 2>/dev/null || true)
+  [ -n "$NOW" ] && LAST=$NOW
+  case "$NOW" in completed*) break ;; esac
   sleep 10
 done
-gh run view "$RUN" --repo "$OWNER/repo-butler" --json databaseId,status,conclusion,url
+echo "run $RUN: $LAST"
 ```
 
-A4. Render the closing panel with the run URL, status, and conclusion (or "in progress" if conclusion is empty):
+A4. Render the closing panel with the run URL and the status A3 printed, word for word, with the conclusion only when the status is `completed`. When A3 printed `unreadable`, say the run was dispatched but could not be read, and give its URL:
 
 ```
 +================================================================+

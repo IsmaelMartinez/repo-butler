@@ -229,7 +229,7 @@ Fetch the data:
 4. Call MCP tool `get_campaign_status` (no arguments) only if surfacing campaign progress in the sign-off.
 5. Run the local-state bash block below to capture working-tree state across `REPO_BUTLER_PROJECTS_DIRS`, used for a single working-state observation when the day is calm.
 
-If any MCP call fails or returns empty, give the no-data line and stop. If the MCP `staleness.data_age_hours` is 72 or more, put the dumbwaiter line in the `footnote`.
+If any MCP call fails or returns empty, give the no-data line and stop. If the MCP `staleness.data_age_hours` is 72 or more, or the newest `week` from `get_weekly_trend` is neither this ISO week nor the last one, put the dumbwaiter line in the `footnote`. The second test matters because the monitor also writes to the data branch, so a fresh branch can hold an old portfolio; in that case leave out the streak too.
 
 ```bash
 export REPO_BUTLER_PROJECTS_DIRS
