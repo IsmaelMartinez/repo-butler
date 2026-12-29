@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-29T02:44:21.051Z",
+  "generated_at": "2026-12-29T15:34:33.971Z",
   "orders": [
     {
       "id": "wo-4184876006af",
@@ -23,7 +23,7 @@
           ]
         }
       ],
-      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 16 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 17 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     },
     {
       "id": "wo-daa18a63677e",
@@ -42,7 +42,7 @@
           "number": 3418
         }
       ],
-      "nextAction": "4 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open."
     }
   ]
 }
