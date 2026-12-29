@@ -6,7 +6,7 @@
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, utimesSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -24,7 +24,7 @@ after(() => rmSync(NO_GH.GH_CONFIG_DIR, { recursive: true, force: true }));
 const HEAD = 'a'.repeat(40);
 const clean = {
   path: '/r/.claude/worktrees/x', branch: 'feat/x', head: HEAD, isMain: false,
-  idleHours: 48, dirty: false, lockPid: undefined, lockLive: false, unpushed: 0,
+  idleHours: 48, dirty: false, ignored: [], lockPid: undefined, lockLive: false, unpushed: 0,
   stashOnBranch: false, ancestorOfDefault: true, pr: { state: 'NONE' },
 };
 
@@ -79,6 +79,12 @@ describe('classifyWorktree', () => {
   it('unpushed commits on an ancestor-merged branch need a look', () => {
     assert.equal(classifyWorktree({ ...clean, unpushed: 2 }).status, 'needs-look');
     assert.equal(classifyWorktree({ ...clean, unpushed: null }).status, 'needs-look');
+  });
+
+  it('ignored files that removal would delete need a look, counted, the first few named', () => {
+    const r = classifyWorktree({ ...clean, ignored: ['.env', 'data/', 'a.log', 'b.log', 'c.log'] });
+    assert.deepEqual(r, { status: 'needs-look', reasons: ['5 ignored path(s) that removal would delete: .env, data/, a.log and 2 more'] });
+    assert.equal(classifyWorktree({ ...clean, ignored: null }).status, 'needs-look');
   });
 
   it('a worktree used in the last 24 hours, or of unknown age, is never prunable', () => {
@@ -576,6 +582,83 @@ describe('pruneWorktree', () => {
     g(fx.repo, 'worktree', 'lock', '--reason', 'claude agent (pid 999999)', wt);
     assert.deepEqual(prune('merged'), { ok: true });
     assert.equal(existsSync(wt), false);
+  });
+
+  // Ignore rules in the repo's own exclude file, so no worktree turns dirty.
+  const ignore = (...patterns) => writeFileSync(join(fx.repo, '.git', 'info', 'exclude'), patterns.map(p => `${p}\n`).join(''));
+  const put = (path, text = 'x\n') => {
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, text);
+  };
+
+  it('refuses a worktree holding an ignored file, naming its path and never its contents', () => {
+    ignore('.env', 'build');
+    const wt = join(fx.wtDir, 'merged');
+    put(join(wt, '.env'), 'SYNTHETIC=do-not-print\n');
+    put(join(wt, 'tools', 'build')); // a file called build is not a build folder
+    const w = byName(readRepo(fx.repo, { fetch: false, scriptPath: '/s.js', today: '2026-11-06', listPRs: () => fx.prs }), 'merged');
+    assert.equal(w.status, 'needs-look');
+    assert.deepEqual(w.reasons, ['2 ignored path(s) that removal would delete: .env, tools/build']);
+    const r = prune('merged');
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /\.env/);
+    assert.doesNotMatch(r.reason, /do-not-print/);
+    assert.ok(existsSync(join(wt, '.env')));
+  });
+
+  it('ignored files under a rebuildable folder, at any depth, do not block', () => {
+    ignore('node_modules/', '*.log');
+    const wt = join(fx.wtDir, 'merged');
+    put(join(wt, 'tools', 'node_modules', 'x', 'i.js'));
+    put(join(wt, 'coverage', 'run.log'));
+    assert.deepEqual(prune('merged'), { ok: true });
+  });
+
+  it('an untracked file is kept even where git is set to hide them', () => {
+    g(fx.repo, 'config', 'status.showUntrackedFiles', 'no');
+    const note = join(fx.wtDir, 'merged', 'notes.txt');
+    put(note);
+    assert.match(prune('merged').reason, /uncommitted changes/);
+    assert.ok(existsSync(note));
+  });
+
+  // The prune CLI with a git on PATH that runs `before` and then the real one.
+  const pruneWithGit = (before, wt) => {
+    const bin = join(fx.tmp, 'bin');
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    put(join(bin, 'git'), `#!/bin/sh\n${before}\nexec "${real}" "$@"\n`);
+    chmodSync(join(bin, 'git'), 0o755);
+    return spawnSync(process.execPath, [CLI, 'prune', fx.repo, wt, '--expect-tip', fx.heads.merged],
+      { encoding: 'utf8', env: { ...NO_GH, PATH: `${bin}:${process.env.PATH}` } });
+  };
+  const lockStale = wt => g(fx.repo, 'worktree', 'lock', '--reason', 'claude agent (pid 999999)', wt);
+
+  it('refuses over an ignored file written after the first check', () => {
+    ignore('.env');
+    const wt = join(fx.wtDir, 'merged');
+    lockStale(wt);
+    // The file is written as the stale lock is released, after every other
+    // reading has been taken.
+    const r = pruneWithGit('[ "$1 $2" = "worktree unlock" ] && echo x > "$3/.env"', wt);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /refused: not prunable: 1 ignored path\(s\).*\.env/);
+    assert.ok(existsSync(join(wt, '.env')));
+  });
+
+  it('refuses when git status cannot be read, on the last check as on the first', () => {
+    const wt = join(fx.wtDir, 'merged');
+    lockStale(wt);
+    // Status fails only once the lock is released, so the first check passes;
+    // then it fails throughout.
+    for (const before of [
+      '[ "$1 $2" = "worktree unlock" ] && : > "$0.unlocked"\n[ "$1" = status ] && [ -e "$0.unlocked" ] && exit 1',
+      '[ "$1" = status ] && exit 1',
+    ]) {
+      const r = pruneWithGit(before, wt);
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, /refused: not prunable: could not read working-tree status/);
+      assert.ok(existsSync(wt));
+    }
   });
 
   it('refuses when remote refs cannot be refreshed', () => {
