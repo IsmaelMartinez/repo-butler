@@ -320,6 +320,34 @@ describe('unread scanners', () => {
   });
 });
 
+describe('repos the governance audits could not read', () => {
+  const finding = { type: 'dependabot-stale', repo: 'alpha', priority: 'high' };
+  const answer = (findings, unreadRepos) => ({ findings, summary: { unreadRepos } });
+  const poll = (findings, previous, unreadRepos = []) => alertState({ repos: [repo()] }, answer(findings, unreadRepos), previous);
+
+  it('holds their findings, so reading them again raises nothing', () => {
+    const first = poll([finding], null);
+    const second = poll([], first, ['alpha']);
+    assert.ok('finding:dependabot-stale:alpha' in second);
+    assert.deepEqual(newAlerts(second, poll([finding], second)), []);
+  });
+
+  it('clears the findings only of a repo that is known to have been read', () => {
+    const first = poll([finding], null);
+    for (const [unread, held] of [[['beta'], false], [[], false], [null, true]]) {
+      assert.equal('finding:dependabot-stale:alpha' in poll([], first, unread), held, String(unread));
+    }
+  });
+
+  it('does not show an empty partial ledger as none', () => {
+    const partial = { findings: [], warnings: [{ kind: 'governance_unread', message: 'could not read alpha' }] };
+    const out = renderGaps(partial, { repos: [] }, plain);
+    assert.match(out, /Governance findings \(\?\)\n  ! could not read alpha\n  none found, but the audits were incomplete/);
+    assert.match(renderGaps({ findings: [] }, { repos: [] }, plain), /Governance findings \(0\)/);
+    assert.equal(appListings({ findings: partial }).lists.findings, null);
+  });
+});
+
 describe('notification delivery', () => {
   const calm = { 'tier:alpha': 'gold' };
   // One poll as the watcher runs it, with the state round-tripped as the file is.

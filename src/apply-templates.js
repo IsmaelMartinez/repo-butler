@@ -411,16 +411,18 @@ jobs:
     //
     // `fail-on-vuln: true` on scan-scheduled is the ONLY reporting channel that
     // job has, and an earlier draft set it false — which left the weekly scan
-    // completely mute. At this pinned SHA the reusable workflow's three outputs
-    // are the SARIF upload (gated on upload-sarif), GitHub annotations
+    // completely mute. At this pinned SHA the reusable workflow can report
+    // through the SARIF upload (gated on upload-sarif), GitHub annotations
     // (hard-coded off upstream via --gh-annotations=false) and the process exit
-    // code (gated on fail-on-vuln). With the first two unavailable to us, the
-    // exit code is all that is left, so a red job IS the report. `export-results`
-    // is not a fourth option: at this SHA the scanner writes results.json while
-    // the export step tests for osv-results.json, so it always yields nothing.
+    // code (gated on fail-on-vuln). It also keeps the SARIF file as a run
+    // artifact for five days and offers the JSON as a job output
+    // (`export-results`), but neither tells anyone. So a red job IS the report.
     // The cost is that a repo carrying a vulnerability backlog shows a failing
     // weekly run, which feeds ciPassRate — accepted deliberately, because a scan
     // nobody can hear is worse than a noisy one.
+    //
+    // The pin is this repository's own (.github/workflows/osv-scanner.yml);
+    // apply.test.js holds the two together.
     path: '.github/workflows/osv-scanner.yml',
     content: () => `name: OSV-Scanner
 
@@ -439,14 +441,14 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@8deb546fdb875b9996d27d4950be7312dac076a1 # v2.5.0
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
     with:
       upload-sarif: false
       fail-on-vuln: true
 
   scan-scheduled:
     if: github.event_name == 'schedule'
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@8deb546fdb875b9996d27d4950be7312dac076a1 # v2.5.0
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
     with:
       upload-sarif: false
       fail-on-vuln: true

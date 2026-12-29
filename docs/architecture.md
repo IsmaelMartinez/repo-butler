@@ -341,7 +341,7 @@ repo-butler-data branch:
     weekly/YYYY-Www.json      ← written alongside latest.json (12-week rolling cap)
     portfolio-weekly/…json    ← REPORT writes (per-week portfolio shape + stored tier)
     governance.json           ← GOVERNANCE writes (4×/day, may be an empty array)
-    governance-weekly/…json   ← GOVERNANCE writes (per-week findings, for trends)
+    governance-weekly/…json   ← GOVERNANCE writes (per-week findings for trends, and what went unread)
     watchlist.json            ← IDEATE writes (council watch verdicts, max 100)
     propose-soak.json         ← PROPOSE appends (routing records, max 26)
     monitor-cursor.json       ← MONITOR writes (last-seen event marker + counts)

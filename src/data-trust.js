@@ -7,6 +7,8 @@
 // helpers give every count a number or null at the read boundary; strings are
 // left to the render sites, which escape them.
 
+import { REPO_NAME_PATTERN } from './safety.js';
+
 /** `v` when it is a finite number, otherwise null. Numeric strings are not numbers. */
 export function finiteOrNull(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -26,6 +28,14 @@ const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray
 const WEEK_KEY = /^\d{4}-W\d{2}$/;
 export function isWeekKey(v) {
   return typeof v === 'string' && WEEK_KEY.test(v);
+}
+
+// GitHub's repository name characters. Names read from the branch reach MCP
+// answers, so anything else is dropped.
+/** The repo names in `v`, or null (unknown) when it is not a list. */
+export function trustedRepoNames(v) {
+  if (!Array.isArray(v)) return null;
+  return v.filter(n => typeof n === 'string' && n.length <= 100 && n !== '.' && n !== '..' && REPO_NAME_PATTERN.test(n));
 }
 
 // Keys that hold a count wherever they appear in a cached object: alert

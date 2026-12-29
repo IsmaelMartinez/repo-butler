@@ -494,6 +494,60 @@ describe('MCP server', async () => {
         { current: 1, previous: 0, delta: 1, direction: 'worsening', previousWeek: '2026-W38' });
     });
 
+    it('get_governance_findings names the repos the audits could not read', async () => {
+      restoreStdout();
+      const GW39 = 'snapshots/governance-weekly/2026-W39.json';
+      const ask = async (unreadRepos, over = {}) => {
+        const files = { ...FIXTURE.files, [GW39]: { ...FIXTURE.files[GW39], unreadRepos }, ...over };
+        return withIo({ git: fixtureGit({ files }) }, () => callTool('get_governance_findings', {}));
+      };
+      const partial = await ask(['alpha', 'beta']);
+      assert.deepEqual(partial.summary.unreadRepos, ['alpha', 'beta']);
+      assert.deepEqual(partial.warnings.map(w => w.kind), ['governance_unread']);
+      assert.match(partial.warnings[0].message, /2 repos \(alpha, beta\)/);
+
+      const complete = await ask([]);
+      assert.deepEqual(complete.summary.unreadRepos, []);
+      assert.equal(complete.warnings, undefined);
+
+      // No record (an older snapshot), a value of the wrong type, or a weekly
+      // file from another run: unknown, which is neither unread nor clean.
+      const other = { 'snapshots/governance.json': FIXTURE.files['snapshots/governance.json'].slice(1) };
+      for (const answer of [await ask(undefined), await ask('alpha'), await ask(['alpha'], other)]) {
+        assert.equal(answer.summary.unreadRepos, null);
+        assert.deepEqual(answer.warnings.map(w => w.kind), ['governance_coverage_unknown']);
+      }
+
+      // Only repo names survive the read.
+      assert.deepEqual((await ask(['alpha', 5, '<img>', '../x'])).summary.unreadRepos, ['alpha']);
+    });
+
+    it('list_stale_dependabot_prs warns when the audits could not read a repo', async () => {
+      restoreStdout();
+      const GW39 = 'snapshots/governance-weekly/2026-W39.json';
+      const kinds = async (unreadRepos) => {
+        const files = { ...FIXTURE.files, [GW39]: { ...FIXTURE.files[GW39], unreadRepos } };
+        const answer = await withIo({ git: fixtureGit({ files }) }, () => callTool('list_stale_dependabot_prs', {}));
+        return answer.warnings?.map(w => w.kind);
+      };
+      assert.deepEqual(await kinds(['alpha']), ['governance_unread']);
+      assert.deepEqual(await kinds(undefined), ['governance_coverage_unknown']);
+      assert.equal(await kinds([]), undefined);
+    });
+
+    it('get_work_orders does not pass an unread audit off as no work', async () => {
+      restoreStdout();
+      const kinds = async (unread_repos) => {
+        const files = { ...FIXTURE.files, 'snapshots/work-orders.json': { schema_version: 'v1', orders: [], unread_repos } };
+        const answer = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_work_orders', {}));
+        assert.equal(answer.total, 0);
+        return answer.warnings?.map(w => w.kind);
+      };
+      assert.deepEqual(await kinds(['alpha']), ['governance_unread']);
+      assert.deepEqual(await kinds(undefined), ['governance_coverage_unknown']);
+      assert.equal(await kinds([]), undefined);
+    });
+
     it('get_governance_findings counts autofix as in flight only on evidence', async () => {
       restoreStdout();
       const vuln = (repo, extra) => ({ type: 'open-vulnerability', repo, sources: ['dependabot'], autofixEnabled: true, priority: 'high', remediation: { executor: 'manual' }, ...extra });

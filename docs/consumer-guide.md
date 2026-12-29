@@ -43,11 +43,11 @@ Available tools:
 
 `get_weekly_trend` — Up to twelve weeks of health metrics (open issues, CI pass rate, community health, tier) for one repo, or portfolio-wide when no repo is given.
 
-`get_governance_findings` — The latest governance findings of every type (see [Governance Findings](#governance-findings) below), with summary counts and week-over-week trends.
+`get_governance_findings` — The latest governance findings of every type (see [Governance Findings](#governance-findings) below), with summary counts and week-over-week trends. `summary.unreadRepos` names the repos the audits could not read. When it names any, findings for them may be missing and the answer also carries `warnings`. It is `null` when nothing was recorded for these findings, and the answer then carries a `warnings` entry saying so, because an empty list proves nothing.
 
 `get_open_governance_prs` — The butler's outstanding `repo-butler/apply-*` remediation PRs across the portfolio.
 
-`list_stale_dependabot_prs` — Dependabot PRs that have been open longer than a minimum age.
+`list_stale_dependabot_prs` — Dependabot PRs that have been open longer than a minimum age. It carries the same `warnings` when the governance audits could not read every repo.
 
 `trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline. The run is a dry run unless you also pass `live: true`: the dashboards are regenerated either way, but only a live run opens the roadmap or onboarding pull requests.
 
@@ -57,7 +57,7 @@ Available tools:
 
 `get_council_personas` — The five council personas and the perspective each brings.
 
-`get_work_orders` — The governance findings grouped by cause, so one decision appears once, with a priority and a next action for each. Pass `min_priority` to leave out the lesser ones.
+`get_work_orders` — The governance findings grouped by cause, so one decision appears once, with a priority and a next action for each. Pass `min_priority` to leave out the lesser ones. It carries the same `warnings` as `get_governance_findings`.
 
 `get_track_record` — For each class of action the butler takes or drafts, how the owner judged it, the current streak of unchanged accepts, its graduation mode (`unattended`, `schedule` or `never`), and whether that streak is long enough to graduate. `ready` enables nothing by itself: graduation is always the owner's configuration change, which for a `schedule` class is `apply-schedule`.
 

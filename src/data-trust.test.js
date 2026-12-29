@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   finiteOrNull, finiteOr, isWeekKey, withTrustedNumbers,
-  trustedDetails, trustedChartData, trustedRepoCache, CACHED_DETAIL_KEYS,
+  trustedDetails, trustedChartData, trustedRepoCache, trustedRepoNames, CACHED_DETAIL_KEYS,
 } from './data-trust.js';
 
 // A count that came back from the data branch as markup rather than a number.
@@ -163,6 +163,14 @@ describe('trustedChartData', () => {
   it('is null when there is no chart data', () => {
     assert.equal(trustedChartData(undefined), null);
     assert.equal(trustedChartData('x'), null);
+  });
+});
+
+describe('trustedRepoNames', () => {
+  it('keeps repo names and reads anything but a list as unknown', () => {
+    assert.deepEqual(trustedRepoNames(['a', 'b.c_d-e', 7, null, '<b>', '../x', 'x'.repeat(101)]), ['a', 'b.c_d-e']);
+    assert.deepEqual(trustedRepoNames([]), []);
+    for (const v of [undefined, null, 'a', 3, { a: 1 }]) assert.equal(trustedRepoNames(v), null);
   });
 });
 

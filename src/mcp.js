@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeHealthTier, tierStatus, isRecordProvisional, observedFailingChecks, REPO_EXCLUSION_PATTERNS, CAMPAIGN_DEFS, evaluateCampaign, nextTier, isCheckRequiredForTier, isAutofixNotDriven, isAutofixInFlight, isAutofixOnWithoutEvidence, computeCountTrend, isReleaseExempt } from './report-shared.js';
+import { trustedRepoNames } from './data-trust.js';
 import { loadConfigSync } from './config.js';
 import { PERSONAS } from './council.js';
 import { runGit, readCommitsBehindMain } from './staleness.js';
@@ -345,7 +346,7 @@ const TOOLS = [
   },
   {
     name: 'get_governance_findings',
-    description: 'Get portfolio governance findings: standards gaps, policy drift, tier uplift opportunities, tier regressions (repos whose health tier fell since the previous weekly snapshot), stale butler PRs (repo-butler-opened PRs that never landed — counted as staleButlerPRs, each carrying per-PR state: awaiting-human / blocked-persistent / blocked-transient / ci-none / ci-pending / unknown), stalled alerts (open Dependabot alerts past the staleness threshold with no Dependabot PR addressing them — counted as stalledAlerts, each alert carrying a classification of why it is stuck: reachable-by-update / direct-dependency / disjoint-ranges / out-of-scope / override / unknown), stuck security PRs (open Dependabot PRs fixing an open critical/high alert, unmerged past a 3-day threshold — counted as securityPRsStuck, each PR carrying state awaiting-human / ci-red / ci-pending / ci-none / unknown / unclassified and majorBump), unguarded auto-merge (repos where Dependabot auto-merge is on but the default branch requires no status check, so a bump can merge before CI — counted as automergeUnguarded), release-advice findings (one per open release PR, judging whether what has accumulated since the last release is worth shipping: verdict release-now / good-moment / wait / breaking / quiet, with a one-sentence reason, the since date the verdict first held, daysSinceRelease against the repo\'s usual gapDays, counts of features and fixes, shipped-code security fixes, a state saying whether the PR could be merged as it stands, an optional lifecycle note on a lingering pre-release or open release-ready issues — counted as releasesToConsider; the note drafted for the release PR is never stored in a finding, it is read live with scripts/release-note.js draft and posted only through scripts/release-note.js post after the owner approves that exact text; a release PR is meant to stay open, so wait and quiet are information, never a nudge, and remediation.commands is shown to the owner, never run unprompted), owner-move findings (factory Phase 3, one per repo: open issues and PRs whose next move is the owner\'s, each with reason stale-closing / ci-approval-needed / pushed-since-review / reporter-replied / no-response and waitingDays, plus authorStale PRs waiting on their author; numbers and labels only, no titles; soak true while the detector is report-only — counted as ownerMoveItems), and open-vulnerability findings (repos with open critical/high Dependabot/code-scanning alerts, or any secret-scanning hit) from the latest pipeline run. Every finding\'s remediation.station names where it is acted on (ADR-016); get_work_orders groups the findings by cause. Dependabot-sourced open-vulnerability findings carry autofixEnabled (true = GitHub automated security fixes ON, false = OFF/paused, null = unknown); autofix-ON findings also carry fixInFlight (true = an open, recent Dependabot PR addresses every critical/high alert; false = it does not, with unaddressedAlerts / unpatchedAlerts, or the fix is stuck (fixStuck) or an alert stalled (alertStalled); null = could not be read), and only fixInFlight true is downgraded to medium; the summary counts autofixInFlight (evidenced) / autofixOnWithoutEvidence / autofixNotDriven, openVulnerabilities, and tierRegressions, each paired with a week-over-week trend (autofixNotDrivenTrend / openVulnerabilitiesTrend / tierRegressionsTrend: current/previous/delta/direction/previousWeek, null if no prior snapshot).',
+    description: 'Get portfolio governance findings: standards gaps, policy drift, tier uplift opportunities, tier regressions (repos whose health tier fell since the previous weekly snapshot), stale butler PRs (repo-butler-opened PRs that never landed — counted as staleButlerPRs, each carrying per-PR state: awaiting-human / blocked-persistent / blocked-transient / ci-none / ci-pending / unknown), stalled alerts (open Dependabot alerts past the staleness threshold with no Dependabot PR addressing them — counted as stalledAlerts, each alert carrying a classification of why it is stuck: reachable-by-update / direct-dependency / disjoint-ranges / out-of-scope / override / unknown), stuck security PRs (open Dependabot PRs fixing an open critical/high alert, unmerged past a 3-day threshold — counted as securityPRsStuck, each PR carrying state awaiting-human / ci-red / ci-pending / ci-none / unknown / unclassified and majorBump), unguarded auto-merge (repos where Dependabot auto-merge is on but the default branch requires no status check, so a bump can merge before CI — counted as automergeUnguarded), release-advice findings (one per open release PR, judging whether what has accumulated since the last release is worth shipping: verdict release-now / good-moment / wait / breaking / quiet, with a one-sentence reason, the since date the verdict first held, daysSinceRelease against the repo\'s usual gapDays, counts of features and fixes, shipped-code security fixes, a state saying whether the PR could be merged as it stands, an optional lifecycle note on a lingering pre-release or open release-ready issues — counted as releasesToConsider; the note drafted for the release PR is never stored in a finding, it is read live with scripts/release-note.js draft and posted only through scripts/release-note.js post after the owner approves that exact text; a release PR is meant to stay open, so wait and quiet are information, never a nudge, and remediation.commands is shown to the owner, never run unprompted), owner-move findings (factory Phase 3, one per repo: open issues and PRs whose next move is the owner\'s, each with reason stale-closing / ci-approval-needed / pushed-since-review / reporter-replied / no-response and waitingDays, plus authorStale PRs waiting on their author; numbers and labels only, no titles; soak true while the detector is report-only — counted as ownerMoveItems), and open-vulnerability findings (repos with open critical/high Dependabot/code-scanning alerts, or any secret-scanning hit) from the latest pipeline run. When the audits could not read some repos the answer carries warnings and summary.unreadRepos names them: findings for those repos may be missing, so an empty or short list is not an all-clear (unreadRepos is null when nothing was recorded). Every finding\'s remediation.station names where it is acted on (ADR-016); get_work_orders groups the findings by cause. Dependabot-sourced open-vulnerability findings carry autofixEnabled (true = GitHub automated security fixes ON, false = OFF/paused, null = unknown); autofix-ON findings also carry fixInFlight (true = an open, recent Dependabot PR addresses every critical/high alert; false = it does not, with unaddressedAlerts / unpatchedAlerts, or the fix is stuck (fixStuck) or an alert stalled (alertStalled); null = could not be read), and only fixInFlight true is downgraded to medium; the summary counts autofixInFlight (evidenced) / autofixOnWithoutEvidence / autofixNotDriven, openVulnerabilities, and tierRegressions, each paired with a week-over-week trend (autofixNotDrivenTrend / openVulnerabilitiesTrend / tierRegressionsTrend: current/previous/delta/direction/previousWeek, null if no prior snapshot).',
     inputSchema: { type: 'object', properties: {} },
     handler: () => toolGetGovernanceFindings(),
   },
@@ -542,6 +543,25 @@ function withPreviousWeek(trend, week) {
   return trend;
 }
 
+// The unread counts live in the newest weekly file, a separate write from
+// governance.json. It is paired with these findings only when that file carries
+// the same findings, i.e. it is the same run; otherwise one failed write would
+// pair one run's findings with another's counts, so they are unknown (null).
+function weeklyOfSameRun(findings) {
+  const latest = loadGovernanceWeekly(1)?.data;
+  return Array.isArray(latest?.findings) && JSON.stringify(latest.findings) === JSON.stringify(findings) ? latest : null;
+}
+
+// Top-level `warnings` for a listing that comes from the governance audits, so
+// that a partial or empty one is not read as complete. `null` is unknown, not
+// none: only a recorded empty list is silent.
+function unreadWarnings(unreadRepos) {
+  if (!unreadRepos) return { warnings: [{ kind: 'governance_coverage_unknown', message: 'No record of which repos the governance audits could read for these findings, so some may be missing.' }] };
+  if (!unreadRepos.length) return {};
+  const count = `${unreadRepos.length} repo${unreadRepos.length === 1 ? '' : 's'}`;
+  return { warnings: [{ kind: 'governance_unread', message: `Governance could not read everything for ${count} (${unreadRepos.join(', ')}), so findings for them may be missing.` }] };
+}
+
 function toolGetGovernanceFindings() {
   const raw = loadFromDataBranch('snapshots/governance.json');
   if (!raw) return { findings: [], message: 'No governance findings available — run the full pipeline first' };
@@ -551,19 +571,16 @@ function toolGetGovernanceFindings() {
     const autofixNotDriven = findings.filter(isAutofixNotDriven).length;
     const tierRegressions = findings.filter(f => f.type === 'tier-regression').length;
     const prior = loadGovernanceWeekly(2);
-    // The unread count lives in the newest weekly file, a separate write from
-    // governance.json. It is paired with these findings only when that file
-    // carries the same findings, i.e. it is the same run; otherwise one failed
-    // write would pair one run's findings with another's count, so it is
-    // unknown (null).
-    const latest = loadGovernanceWeekly(1)?.data;
-    const sameRun = Array.isArray(latest?.findings) && JSON.stringify(latest.findings) === JSON.stringify(findings);
-    const unreadSecurity = sameRun ? (latest.unreadSecurity ?? 0) : null;
+    const run = weeklyOfSameRun(findings);
+    const unreadSecurity = run ? (run.unreadSecurity ?? 0) : null;
+    // A file written before the field existed records nothing: null, unknown.
+    const unreadRepos = trustedRepoNames(run?.unreadRepos);
     const autofixNotDrivenTrend = withPreviousWeek(computeAutofixNotDrivenTrend(autofixNotDriven, prior?.data), prior?.week);
     const openVulnerabilitiesTrend = withPreviousWeek(computeOpenVulnerabilitiesTrend(openVulnerabilities, prior?.data, unreadSecurity), prior?.week);
     const tierRegressionsTrend = withPreviousWeek(computeTierRegressionsTrend(tierRegressions, prior?.data), prior?.week);
     return {
       findings,
+      ...unreadWarnings(unreadRepos),
       summary: {
         total: findings.length,
         gaps: findings.filter(f => f.type === 'standards-gap').length,
@@ -604,6 +621,9 @@ function toolGetGovernanceFindings() {
         // openVulnerabilities, which is therefore a lower bound when this is > 0.
         // null when the weekly file is from a different run than these findings.
         unreadSecurity,
+        // Repos the governance audits could not read this run: a finding for one
+        // may be missing. null when not recorded for these findings.
+        unreadRepos,
         // ADR-012 Phase 3: dependabot-sourced open-vulnerability findings split by
         // autofix state. autofixInFlight counts ON *with evidence* (fixInFlight —
         // an open, recent Dependabot PR definitely fixes every critical/high
@@ -713,6 +733,7 @@ function toolGetWorkOrders(minPriority) {
     shown: orders.length,
     byCause: all.reduce((acc, o) => ({ ...acc, [o.cause]: (acc[o.cause] ?? 0) + 1 }), {}),
     orders,
+    ...unreadWarnings(trustedRepoNames(parsed?.unread_repos)),
   };
 }
 
@@ -994,7 +1015,8 @@ function toolListStaleDependabotPrs(minAgeArg) {
 
   prs.sort((a, b) => b.age_days - a.age_days);
 
-  return { min_age_days: minAgeDays, count: prs.length, prs };
+  const unreadRepos = trustedRepoNames(weeklyOfSameRun(findings)?.unreadRepos);
+  return { min_age_days: minAgeDays, count: prs.length, prs, ...unreadWarnings(unreadRepos) };
 }
 
 // --- Portfolio computation helpers ---

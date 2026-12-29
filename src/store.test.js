@@ -400,6 +400,17 @@ describe('writeGovernanceWeekly / readLatestGovernanceWeekly', () => {
     assert.deepEqual(written, [{ findings: [], unreadSecurity: 2 }]);
   });
 
+  it('records which repos the audits could not read alongside the findings', async () => {
+    const gh = makeFakeGh();
+    const written = [];
+    gh.putFile = async (_o, _r, path, content) => { written.push(JSON.parse(content)); };
+    const store = createStore({ owner: 'o', repo: 'r', token: 't', gh });
+
+    await store.writeGovernanceWeekly([], { unreadSecurity: 0, unreadRepos: ['a'] });
+
+    assert.deepEqual(written, [{ findings: [], unreadSecurity: 0, unreadRepos: ['a'] }]);
+  });
+
   it('does nothing for non-array input', async () => {
     const gh = makeFakeGh();
     const store = createStore({ owner: 'o', repo: 'r', token: 't', gh });

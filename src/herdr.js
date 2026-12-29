@@ -241,9 +241,12 @@ export function renderGaps(findings, portfolio, paint, health = {}) {
   }
   const fdown = unavailable(findings, 'findings');
   const list = fdown ? [] : findings.findings;
-  lines.push('', paint.bold(`Governance findings (${fdown ? '?' : list.length})`));
+  // An empty ledger that came with warnings was not read in full, so it is no zero.
+  const warnings = findings?.warnings || [];
+  lines.push('', paint.bold(`Governance findings (${fdown || (!list.length && warnings.length) ? '?' : list.length})`));
+  lines.push(...warnings.map((w) => paint.yellow(`  ! ${w.message || w.kind}`)));
   if (fdown) lines.push(paint.red(`  findings unavailable: ${fdown}`));
-  else if (list.length === 0) lines.push(paint.green('  none'));
+  else if (list.length === 0) lines.push(warnings.length ? paint.dim('  none found, but the audits were incomplete') : paint.green('  none'));
   const order = { high: 0, medium: 1, low: 2 };
   for (const f of [...list].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3)).slice(0, 25)) lines.push('  ' + findingLine(f, paint));
   if (list.length > 25) lines.push(paint.dim(`  … ${list.length - 25} more`));
@@ -359,7 +362,8 @@ export function planLayout(config, portfolio, existing, { hasDir, home, projects
 // last confirmed tier is carried forward instead. Nor is what an unread scanner
 // left out: its own share of the high count, and the findings it can make
 // disappear, keep what was last known, which includes an alert still waiting
-// for its notification.
+// for its notification. The same goes for every finding of a repo the
+// governance audits could not read.
 export function alertState(portfolio, findings, previous = null) {
   if (unavailable(portfolio, 'repos') || unavailable(findings, 'findings')) return null;
   const known = { ...previous };
@@ -383,9 +387,12 @@ export function alertState(portfolio, findings, previous = null) {
     // Governance proposes neither for a provisional tier.
     if (r.tier_provisional) held.add(`tier-uplift:${r.name}`).add(`tier-regression:${r.name}`);
   }
+  // null: nobody recorded what was read, so no absence proves anything.
+  const coverageUnknown = findings.summary?.unreadRepos === null;
+  const unreadRepos = new Set(findings.summary?.unreadRepos || []);
   for (const [key, value] of Object.entries(known)) {
     const [kind, ...rest] = key.split(':');
-    if (kind === 'finding' && held.has(rest.join(':'))) state[key] = value;
+    if (kind === 'finding' && (coverageUnknown || held.has(rest.join(':')) || unreadRepos.has(rest.slice(1).join(':')))) state[key] = value;
   }
   for (const f of findings.findings) {
     if (f.priority === 'high') state[`finding:${f.type}:${findingTarget(f)}`] = f.remediation?.rationale || f.type;

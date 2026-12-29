@@ -2155,7 +2155,25 @@ describe('runGovernance — unread security count', () => {
 
     await runGovernance(context);
 
-    assert.deepEqual(weekly, [{ unreadSecurity: 1 }]);
+    assert.deepEqual(weekly, [{ unreadSecurity: 1, unreadRepos: context.governanceUnread }]);
+  });
+
+  it('persists the repos the audits could not read, public ones only', async () => {
+    globalThis.fetch = async () => ({ ok: false, status: 500, headers: new Map(), json: async () => ({}), text: async () => '' });
+    const repos = [makeRepo('repo-a')];
+    const weekly = [];
+    const written = {};
+    const store = {
+      readRepoCache: async () => null,
+      readLatestGovernanceWeekly: async () => null,
+      writeGovernanceWeekly: async (_findings, meta) => { weekly.push(meta); },
+      writeGovernanceFindings: async () => {},
+      writeJSON: async (path, value) => { written[path] = value; },
+    };
+    await runGovernance({ owner: 'acme', token: 'tok', portfolio: { repos }, config: {}, store, repoDetails: makeDetails(repos) });
+
+    assert.deepEqual(weekly[0].unreadRepos, ['repo-a']);
+    assert.deepEqual(written['snapshots/work-orders.json'].unread_repos, ['repo-a']);
   });
 });
 
