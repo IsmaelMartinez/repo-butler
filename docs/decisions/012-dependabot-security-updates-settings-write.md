@@ -105,8 +105,10 @@ answers the four failure modes above. Concretely:
 
 - **Per-run cap + repo-name validation + dedup.** `selectDependabotSecurityTargets`
   filters to `dependabot`-sourced findings, validates every repo against
-  `REPO_NAME_PATTERN`, dedups, and caps at `maxPerRun`. This bounds how many repos the
-  butler *enables* per run (not, per failure mode 1, how many PRs GitHub then opens).
+  `REPO_NAME_PATTERN`, and dedups. The enable path reads
+  each repo's live state first and stops after `maxPerRun` writes, reading at most 100
+  repos, so repos already enabled or paused do not hold the cap. This bounds how many repos
+  the butler *enables* per run (not, per failure mode 1, how many PRs GitHub then opens).
 
 - **LIVE idempotency that also respects human intent.** Immediately before writing, the
   apply path re-reads `{ enabled, paused }` from the live API (not the stale OBSERVE
@@ -186,7 +188,8 @@ Two changes, neither opening a new trust boundary:
   dependabot-sourced target selection behind the *identical* fence stack as the enable path —
   `require_approval`, dry-run fail-closed, **manual-dispatch only / OFF the scheduled path by
   construction**, per-run cap, repo-name validation — and is an explicit dispatch only (never
-  fires on a blank `tools` run). Reversal remains partial per failure mode 4: it reverts the
+  fires on a blank `tools` run). It reads no state, so its cap takes the first repos listed, and
+  undoing an enable written past those needs a higher cap. Reversal remains partial per failure mode 4: it reverts the
   setting only, not any bump PR GitHub already opened, and leaves vulnerability-alerts on.
 
 The Phase 3 read shares the same egress-proxy caveat as the canary above: the interactive

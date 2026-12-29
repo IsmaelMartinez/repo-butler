@@ -697,7 +697,7 @@ describe('buildRepoSnapshot', () => {
       summary: {
         open_issues: 3, open_bugs: 1, blocked_issues: 1, awaiting_feedback: 1,
         recently_merged_prs: 8, human_prs: 3, bot_prs: 5,
-        releases: 2, latest_release: 'v1.2.0', ci_workflows: 4,
+        open_issues_sample_capped: false, merged_capped: false, releases: 2, releases_capped: false, latest_release: 'v1.2.0', ci_workflows: 4,
         bus_factor: 2, time_to_close_median: 4.5,
         automated_security_fixes_active: null,
       },

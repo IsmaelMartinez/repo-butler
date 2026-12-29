@@ -299,8 +299,37 @@ describe('buildPortfolioAttentionSection', () => {
     const { buildPortfolioAttentionSection } = await import('./report-portfolio.js');
     const repos = [{ name: 'a' }];
     const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
-    const html = buildPortfolioAttentionSection(repos, details, 'owner', {});
+    const html = buildPortfolioAttentionSection(repos, details, 'owner', {}, []);
     assert.ok(html.includes('All clear'), 'should show all-clear message');
+  });
+
+  it('never says all clear over governance findings, or without them', async () => {
+    const { buildPortfolioAttentionSection, generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'a' }];
+    const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
+    const findings = [{ type: 'stalled-alert', repo: 'a', priority: 'medium', alerts: [], remediation: { executor: 'manual' } }];
+    const listed = buildPortfolioAttentionSection(repos, details, 'owner', {}, findings);
+    assert.ok(!listed.includes('All clear'));
+    assert.ok(listed.includes('Governance section below lists 1 finding for you'));
+    const unrun = buildPortfolioAttentionSection(repos, details, 'owner', {});
+    assert.ok(!unrun.includes('All clear'));
+    assert.ok(unrun.includes('no governance findings from this run'));
+    const portfolio = { repos: [{ name: 'a', pushed_at: new Date().toISOString(), archived: false, fork: false }] };
+    const page = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {}, governanceFindings: findings });
+    assert.ok(!page.includes('All clear'), 'the page passes its findings to the section');
+    assert.ok(page.includes('Governance section below lists 1 finding'));
+  });
+
+  it('never says all clear when governance could not read a repo', async () => {
+    const { buildPortfolioAttentionSection, generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'a' }];
+    const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
+    const html = buildPortfolioAttentionSection(repos, details, 'owner', {}, [], ['a']);
+    assert.ok(!html.includes('All clear'));
+    assert.ok(html.includes('governance could not read everything for 1 repo'));
+    const portfolio = { repos: [{ name: 'a', pushed_at: new Date().toISOString(), archived: false, fork: false }] };
+    const page = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {}, governanceFindings: [], governanceUnread: ['a'] });
+    assert.ok(page.includes('governance could not read everything for 1 repo'), 'the page passes the unread repos on');
   });
 
   it('aggregates action items across repos', async () => {
@@ -761,6 +790,14 @@ describe('buildGovernanceSection', () => {
     assert.match(html, /replied to you, 3d/);
     assert.match(html, /\(soak\)/);
     assert.ok(!html.includes('<script>'));
+  });
+
+  it('says an unread repo was not read, never that nothing waits', () => {
+    const html = buildGovernanceSection([{ type: 'owner-move', repo: 'widget', items: [], authorStale: [], unread: true, soak: true, priority: 'low' }]);
+    assert.match(html, /widget\.html[\s\S]*not read, so not known/);
+    assert.ok(!html.includes('>none<'));
+    const partial = buildGovernanceSection([{ type: 'owner-move', repo: 'widget', items: [{ kind: 'issue', number: 1, reason: 'no-response', waitingDays: 3, labels: [] }], authorStale: [], unreadItems: 2, soak: true }]);
+    assert.match(partial, /2 item\(s\) not read/);
   });
 
   it('returns empty string for null or empty findings', () => {
@@ -1235,5 +1272,14 @@ describe('portfolio report colour regressions', () => {
     assert.match(html, /color:var\(--color-success\)">95%</, 'healthy repo CI 95% → success');
     // Healthy repo issues 0 → success green; PRs 0 → success green.
     assert.match(html, /color:var\(--color-success\)">0</, 'healthy repo zero issues/PRs → success');
+  });
+});
+
+describe('portfolio contributor count', () => {
+  it('prints a capped count as a lower bound', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'widget', pushed_at: new Date().toISOString(), stars: 0, archived: false, fork: false }];
+    const html = generatePortfolioReport({ owner: 'acme', portfolio: { repos }, details: { widget: { commits: 20, contributors: 7, contributorsCapped: true } } });
+    assert.match(html, /<td>7\+<\/td>/);
   });
 });

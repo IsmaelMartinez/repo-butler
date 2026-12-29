@@ -285,14 +285,14 @@ export function advise({ daysSinceRelease, gapDays, features = 0, fixes = 0, sec
     // yesterday has not waited twenty days, and this text can be posted.
     return {
       verdict: 'good-moment',
-      reason: `${queued} ${verb} queued and the last release was ${count(daysSinceRelease, 'day', 'days')} ago; this repo usually ships every ${gapDays}.`,
+      reason: `${queued} ${verb} queued and the last release was ${count(daysSinceRelease, 'day', 'days')} ago; this repo usually ships every ${count(gapDays, 'day', 'days')}.`,
       goodMomentInDays: 0,
     };
   }
   const left = gapDays - daysSinceRelease;
   return {
     verdict: 'wait',
-    reason: `${queued} queued; a good moment arrives in ${count(left, 'day', 'days')} (this repo usually ships every ${gapDays}).`,
+    reason: `${queued} queued; a good moment arrives in ${count(left, 'day', 'days')} (this repo usually ships every ${count(gapDays, 'day', 'days')}).`,
     goodMomentInDays: left,
   };
 }

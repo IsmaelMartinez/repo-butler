@@ -55,6 +55,14 @@ export function checkRunsPage(cr, collected) {
   return { batch, done: false };
 }
 
+function apiMessage(text) {
+  try {
+    return JSON.parse(text).message;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createClient(token, options = {}) {
   const redactPaths = !!options.redactPaths;
   const maxRateLimitWaitSec = options.maxRateLimitWaitSec ?? Infinity;
@@ -64,7 +72,13 @@ export function createClient(token, options = {}) {
   // response body and can mention any status at all. Only the number is
   // attached — never the path or body — so a redacting client leaks nothing
   // through it that its message does not already withhold.
-  const httpError = (message, status) => Object.assign(new Error(message), { status });
+  // GitHub's own `message` field rides along as `err.apiMessage`, for a caller
+  // that must tell one 403 or 404 from another. It can echo a repo path, so it
+  // is non-enumerable (printing the error never shows it): compare it, never
+  // log it.
+  const httpError = (message, status, text) => Object.defineProperty(
+    Object.assign(new Error(message), { status }), 'apiMessage', { value: apiMessage(text) },
+  );
   const headers = {
     'Accept': 'application/vnd.github+json',
     'Authorization': `Bearer ${token}`,
@@ -107,7 +121,7 @@ export function createClient(token, options = {}) {
             // the one that most needs redacting.
             throw httpError(redactPaths
               ? `GitHub API ${method} ${safePath(path)}: ${res.status}`
-              : `GitHub API ${method} ${path}: ${res.status} ${text.slice(0, 200)}`, res.status);
+              : `GitHub API ${method} ${path}: ${res.status} ${text.slice(0, 200)}`, res.status, text);
           }
         }
 
@@ -138,7 +152,7 @@ export function createClient(token, options = {}) {
         // including it would defeat the path redaction above.
         throw httpError(redactPaths
           ? `GitHub API ${method} ${safePath(path)}: ${res.status}`
-          : `GitHub API ${method} ${path}: ${res.status} ${text.slice(0, 200)}`, res.status);
+          : `GitHub API ${method} ${path}: ${res.status} ${text.slice(0, 200)}`, res.status, text);
       }
 
       // Settings writes such as PUT/DELETE automated-security-fixes and
@@ -167,7 +181,9 @@ export function createClient(token, options = {}) {
   // `code: 'NON_ARRAY_PAGE'`, so status-only handlers record it as a read
   // failure. Its message names the path (redacted under `redactPaths`) and the
   // page number, never the body.
-  async function paginate(path, { params = {}, max = 500 } = {}) {
+  // `until(page)` returning true ends the listing after that page, for a caller
+  // that only needs a sorted list back to a given point.
+  async function paginate(path, { params = {}, max = 500, until } = {}) {
     const results = [];
     let page = 1;
     const perPage = 100;
@@ -185,7 +201,7 @@ export function createClient(token, options = {}) {
       }
       if (data.length === 0) break;
       results.push(...data);
-      if (data.length < perPage) break;
+      if (data.length < perPage || until?.(data)) break;
       page++;
     }
 

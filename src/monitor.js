@@ -7,6 +7,12 @@ import { triageEvents } from './council.js';
 import { isBlocked } from './report-shared.js';
 
 const CURSOR_PATH = 'snapshots/monitor-cursor.json';
+// How many ids each known_* list remembers. It must stay above the largest
+// listing below (500, paginate's own cap), so that nothing still listed is ever
+// dropped.
+const MAX_KNOWN = 1000;
+// Alerts are read as one page: Dependabot rejects `page`, which paginate uses.
+const ALERT_PAGE = 100;
 
 // Thin orchestration wrapper used by the index dispatcher. Runs the monitor
 // detection phase and, if events were detected and a provider is configured,
@@ -56,7 +62,7 @@ export async function monitor(context) {
     detectNewReleases(gh, owner, repo, cursor),
   ]);
 
-  const events = [...issues, ...prs, ...security, ...ci, ...releases];
+  const events = [...issues.events, ...prs.events, ...security.events, ...ci, ...releases.events];
 
   // Detect stale issues (no API call needed if we have snapshot).
   if (context.snapshot) {
@@ -66,7 +72,7 @@ export async function monitor(context) {
 
   events.sort((a, b) => (SEVERITY[b.severity] || 0) - (SEVERITY[a.severity] || 0));
 
-  const newCursor = buildCursor({ events, timestamp: now, owner, repo, issues, prs, security, ci, releases });
+  const newCursor = buildCursor({ cursor, events, timestamp: now, owner, repo, issues, prs, security, releases });
   await saveCursor(store, newCursor);
 
   console.log(`Detected ${events.length} events (${events.filter(e => SEVERITY[e.severity] >= SEVERITY.high).length} high+ severity).`);
@@ -75,20 +81,24 @@ export async function monitor(context) {
 }
 
 // --- Detectors ---
+// A detector with a known_* list returns its new events and every id it listed,
+// new or not, because the cursor has to remember them all. The issue and PR
+// detectors also date new items against their last successful listing, and
+// return that date as `unreadSince` when this listing fails.
 
 async function detectNewIssues(gh, owner, repo, cursor) {
+  const since = cursor?.issues_since || cursor?.timestamp || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   try {
-    const since = cursor?.timestamp || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const issues = await gh.paginate(`/repos/${owner}/${repo}/issues`, {
       params: { state: 'open', sort: 'created', direction: 'desc', since },
-      max: 50,
     });
 
     const knownNumbers = new Set(cursor?.known_issue_numbers || []);
-    const newIssues = issues
-      .filter(i => !i.pull_request && !knownNumbers.has(i.number));
+    const listed = issues.filter(i => !i.pull_request);
+    // `since` on this endpoint means updated since, so check the creation date too.
+    const newIssues = listed.filter(i => !knownNumbers.has(i.number) && i.created_at >= since);
 
-    return newIssues.map(i => ({
+    const events = newIssues.map(i => ({
       type: EVENT_TYPES.NEW_ISSUE,
       severity: classifyIssueSeverity(i),
       title: `New issue #${i.number}: ${i.title}`,
@@ -99,24 +109,24 @@ async function detectNewIssues(gh, owner, repo, cursor) {
       url: i.html_url,
       created_at: i.created_at,
     }));
+    return { events, listed: listed.map(i => i.number) };
   } catch (err) {
     console.warn(`Monitor: failed to detect new issues: ${err.message}`);
-    return [];
+    return { events: [], listed: [], unreadSince: since };
   }
 }
 
 async function detectNewPRs(gh, owner, repo, cursor) {
+  const since = cursor?.prs_since || cursor?.timestamp || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   try {
-    const since = cursor?.timestamp || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const prs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
       params: { state: 'open', sort: 'created', direction: 'desc' },
-      max: 50,
     });
 
     const knownNumbers = new Set(cursor?.known_pr_numbers || []);
     const newPRs = prs.filter(p => !knownNumbers.has(p.number) && p.created_at >= since);
 
-    return newPRs.map(p => ({
+    const events = newPRs.map(p => ({
       type: EVENT_TYPES.NEW_PR,
       severity: 'info',
       title: `New PR #${p.number}: ${p.title}`,
@@ -127,9 +137,10 @@ async function detectNewPRs(gh, owner, repo, cursor) {
       url: p.html_url,
       created_at: p.created_at,
     }));
+    return { events, listed: prs.map(p => p.number) };
   } catch (err) {
     console.warn(`Monitor: failed to detect new PRs: ${err.message}`);
-    return [];
+    return { events: [], listed: [], unreadSince: since };
   }
 }
 
@@ -171,15 +182,21 @@ export const SCANNERS = [
 
 async function detectSecurityAlerts(gh, owner, repo, cursor) {
   const events = [];
+  // Both keyed by cursor field. A scanner that could not be read has no entry.
+  const listed = {};
+  // Set when the page was full, so there may be open alerts beyond it.
+  const partial = {};
 
   for (const scanner of SCANNERS) {
     try {
       const path = scanner.path.replace('{owner}', owner).replace('{repo}', repo);
-      const data = await gh.request(path, { params: { state: 'open', per_page: 100 } });
-      const alerts = Array.isArray(data) ? data : [];
+      const data = await gh.request(path, { params: { state: 'open', per_page: ALERT_PAGE } });
+      if (!Array.isArray(data)) throw new Error('response was not a list');
       const knownAlerts = new Set(cursor?.[scanner.knownField] || []);
 
-      for (const alert of alerts) {
+      listed[scanner.knownField] = data.map(a => a.number);
+      partial[scanner.knownField] = data.length >= ALERT_PAGE;
+      for (const alert of data) {
         if (knownAlerts.has(alert.number)) continue;
         events.push({
           type: EVENT_TYPES.SECURITY_ALERT,
@@ -205,7 +222,7 @@ async function detectSecurityAlerts(gh, owner, repo, cursor) {
     }
   }
 
-  return events;
+  return { events, listed, partial };
 }
 
 async function detectCIFailures(gh, owner, repo, since) {
@@ -237,7 +254,7 @@ async function detectNewReleases(gh, owner, repo, cursor) {
     const releases = await gh.paginate(`/repos/${owner}/${repo}/releases`, { max: 5 });
     const knownTags = new Set(cursor?.known_release_tags || []);
 
-    return releases
+    const events = releases
       .filter(r => !knownTags.has(r.tag_name))
       .map(r => ({
         type: EVENT_TYPES.RELEASE,
@@ -248,8 +265,9 @@ async function detectNewReleases(gh, owner, repo, cursor) {
         url: r.html_url,
         created_at: r.published_at,
       }));
+    return { events, listed: releases.map(r => r.tag_name) };
   } catch {
-    return [];
+    return { events: [], listed: [] };
   }
 }
 
@@ -297,39 +315,29 @@ export async function loadCursor(store) {
 }
 
 // Build a cursor from the current state so next run can diff against it.
-function buildCursor({ events, timestamp, owner, repo, issues, prs, security, ci, releases }) {
-  // Collect all known IDs for deduplication on the next run.
-  const known_issue_numbers = [];
-  const known_pr_numbers = [];
-  const known_dependabot_alerts = [];
-  const known_code_scanning_alerts = [];
-  const known_secret_scanning_alerts = [];
-  const known_release_tags = [];
-
-  for (const e of [...issues, ...(events.filter(e => e.type === EVENT_TYPES.NEW_ISSUE))]) {
-    if (e.number) known_issue_numbers.push(e.number);
-  }
-  for (const e of [...prs, ...(events.filter(e => e.type === EVENT_TYPES.NEW_PR))]) {
-    if (e.number) known_pr_numbers.push(e.number);
-  }
-  for (const e of security) {
-    if (e.source === 'dependabot' && e.number) known_dependabot_alerts.push(e.number);
-    if (e.source === 'code_scanning' && e.number) known_code_scanning_alerts.push(e.number);
-    if (e.source === 'secret_scanning' && e.number) known_secret_scanning_alerts.push(e.number);
-  }
-  for (const e of releases) {
-    if (e.tag) known_release_tags.push(e.tag);
-  }
+function buildCursor({ cursor, events, timestamp, owner, repo, issues, prs, security, releases }) {
+  // Issue, PR and release listings only show a recent window, so what they list
+  // is added to what is already known. A failed listing adds nothing.
+  const remember = (field, listed) =>
+    [...new Set([...listed, ...(cursor?.[field] || [])])].slice(0, MAX_KNOWN);
+  // An alert listing that is the whole open set replaces the list, so a
+  // reopened alert is reported again. A full page may not be the whole set, so
+  // it only adds. An unread scanner keeps its list.
+  const alerts = (field) => security.partial[field]
+    ? remember(field, security.listed[field])
+    : security.listed[field] ?? cursor?.[field] ?? [];
 
   return {
     timestamp,
     repository: `${owner}/${repo}`,
-    known_issue_numbers,
-    known_pr_numbers,
-    known_dependabot_alerts,
-    known_code_scanning_alerts,
-    known_secret_scanning_alerts,
-    known_release_tags,
+    issues_since: issues.unreadSince ?? timestamp,
+    prs_since: prs.unreadSince ?? timestamp,
+    known_issue_numbers: remember('known_issue_numbers', issues.listed),
+    known_pr_numbers: remember('known_pr_numbers', prs.listed),
+    known_dependabot_alerts: alerts('known_dependabot_alerts'),
+    known_code_scanning_alerts: alerts('known_code_scanning_alerts'),
+    known_secret_scanning_alerts: alerts('known_secret_scanning_alerts'),
+    known_release_tags: remember('known_release_tags', releases.listed),
     last_event_count: events.length,
   };
 }

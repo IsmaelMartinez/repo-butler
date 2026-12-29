@@ -327,6 +327,12 @@ describe('URL allowlist context tiers', () => {
 });
 
 describe('link shapes that reach GitHub without an http(s) scheme', () => {
+  it('stays linear on a link that is a long run of punctuation', () => {
+    const start = performance.now();
+    assert.equal(validateIssueBody(`see www.a${'.'.repeat(100_000)}x`).valid, false);
+    assert.ok(performance.now() - start < 1000); // 3 s and more when quadratic
+  });
+
   const rejected = (body, fragment) => {
     const result = validateIssueBody(body);
     assert.equal(result.valid, false, `expected rejection: ${body}`);

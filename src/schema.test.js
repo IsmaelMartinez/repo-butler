@@ -254,9 +254,9 @@ describe('portfolio-details schema documents fetchPortfolioDetails shape', () =>
     const written = new Set(Object.keys((await fetchPortfolioDetails(gh, 'owner', repos)).r));
 
     for (const key of written) assert.ok(schemaKeys.has(key), `fetchPortfolioDetails writes "${key}" but the schema has no property for it`);
-    // contributors is attached later, in report.js, not by fetchPortfolioDetails.
+    // contributors and its flag are attached later, in report.js, not by fetchPortfolioDetails.
     for (const key of schemaKeys) {
-      if (key === 'contributors') continue;
+      if (key === 'contributors' || key === 'contributorsCapped') continue;
       assert.ok(written.has(key), `schema property "${key}" is not written by fetchPortfolioDetails`);
     }
   });

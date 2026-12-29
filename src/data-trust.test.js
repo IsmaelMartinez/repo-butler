@@ -146,6 +146,10 @@ describe('trustedChartData', () => {
     assert.deepEqual(out.cycleTime, { median_hours: 2, p90_hours: null, sample_size: 9 });
     assert.equal(out.openIssueCount, null);
     assert.equal(out.contributors, 0);
+    assert.equal(out.prAuthorsCapped, false);
+    assert.equal(trustedChartData({ prAuthorsCapped: true }).prAuthorsCapped, true);
+    assert.equal(trustedChartData({ releasesCapped: true }).releasesCapped, true);
+    assert.equal(trustedDetails({ contributorsCapped: true }).contributorsCapped, true);
     assert.equal(out.meta.stargazers_count, null);
     assert.equal(out.meta.homepage, 'https://example.com');
     // Per-author counts are expanded into arrays downstream: bounded, whole, non-negative.

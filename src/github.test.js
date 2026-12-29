@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient, redactRepoPath, hasActiveCopilotReviewRuleset, requiresStatusChecks, getAutomatedSecurityFixesState, getLargeFileContent, checkRunsPage } from './github.js';
+import { inspect } from 'node:util';
 
 // Helper: build a fetch response object compatible with the github.js client.
 function jsonResponse(body, { status = 200, headers = new Map() } = {}) {
@@ -923,6 +924,18 @@ describe('createClient — err.status', () => {
     });
   });
 
+  it('carries GitHub\'s message as a hidden property, even when redacting', async () => {
+    const body = { message: 'Not enabled for alice/secret-thing' };
+    globalThis.fetch = mock.fn(async () => ({
+      ok: false, status: 404, headers: new Map(), text: async () => JSON.stringify(body),
+    }));
+    await assert.rejects(() => createClient('tok', { redactPaths: true }).request('/repos/alice/secret-thing'), (err) => {
+      assert.equal(err.apiMessage, body.message);
+      assert.ok(!inspect(err).includes('secret-thing'), 'printing the error must not show it');
+      return true;
+    });
+  });
+
   it('carries no status once retries are exhausted — a rate limit is not an answer', async () => {
     globalThis.fetch = mock.fn(async () => jsonResponse({}, {
       status: 429, headers: new Map([['retry-after', '0'], ['x-ratelimit-remaining', '0']]),
@@ -1280,5 +1293,22 @@ describe('createClient — prCiHistory honours redactPaths', () => {
     globalThis.fetch = mock.fn(async () => errorResponse(500, 'boom'));
     await createClient('tok').prCiHistory('o', 'r', 'b');
     assert.match(logs.join('\n'), /o\/r@b/);
+  });
+});
+
+describe('paginate until', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  it('ends after the first page the caller says is far enough', async () => {
+    const pages = [];
+    globalThis.fetch = mock.fn(async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      pages.push(page);
+      return jsonResponse(Array(100).fill(page));
+    });
+    const items = await createClient('t').paginate('/repos/acme/widget/pulls', { max: 1000, until: batch => batch[0] === 2 });
+    assert.deepEqual(pages, [1, 2]);
+    assert.equal(items.length, 200);
   });
 });

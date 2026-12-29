@@ -39,62 +39,74 @@ const BLOCKED_AGE_RANGES = [
 
 // --- Data fetchers for charts ---
 
+// Most items one chart listing reads (100 to a call).
+const UPDATED_LISTING_CAP = 2000;
+
+// A /pulls or /issues listing read back to `since`, newest update first. An
+// item created, merged or closed since then was also updated since then, so
+// this reads all of them. `readFrom` is '' when it got that far, else the
+// oldest update it read: nothing before that can be counted.
+async function readUpdatedSince(gh, path, since, params) {
+  const max = UPDATED_LISTING_CAP;
+  const items = await gh.paginate(path, {
+    params: { ...params, sort: 'updated', direction: 'desc' },
+    max,
+    until: page => page.at(-1).updated_at < since,
+  });
+  const oldest = items.at(-1)?.updated_at;
+  return { items, readFrom: items.length < max || oldest < since ? '' : oldest };
+}
+
+// The chart months that were read in full. A month the listing did not reach is
+// left out rather than plotted as zero.
+const monthsReadFrom = readFrom => last12Months().filter(m => m.start > readFrom);
+
+const readClosedPRs = (gh, owner, repo, since) =>
+  readUpdatedSince(gh, `/repos/${owner}/${repo}/pulls`, since, { state: 'closed' });
+
 export async function fetchMonthlyPRActivity(gh, owner, repo) {
   const since = daysAgoISO(365);
-  const prs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
-    params: { state: 'closed', sort: 'updated', direction: 'desc' },
-    max: 500,
-  });
-  const merged = prs.filter(pr => pr.merged_at && pr.merged_at >= since);
-  const months = last12Months();
-  const monthly = months.map(({ label, start, end }) => ({
+  const listing = await readClosedPRs(gh, owner, repo, since);
+  const merged = listing.items.filter(pr => pr.merged_at && pr.merged_at >= since);
+  const monthly = monthsReadFrom(listing.readFrom).map(({ label, start, end }) => ({
     month: label,
     count: merged.filter(pr => pr.merged_at >= start && pr.merged_at < end).length,
   }));
   const mergedPRs = merged.map(pr => ({ created_at: pr.created_at, merged_at: pr.merged_at }));
-  return { monthly, mergedPRs };
+  return { monthly, mergedPRs, listing };
 }
 
 export async function fetchMonthlyIssueActivity(gh, owner, repo) {
   const since = daysAgoISO(365);
-  const [created, closed] = await Promise.all([
-    // Issues disabled answers 410: no issues, not an unreadable list.
-    paginateIssues(gh, owner, repo, {
-      params: { state: 'all', since, sort: 'created', direction: 'desc' },
-      max: 500,
-    }).catch(emptyIfAbsent),
-    paginateIssues(gh, owner, repo, {
-      params: { state: 'closed', since, sort: 'updated', direction: 'desc' },
-      max: 500,
-    }).catch(emptyIfAbsent),
-  ]);
-  const months = last12Months();
-  return months.map(({ label, start, end }) => ({
+  // One listing for both series. The endpoint mixes in pull requests, which
+  // count towards the cap and are dropped afterwards.
+  // Issues disabled answers 410: no issues, not an unreadable list.
+  const { items, readFrom } = await readUpdatedSince(gh, `/repos/${owner}/${repo}/issues`, since, { state: 'all', since })
+    .catch(err => ({ items: emptyIfAbsent(err), readFrom: '' }));
+  const issues = items.filter(i => !i.pull_request);
+  return monthsReadFrom(readFrom).map(({ label, start, end }) => ({
     month: label,
-    opened: created.filter(i => i.created_at >= start && i.created_at < end).length,
-    closed: closed.filter(i => i.closed_at && i.closed_at >= start && i.closed_at < end).length,
+    opened: issues.filter(i => i.created_at >= start && i.created_at < end).length,
+    closed: issues.filter(i => i.closed_at && i.closed_at >= start && i.closed_at < end).length,
   }));
 }
 
-export async function fetchPRAuthors(gh, owner, repo) {
+// Merged PRs per author over 90 days. `capped` means the listing stopped short
+// of the window, so every count is a lower bound. `listing` lets a caller that
+// has already read the closed PRs further back pass them in.
+export async function fetchPRAuthors(gh, owner, repo, listing) {
   const since = daysAgoISO(90);
-  const prs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
-    params: { state: 'closed', sort: 'updated', direction: 'desc' },
-    max: 200,
-  });
-  const merged = prs.filter(pr => pr.merged_at && pr.merged_at >= since);
+  const { items, readFrom } = listing ?? await readClosedPRs(gh, owner, repo, since);
   const counts = {};
-  const firstTimers = new Set();
-  for (const pr of merged) {
+  for (const pr of items) {
+    if (!pr.merged_at || pr.merged_at < since) continue;
     const author = pr.user?.login || 'unknown';
     counts[author] = (counts[author] || 0) + 1;
-    if (pr.author_association === 'FIRST_TIME_CONTRIBUTOR') {
-      firstTimers.add(author);
-    }
   }
-  return Object.entries(counts)
-    .map(([author, count]) => ({ author, count, firstTime: firstTimers.has(author) }))
+  const authors = Object.entries(counts)
+    .map(([author, count]) => ({ author, count }))
     .sort((a, b) => b.count - a.count);
+  return { authors, capped: readFrom > since };
 }
 
 /**
@@ -208,22 +220,18 @@ function buildCycleTimeCard(cycleTime) {
 export function computeContributorStats(prAuthors, stargazers) {
   const humans = prAuthors.filter(a => !isBotAuthor(a.author));
   const total = humans.length;
-  const firstTimers = humans.filter(a => a.firstTime);
   const ratio = stargazers > 0 ? (total / stargazers) * 100 : 0;
-  return { total, firstTimers, ratio: Math.round(ratio * 10) / 10 };
+  return { total, ratio: Math.round(ratio * 10) / 10 };
 }
 
-function buildContributorCard(prAuthors, stargazers) {
+function buildContributorCard(prAuthors, stargazers, capped) {
   const stats = computeContributorStats(prAuthors, stargazers);
-  const authorList = stats.firstTimers.length > 0
-    ? stats.firstTimers.map(a => `<span class="badge badge-active" style="font-size:0.75rem;margin:2px">${escHtml(a.author)} <span style="background:var(--color-success);color:var(--surface);border-radius:4px;padding:0 4px;font-size:0.65rem;margin-left:2px">new</span></span>`).join(' ')
-    : '<span class="muted">none in this period</span>';
+  const plus = capped ? '+' : '';
   const ratioColor = colorByThreshold(stats.ratio, CONTRIBUTOR_RATIO_RANGES);
   return `<h2>Contributors</h2>
 <div class="grid">
-  <div class="card"><h3>Unique Contributors (90d)</h3><div class="stat">${stats.total}</div><div class="stat-label">${prAuthors.filter(a => isBotAuthor(a.author)).length} bots excluded</div></div>
-  <div class="card"><h3>First-Time Contributors</h3><div class="stat">${stats.firstTimers.length}</div><div class="stat-label">${authorList}</div></div>
-  <div class="card"><h3>Contributor Confidence</h3><div class="stat" style="color:${ratioColor}">${stats.ratio}%</div><div class="stat-label">unique contributors / stargazers</div></div>
+  <div class="card"><h3>Unique Contributors (90d)</h3><div class="stat">${stats.total}${plus}</div><div class="stat-label">${prAuthors.filter(a => isBotAuthor(a.author)).length}${plus} bots excluded</div></div>
+  <div class="card"><h3>Contributor Confidence</h3><div class="stat" style="color:${ratioColor}">${stats.ratio}%${plus}</div><div class="stat-label">unique contributors / stargazers</div></div>
 </div>`;
 }
 
@@ -260,22 +268,32 @@ function buildVelocityAlert(imbalance) {
 
 // --- Action items ---
 
+// A label saying the PR is blocked, held, or waiting on someone other than the
+// owner. 'awaiting review' and 'awaiting merge' wait on the owner, so a bare
+// 'awaiting' is not enough to hide a PR.
+const WAITING_LABEL = /(?<![a-z])blocked|on[ _-]?hold|do[ _-]?not[ _-]?merge|(?:await(?:ing)?|waiting)[ _:-]*(?:(?:on|for)[ _:-]+)?(?:user|author|reporter|contributor|upstream|feedback|response|reply|changes)/i;
+
 export function buildActionItems(snapshot, openPRs) {
   const items = [];
   const repo = snapshot.repository;
   const now = Date.now();
 
-  // 1. Merge-ready PRs: not draft, not bot, no review requested (implies approved or no blockers).
-  const mergeReady = (openPRs || []).filter(pr =>
+  // A PR with a waiting label is parked: none of the PR lines below names it.
+  const activePRs = (openPRs || []).filter(pr => !pr.labels.some(l => WAITING_LABEL.test(l)));
+
+  // 1. PRs to look at: not draft, not bot, no review request pending. Never "merge": the open-PR listing carries no review decision, no
+  // mergeability and no CI state, so changes requested or a conflict would not
+  // show, and the line says so.
+  const toCheck = activePRs.filter(pr =>
     !pr.draft && !pr.bot && !pr.review_requested && pr.age_days >= 1
   );
-  if (mergeReady.length > 0) {
-    const refs = mergeReady.map(pr => `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`).join(', ');
+  if (toCheck.length > 0) {
+    const refs = toCheck.map(pr => `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`).join(', ');
     items.push({
-      text: `Merge ${refs} — no review blockers`,
+      text: `Check ${refs} — no review request pending; approval, conflicts and CI not read`,
       effort: 'quick win',
-      impact: 'high',
-      priority: 1,
+      impact: 'medium',
+      priority: 3,
     });
   }
 
@@ -319,7 +337,7 @@ export function buildActionItems(snapshot, openPRs) {
   }
 
   // 5. PRs awaiting review for > 7 days.
-  const needsReview = (openPRs || []).filter(pr =>
+  const needsReview = activePRs.filter(pr =>
     pr.review_requested && !pr.draft && !pr.bot && pr.age_days > 7
   );
   if (needsReview.length > 0) {
@@ -363,7 +381,7 @@ export function buildActionItems(snapshot, openPRs) {
   }
 
   // 8. PRs needing author rework (draft PRs that are not bot).
-  const needsRework = (openPRs || []).filter(pr => pr.draft && !pr.bot);
+  const needsRework = activePRs.filter(pr => pr.draft && !pr.bot);
   if (needsRework.length > 0) {
     const refs = needsRework.map(pr =>
       `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`
@@ -687,6 +705,9 @@ export function generateRepoReport(snapshot, prActivity, issueActivity, prAuthor
   });
 
   const now = new Date().toISOString().split('T')[0];
+  // A capped read is a lower bound, never a total.
+  const mergedPlus = s.merged_capped ? '+' : '';
+  const samplePlus = s.open_issues_sample_capped ? '+' : '';
 
   // Build trends chart section if we have 2+ weeks of data.
   const hasTrends = trends && trends.weeks && trends.weeks.length >= 2;
@@ -743,9 +764,9 @@ new Chart(document.getElementById('trendsChart'),{type:'line',data:{labels:[${tr
   const body = `<h1><a href="https://github.com/${snapshot.repository}" class="repo-link">${snapshot.repository} <svg height="24" width="24" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></h1>
 <div class="subtitle">${fmt(snapshot.meta?.stars)} stars · ${fmt(snapshot.meta?.forks)} forks · ${fmt(snapshot.meta?.watchers)} watchers — ${now} — <a href="index.html">portfolio</a> — <a href="digest.html">digest</a>${liveSite ? ` — ${liveSite}` : ''}</div>
 <div class="grid">
-  <div class="card"><h3>Open Issues</h3><div class="stat">${numOr(s.open_issues, '—')}</div><div class="stat-label">${numOr(s.blocked_issues)} blocked, ${numOr(s.awaiting_feedback)} awaiting feedback</div></div>
-  <div class="card"><h3>PRs Merged (90d)</h3><div class="stat">${numOr(s.recently_merged_prs)}</div><div class="stat-label">${numOr(s.human_prs)} human, ${numOr(s.bot_prs)} bot</div></div>
-  <div class="card"><h3>Releases</h3><div class="stat">${numOr(s.releases)}</div><div class="stat-label">Latest: ${escHtml(String(s.latest_release ?? 'none'))}</div></div>
+  <div class="card"><h3>Open Issues</h3><div class="stat">${numOr(s.open_issues, '—')}</div><div class="stat-label">${numOr(s.blocked_issues)}${samplePlus} blocked, ${numOr(s.awaiting_feedback)}${samplePlus} awaiting feedback</div></div>
+  <div class="card"><h3>PRs Merged (90d)</h3><div class="stat">${numOr(s.recently_merged_prs)}${mergedPlus}</div><div class="stat-label">${numOr(s.human_prs)}${mergedPlus} human, ${numOr(s.bot_prs)}${mergedPlus} bot</div></div>
+  <div class="card"><h3>Releases</h3><div class="stat">${numOr(s.releases)}${s.releases_capped ? '+' : ''}</div><div class="stat-label">Latest: ${escHtml(String(s.latest_release ?? 'none'))}</div></div>
 </div>
 ${buildActionabilitySection(snapshot, openPRs)}
 ${buildHealthTierSection(snapshot, config, healthData)}
@@ -762,7 +783,7 @@ ${buildCycleTimeCard(cycleTime)}
 ${buildCalendarHeatmap(weeklyCommits)}
 </details>
 <details><summary>Community</summary>
-${buildContributorCard(prAuthors, snapshot.meta?.stars || 0)}
+${buildContributorCard(prAuthors, snapshot.meta?.stars || 0, s.merged_capped)}
 </details>`;
   const charts = `new Chart(document.getElementById('prChart'),{type:'bar',data:{labels:[${prMonths}],datasets:[{label:'Merged PRs',data:[${prCounts}],backgroundColor:__C.heather+'b3',borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{}},x:{grid:{display:false}}}}});
 new Chart(document.getElementById('issueChart'),{type:'line',data:{labels:[${issueMonths}],datasets:[{label:'Opened',data:[${issueOpened}],borderColor:__C.danger,backgroundColor:__C.danger+'1a',fill:true,tension:0.3,pointRadius:4},{label:'Closed',data:[${issueClosed}],borderColor:__C.success,backgroundColor:__C.success+'1a',fill:true,tension:0.3,pointRadius:4}]},options:{responsive:true,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,grid:{}},x:{grid:{display:false}}}}});

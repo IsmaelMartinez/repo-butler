@@ -18,7 +18,7 @@ export interface RequestOptions {
 
 export interface GitHubClient {
   request<T = any>(path: string, options?: RequestOptions): Promise<T>;
-  paginate<T = any>(path: string, options?: { params?: RequestOptions['params']; max?: number }): Promise<T[]>;
+  paginate<T = any>(path: string, options?: { params?: RequestOptions['params']; max?: number; until?: (page: T[]) => boolean }): Promise<T[]>;
   getFileContent(owner: string, repo: string, filePath: string, options?: { ref?: string }): Promise<string | null>;
   listDir(owner: string, repo: string, dirPath: string, options?: { ref?: string }): Promise<string[]>;
   [method: string]: unknown;
@@ -122,6 +122,8 @@ export interface PortfolioReportInput {
   depInventory?: DependencyInventory | null;
   config?: object | null;
   governanceFindings?: object[] | null;
+  /** Repos governance could not read; any entry withholds the all-clear. */
+  governanceUnread?: string[];
   priorPortfolio?: object | null;
   priorAutofixNotDrivenCount?: number | null;
 }

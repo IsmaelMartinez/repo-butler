@@ -552,6 +552,7 @@ describe('fetchPortfolioDetails incremental cache', () => {
       open_issues: 2,
       open_bugs: 1,
       open_prs: 4,
+      openPRsCapped: false,
       sbom: { count: 0, packages: [] },
       released_at: '2026-02-01T00:00:00Z',
       hasIssueTemplate: true,
@@ -1396,5 +1397,28 @@ describe('report-portfolio-data module boundary', () => {
     assert.ok(seen.has('src/report-portfolio-data.js'), 'the walk reaches the data module, so it is following imports');
     assert.ok(!seen.has('src/report-styles.js'), 'report-styles.js is reachable from governance.js');
     assert.ok(!seen.has('src/report-portfolio.js'), 'report-portfolio.js is reachable from governance.js');
+  });
+});
+
+describe('portfolio open PR count', () => {
+  const read = async (count) => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const gh = {
+      request: async () => ({}),
+      paginate: async (path, { params, max }) => (path.endsWith('/pulls') && params.state === 'open'
+        ? Array.from({ length: count }, () => ({})).slice(0, max)
+        : []),
+      getFileContent: async () => null,
+    };
+    const repos = [{ name: 'widget', pushed_at: new Date().toISOString(), archived: false, fork: false }];
+    const details = await fetchPortfolioDetails(gh, 'acme', repos, { libyear: false });
+    return details.widget;
+  };
+
+  it('counts past the first hundred open pull requests, and marks a count that hit its cap', async () => {
+    const counted = await read(150);
+    assert.deepEqual([counted.open_prs, counted.openPRsCapped], [150, false]);
+    const capped = await read(700);
+    assert.deepEqual([capped.open_prs, capped.openPRsCapped], [500, true]);
   });
 });

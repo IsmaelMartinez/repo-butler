@@ -63,13 +63,14 @@ export function withTrustedNumbers(value, depth = 0) {
 }
 
 // The fields of a cached `details` entry, by type. This is the list
-// fetchFreshDetails returns (report-portfolio-data.js) plus `contributors`,
-// which REPORT adds before caching. A key that is not listed is not copied: add
+// fetchFreshDetails returns (report-portfolio-data.js) plus `contributors` and
+// `contributorsCapped`, which REPORT adds before caching. A key that is not listed is not copied: add
 // it here in the change that starts caching it.
 const DETAIL_NUMBERS = ['commits', 'ci', 'communityHealth', 'ciPassRate', 'open_issues', 'open_bugs', 'open_prs', 'contributors'];
 const DETAIL_FLAGS = [
   'hasIssueTemplate', 'hasAutoMergeWorkflow', 'hasReleaseWorkflow', 'hasOsvScanner', 'allowAutoMerge',
   'hasCodeowners', 'hasSecurityPolicy', 'hasCopilotReview', 'requiresStatusChecks',
+  'contributorsCapped', 'openPRsCapped',
 ];
 const DETAIL_STRINGS = ['license', 'released_at'];
 const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 'traffic', 'libyear'];
@@ -139,6 +140,9 @@ export function trustedChartData(cd) {
       author: String(a.author ?? ''),
       count: Math.min(Math.max(0, Math.trunc(finiteOr(a.count, 0))), MAX_AUTHOR_COUNT),
     })),
+    prAuthorsCapped: cd.prAuthorsCapped === true,
+    releasesCapped: cd.releasesCapped === true,
+    openIssuesCapped: cd.openIssuesCapped === true,
     contributors: finiteOr(cd.contributors, 0),
   };
 }

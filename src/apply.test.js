@@ -128,8 +128,8 @@ describe('generateTemplate', () => {
     const result = generateTemplate('code-scanning', 'JavaScript');
     assert.equal(result.path, '.github/workflows/codeql-analysis.yml');
     assert.ok(result.content.includes('languages: javascript-typescript'));
-    assert.ok(result.content.includes('github/codeql-action/init@v3'));
-    assert.ok(result.content.includes('github/codeql-action/analyze@v3'));
+    assert.match(result.content, /github\/codeql-action\/init@[0-9a-f]{40} # v4\./);
+    assert.match(result.content, /github\/codeql-action\/analyze@[0-9a-f]{40} # v4\./);
   });
 
   it('generates code-scanning template for Go ecosystem', () => {
@@ -229,7 +229,7 @@ describe('generateTemplate', () => {
   it('generates a dependabot-auto-merge workflow (ecosystem-agnostic, explicit --squash)', () => {
     const result = generateTemplate('dependabot-auto-merge', 'JavaScript');
     assert.equal(result.path, '.github/workflows/dependabot-auto-merge.yml');
-    assert.ok(result.content.includes('dependabot/fetch-metadata@v3'));
+    assert.match(result.content, /dependabot\/fetch-metadata@[0-9a-f]{40} # v3\./);
     assert.ok(result.content.includes("version-update:semver-major"));
     // gh pr merge --auto needs an explicit method: it errors ("you must specify a
     // merge method") on repos with more than one merge method enabled (the default).
@@ -1637,6 +1637,62 @@ describe('applyCopilotReviewRulesets', () => {
     assert.notEqual(result.summary.unreadable, 0, 'must not look like a healthy no-op');
   });
 
+  it('caps the writes after the live read, so enabled repos do not hold the cap', async () => {
+    const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['on1', 'on2', 'off1', 'off2'] }];
+    const posts = [];
+    const gh = {
+      paginate: async (path) => (path.includes('/on') && path.endsWith('/rulesets') ? [{ id: 9, enforcement: 'active' }] : []),
+      request: async (path, opts) => {
+        if (opts?.method === 'POST') posts.push(path);
+        if (path.match(/\/rulesets\/\d+$/)) return { id: 9, rules: [{ type: 'copilot_code_review' }] };
+        return {};
+      },
+    };
+    await applyCopilotReviewRulesets(gh, 'owner', findings, baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(posts, ['/repos/owner/off1/rulesets']);
+  });
+
+  it('dry-run names the repos a live run writes to, past enabled ones', async () => {
+    const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['on1', 'off1', 'off2'] }];
+    const gh = {
+      paginate: async (path) => (path.includes('/on') ? [{ id: 9, enforcement: 'active' }] : []),
+      request: async (path, opts) => {
+        assert.equal(opts, undefined, 'a dry run must not write');
+        return { id: 9, rules: [{ type: 'copilot_code_review' }] };
+      },
+    };
+    const result = await applyCopilotReviewRulesets(gh, 'owner', findings, baseConfig, { dryRun: true, maxPerRun: 1 });
+    assert.deepEqual(result.targets, ['off1']);
+  });
+
+  it('counts a failed write against the cap', async () => {
+    const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['a', 'b'] }];
+    const gh = { paginate: async () => [], request: async () => { throw new Error('403'); } };
+    const result = await applyCopilotReviewRulesets(gh, 'owner', findings, baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(result.summary, { created: 0, skipped: 0, errors: 1, unreadable: 0 });
+  });
+
+  it('does not let an unreadable repo spend a slot of the cap', async () => {
+    const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['bad', 'off1'] }];
+    const gh = {
+      paginate: async (path) => { if (path.includes('/bad/')) throw new Error('403'); return []; },
+      request: async () => ({}),
+    };
+    const result = await applyCopilotReviewRulesets(gh, 'owner', findings, baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(result.summary, { created: 1, skipped: 1, errors: 0, unreadable: 1 });
+  });
+
+  it('bounds the live reads when nothing needs a write', async () => {
+    const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: Array.from({ length: 101 }, (_, i) => `repo-${i}`) }];
+    let reads = 0;
+    const gh = {
+      paginate: async () => { reads++; return [{ id: 9, enforcement: 'active' }]; },
+      request: async () => ({ id: 9, rules: [{ type: 'copilot_code_review' }] }),
+    };
+    await applyCopilotReviewRulesets(gh, 'owner', findings, baseConfig, { dryRun: false });
+    assert.equal(reads, 100);
+  });
+
   it('isolates a per-repo write error and continues to the next repo', async () => {
     const findings = [{ type: 'standards-gap', tool: 'code-review-bot', nonCompliant: ['repo-a', 'repo-b'] }];
     const gh = {
@@ -1895,6 +1951,57 @@ describe('applyDependabotSecurityUpdates', () => {
     assert.deepEqual(result.summary, { enabled: 0, skipped: 1, errors: 0 });
     assert.equal(result.results[0].reason, 'paused');
     assert.equal(puts.length, 0, 'must not re-enable a paused repo');
+  });
+
+  it('caps the writes after the live read, so enabled repos do not hold the cap', async () => {
+    const findings = ['on1', 'on2', 'off1', 'off2', 'off3'].map(repo => ({ type: 'open-vulnerability', repo, sources: ['dependabot'] }));
+    for (const dryRun of [true, false]) {
+      const reads = [];
+      const gh = {
+        request: async (path, opts) => {
+          if (opts?.method === 'PUT') return null;
+          reads.push(path);
+          return { enabled: path.includes('/on'), paused: false };
+        },
+      };
+      const result = await applyDependabotSecurityUpdates(gh, 'owner', findings, baseConfig, { dryRun, maxPerRun: 2 });
+      const written = result.results.filter(r => r.status === (dryRun ? 'would-enable' : 'enabled')).map(r => r.repo);
+      assert.deepEqual(written, ['off1', 'off2']);
+      assert.equal(reads.length, 4, 'stops reading once the cap is used up');
+    }
+  });
+
+  it('counts a failed write against the cap', async () => {
+    const findings = ['a', 'b'].map(repo => ({ type: 'open-vulnerability', repo, sources: ['dependabot'] }));
+    const gh = {
+      request: async (path, opts) => {
+        if (opts?.method === 'PUT') throw new Error('403');
+        return { enabled: false, paused: false };
+      },
+    };
+    const result = await applyDependabotSecurityUpdates(gh, 'owner', findings, baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(result.summary, { enabled: 0, skipped: 0, errors: 1 });
+  });
+
+  it('does not let an unreadable repo spend a slot of the cap', async () => {
+    const findings = ['bad', 'off1'].map(repo => ({ type: 'open-vulnerability', repo, sources: ['dependabot'] }));
+    const gh = {
+      request: async (path, opts) => {
+        if (opts?.method === 'PUT') return null;
+        if (path.includes('/bad/')) throw new Error('403');
+        return { enabled: false, paused: false };
+      },
+    };
+    const result = await applyDependabotSecurityUpdates(gh, 'owner', findings, baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(result.summary, { enabled: 1, skipped: 1, errors: 0 });
+  });
+
+  it('bounds the live reads when nothing needs a write', async () => {
+    const findings = Array.from({ length: 101 }, (_, i) => ({ type: 'open-vulnerability', repo: `repo-${i}`, sources: ['dependabot'] }));
+    let reads = 0;
+    const gh = { request: async () => { reads++; return { enabled: true, paused: false }; } };
+    await applyDependabotSecurityUpdates(gh, 'owner', findings, baseConfig, { dryRun: false });
+    assert.equal(reads, 100);
   });
 
   it('isolates a per-repo write error and continues to the next repo', async () => {

@@ -14,7 +14,9 @@ export function computeSnapshotHash(snapshot) {
   const summary = snapshot?.summary ?? null;
   const dateBucket = snapshot?._dateBucket ?? '';
   const templateVersion = snapshot?._templateVersion ?? '';
-  const data = JSON.stringify(summary) + dateBucket + templateVersion;
+  // Absent governance adds nothing, so it never matches an empty result.
+  const governance = snapshot?._governance ? JSON.stringify(snapshot._governance) : '';
+  const data = JSON.stringify(summary) + dateBucket + templateVersion + governance;
   return createHash('sha256').update(data).digest('hex');
 }
 

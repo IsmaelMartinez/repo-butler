@@ -155,26 +155,24 @@ gh workflow run "Governance Apply" \
   -f tools="$TOOLS"
 ```
 
-A3. Poll for the dispatched run to register and complete (or move past `queued`/`in_progress`), with a 5-minute ceiling:
+A3. `gh workflow run` prints the URL of the run it created (gh 2.87 or newer), which ends in the run's id. Poll that run until it completes, with a 5-minute ceiling. When the dispatch failed or printed no URL, say so and give the Actions page: never take the newest run in the list for this one, since it can be an older run or somebody else's.
 
 ```bash
-for i in $(seq 1 30); do
-  STATUS=$(gh run list --repo "$OWNER/repo-butler" \
-    --workflow "Governance Apply" \
-    --limit 1 \
-    --json status --jq '.[0].status' 2>/dev/null)
-  if [ -n "$STATUS" ] && [ "$STATUS" != "queued" ] && [ "$STATUS" != "in_progress" ]; then
-    break
-  fi
+RUN=<the id at the end of the URL A2 printed>
+LAST="unreadable"
+END=$((SECONDS + 300))
+while [ $SECONDS -lt $END ]; do
+  # `|| true`: one failed lookup must not end the polling of a run already dispatched.
+  NOW=$(gh run view "$RUN" --repo "$OWNER/repo-butler" --json status,conclusion,url \
+    --jq '[.status, .conclusion, .url] | join(" ")' 2>/dev/null || true)
+  [ -n "$NOW" ] && LAST=$NOW
+  case "$NOW" in completed*) break ;; esac
   sleep 10
 done
-gh run list --repo "$OWNER/repo-butler" \
-  --workflow "Governance Apply" \
-  --limit 1 \
-  --json databaseId,status,conclusion,url
+echo "run $RUN: $LAST"
 ```
 
-A4. Render the closing panel with the run URL, status, and conclusion (or "in progress" if conclusion is null):
+A4. Render the closing panel with the run URL and the status A3 printed, word for word, with the conclusion only when the status is `completed`. When A3 printed `unreadable`, say the run was dispatched but could not be read, and give its URL:
 
 ```
 +================================================================+
@@ -256,13 +254,13 @@ If the overview showed manual findings, list them plainly after the actioned tra
 
 One manual finding has a settings-write remediation the owner may run deliberately, but Reginald never triggers it from this skill. For an `open-vulnerability` finding whose `sources` includes `dependabot`, GitHub can open the fix PRs itself once **automated security updates** are enabled. That is the ADR-012 settings write — manual-dispatch only, off every scheduled/auto path by construction, and dry-run by default. Mention it as an option ("this one can be remediated by enabling Dependabot security updates: dispatch Governance Apply with `tools=dependabot-security dry-run=false`"), but leave the decision — and the dispatch — to the owner. Code-scanning and secret-scanning open-vulnerability findings have no such switch (they need a code change or a secret rotation) and stay purely manual.
 
-Such a finding now carries an `autofixEnabled` field (ADR-012 Phase 3, dependabot-sourced only): `true` means GitHub's automated security fixes are already opening the bump PRs — the remediation is **in flight**, so there is nothing to dispatch; `false` means they are **not driven** and the `dependabot-security` dispatch above is the lever; `null` means the state was unreadable. When it is already `true`, say so and do not offer the enable dispatch. The reversal is `tools=dependabot-security-off dry-run=false` — it issues the ADR-012 `DELETE`, disabling the setting on the same dependabot-sourced targets. Reversal is **partial**: it reverts the *setting only*, never closing any bump PR GitHub already opened, and it leaves vulnerability-alerts on. Like the enable path it is manual-dispatch only, off every scheduled/auto path by construction, and dry-run by default — offer it only if the owner asks to turn autofix back off, and leave the dispatch to them.
+Such a finding now carries an `autofixEnabled` field (ADR-012 Phase 3, dependabot-sourced only): `true` means GitHub's automated security fixes are already opening the bump PRs — the remediation is **in flight**, so there is nothing to dispatch; `false` means they are **not driven** and the `dependabot-security` dispatch above is the lever; `null` means the state was unreadable. When it is already `true`, say so and do not offer the enable dispatch. The reversal is `tools=dependabot-security-off dry-run=false` — it issues the ADR-012 `DELETE`, disabling the setting on dependabot-sourced targets. It does not pick the repos the enable run wrote to: it takes the first `max-apply-per-run` repos listed (default 5), so if the enable run skipped any, raise the cap and check the dry-run list before going live. Reversal is **partial**: it reverts the *setting only*, never closing any bump PR GitHub already opened, and it leaves vulnerability-alerts on. Like the enable path it is manual-dispatch only, off every scheduled/auto path by construction, and dry-run by default — offer it only if the owner asks to turn autofix back off, and leave the dispatch to them.
 
 ### Work orders and owner moves (ADR-016)
 
 Every finding carries `remediation.station`, read from the factory routing table, and the MCP `get_work_orders` tool groups the findings by cause. When listing this tray, prefer the work orders: one line per order, with its `nextAction`, rather than one line per finding. Several findings with one cause are one decision for the owner.
 
-An `owner-move` finding lists the open issues and PRs whose next move is the owner's, by number, reason and days waiting, plus `authorStale` PRs that wait on their author. While its `soak` is `true` (the default, until `owner-move: dispatch: true` in `.github/roadmap.yml`), list it and stop: the soak exists so the owner can compare a week of it against a manual sweep before anything is dispatched. When `soak` is `false` and the station is `worker-skill`, offer to run the skill named in `remediation.worker` on that repo's item numbers, one repo at a time. The worker drafts. Every reply, review, label and nudge is shown to the owner and sent only on their yes for that item; none of them ever graduates. Record each one with `node "$HYGIENE" record owner-move owner-move-reply <repo> <number> <outcome>`.
+An `owner-move` finding lists the open issues and PRs whose next move is the owner's, by number, reason and days waiting, plus `authorStale` PRs that wait on their author. One with `unread: true` could not be read: say so, never that nothing waits. While its `soak` is `true` (the default, until `owner-move: dispatch: true` in `.github/roadmap.yml`), list it and stop: the soak exists so the owner can compare a week of it against a manual sweep before anything is dispatched. When `soak` is `false` and the station is `worker-skill`, offer to run the skill named in `remediation.worker` on that repo's item numbers, one repo at a time. The worker drafts. Every reply, review, label and nudge is shown to the owner and sent only on their yes for that item; none of them ever graduates. Record each one with `node "$HYGIENE" record owner-move owner-move-reply <repo> <number> <outcome>`.
 
 ### Release advice (`release-advice`)
 

@@ -87,6 +87,15 @@ async function findTrackingIssue(gh, owner, repo) {
   return issues.find(i => !i.pull_request && i.title === TRACKING_TITLE) || null;
 }
 
+// A 403 on the tracking issue means the token may not read or write it, which
+// no retry will fix, so it is raised as a warning annotation on the run's summary
+// page. A count only: the summary is as public as the log.
+function warnRefused(refused) {
+  if (refused > 0) {
+    console.log(`::warning::Private watch: GitHub refused (403) tracking-issue delivery on ${refused} private repo(s). Check that the App grants Issues: write and the workflow token requests it.`);
+  }
+}
+
 /**
  * Deliver withheld private-repo findings to each private repo as one tracking
  * issue, rewritten in place.
@@ -120,6 +129,7 @@ export async function notifyPrivateFindings(gh, owner, findings, options = {}) {
     return { ...result, notified: byRepo.size };
   }
 
+  let refused = 0;
   for (const [repo, repoFindings] of byRepo) {
     try {
       const existing = await findTrackingIssue(gh, owner, repo);
@@ -139,14 +149,16 @@ export async function notifyPrivateFindings(gh, owner, findings, options = {}) {
         result.created++;
       }
       result.notified++;
-    } catch {
+    } catch (err) {
       // Deliberately does not log the error text: GitHub error bodies echo the
       // request path, which contains the private repo name, into public logs.
       result.errors++;
+      if (err.status === 403) refused++;
     }
   }
 
   console.log(`Private findings: ${result.notified} private repo(s) notified (${result.created} created, ${result.updated} updated, ${result.errors} errors).`);
+  warnRefused(refused);
   return result;
 }
 
@@ -181,6 +193,7 @@ export async function closeResolvedPrivateIssues(gh, owner, readRepoNames, findi
   }
 
   let closed = 0;
+  let refused = 0;
   for (const repo of clean) {
     try {
       const existing = await findTrackingIssue(gh, owner, repo);
@@ -190,10 +203,12 @@ export async function closeResolvedPrivateIssues(gh, owner, readRepoNames, findi
         body: { state: 'closed' },
       });
       closed++;
-    } catch {
+    } catch (err) {
       // Same reasoning as above — error text can carry the repo name.
+      if (err.status === 403) refused++;
     }
   }
   if (closed > 0) console.log(`Private findings: closed ${closed} resolved tracking issue(s).`);
+  warnRefused(refused);
   return closed;
 }
