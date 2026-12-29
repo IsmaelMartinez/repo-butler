@@ -287,7 +287,8 @@ and it skips any repo already enabled *or paused*. It acts only on the
 
 The reversal shares that fence stack. `disableDependabotSecurityUpdates`
 (`tools=dependabot-security-off`) wraps the per-repo `removeDependabotSecurityUpdates`
-DELETE over the same target selection behind the identical gates — manual-dispatch
+DELETE over the same target selection (capped before any read, so it takes the first repos
+listed) behind the identical gates — manual-dispatch
 only, off the scheduled path by construction, dry-run fail-closed, per-run cap,
 repo-name validation — and is an *explicit* dispatch only, so it never rides a blank
 `tools` run. Reversal is **partial by design**: the DELETE reverts the *setting only*,

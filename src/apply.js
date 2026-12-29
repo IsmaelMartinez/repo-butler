@@ -601,6 +601,11 @@ export async function nudgeStaleDependabotPRs(gh, owner, findings, config, optio
 
 export const COPILOT_RULESET_NAME = 'repo-butler/copilot-code-review';
 
+// The most repos one settings-write run will read live while looking for up to
+// its cap of repos to write. The read comes first and the cap counts writes, so
+// repos that already have the setting cannot hold the cap from those behind them.
+const MAX_SETTINGS_READS = 100;
+
 // The exact ruleset payload — additive, scope-minimised to the default branch,
 // carrying only the copilot_code_review rule. Pure. `~DEFAULT_BRANCH` is a
 // GitHub-defined token (not a literal branch name) that targets each repo's own
@@ -618,7 +623,7 @@ export function buildCopilotReviewRuleset() {
 }
 
 // From code-review-bot standards-gap findings, collect the non-compliant repos,
-// validate names (gate 5), dedup, and cap (gate 4). Pure function.
+// validate names (gate 5), dedup, and cap. Pure function.
 export function selectCopilotReviewTargets(findings, maxPerRun = 5) {
   const cap = positiveCap(maxPerRun);
   const repos = [];
@@ -653,22 +658,20 @@ export async function applyCopilotReviewRulesets(gh, owner, findings, config, op
     return { status: 'skipped-unscheduled', targets: [] };
   }
 
-  // Gate 5 (repo-name validation) + gate 4 (per-run cap).
-  const targets = selectCopilotReviewTargets(findings, maxPerRun);
+  // Gate 5 (repo-name validation). Gate 4 (per-run cap) counts the writes below.
+  const candidates = selectCopilotReviewTargets(findings, MAX_SETTINGS_READS);
+  const cap = positiveCap(maxPerRun);
   const ruleset = buildCopilotReviewRuleset();
 
-  // Gate 2: dry-run fail-closed — only literal false acts. Preview the exact payload
-  // (the audit/"see it before it lands" record that stands in for a PR diff).
-  if (dryRun !== false) {
-    console.log(`copilot-review [DRY RUN]: would create the "${COPILOT_RULESET_NAME}" ruleset on ${targets.length} repo(s)`);
-    for (const repo of targets) console.log(`  - ${owner}/${repo}`);
-    console.log(`  payload: ${JSON.stringify(ruleset)}`);
-    return { status: 'dry-run', targets, ruleset };
-  }
+  const live = dryRun === false; // Gate 2: dry-run fail-closed — only literal false writes.
 
   // Sequential canary, one repo at a time — a new write type, so no parallel fan-out.
+  // The live read runs in BOTH dry-run and live, so the preview names the repos a
+  // live run would write to.
   const results = [];
-  for (const repo of targets) {
+  let writes = 0; // in a dry run, the repos a live run would write to
+  for (const repo of candidates) {
+    if (writes >= cap) break;
     try {
       // Idempotency guard, LIVE at apply time (not the stale OBSERVE snapshot):
       // skip if an active Copilot-review ruleset already exists, so re-runs and
@@ -688,6 +691,11 @@ export async function applyCopilotReviewRulesets(gh, owner, findings, config, op
       if (existing) {
         console.log(`copilot-review: ${owner}/${repo} already has Copilot review, skipping`);
         results.push({ repo, status: 'skipped', reason: 'already enabled' });
+        continue;
+      }
+      writes++; // a failed write still spends its slot
+      if (!live) {
+        results.push({ repo, status: 'would-create' });
         continue;
       }
       await gh.request(`/repos/${owner}/${repo}/rulesets`, { method: 'POST', body: ruleset });
@@ -710,10 +718,20 @@ export async function applyCopilotReviewRulesets(gh, owner, findings, config, op
   // already enabled, and the operator reads success while the standard is
   // never applied and is re-skipped every week.
   const unreadable = results.filter(r => r.reason === 'ruleset state unreadable').length;
-  console.log(`copilot-review: done — ${created} created, ${skipped} skipped (${unreadable} unreadable), ${errors} errors`);
   if (unreadable > 0) {
     console.warn(`copilot-review: ${unreadable} repo(s) skipped because their ruleset state could not be read — this run wrote nothing for them and will repeat until the token can read /rulesets.`);
   }
+
+  // Preview the exact payload: the audit record that stands in for a PR diff.
+  if (!live) {
+    const targets = results.filter(r => r.status === 'would-create').map(r => r.repo);
+    console.log(`copilot-review [DRY RUN]: would create the "${COPILOT_RULESET_NAME}" ruleset on ${targets.length} repo(s), skipping ${skipped} (${unreadable} unreadable)`);
+    for (const repo of targets) console.log(`  - ${owner}/${repo}`);
+    console.log(`  payload: ${JSON.stringify(ruleset)}`);
+    return { status: 'dry-run', targets, ruleset, results, summary: { created, skipped, errors, unreadable, wouldCreate: targets.length } };
+  }
+
+  console.log(`copilot-review: done — ${created} created, ${skipped} skipped (${unreadable} unreadable), ${errors} errors`);
   return { status: 'completed', results, summary: { created, skipped, errors, unreadable } };
 }
 
@@ -773,7 +791,7 @@ export async function removeCopilotReviewRuleset(gh, owner, repo) {
 // Acts on the `dependabot`-sourced `open-vulnerability` findings only.
 
 // From open-vulnerability findings whose `sources` includes 'dependabot', collect
-// the repos, validate names (gate 5), dedup, and cap (gate 4). Pure function.
+// the repos, validate names (gate 5), dedup, and cap. Pure function.
 // Code-scanning / secret-scanning sources are excluded — enabling Dependabot
 // security updates cannot fix those (they need a code change or a secret rotation),
 // so only dependabot-sourced findings are actionable here.
@@ -809,8 +827,9 @@ export async function applyDependabotSecurityUpdates(gh, owner, findings, config
     return { status: 'skipped-unscheduled', targets: [] };
   }
 
-  // Gate 5 (repo-name validation) + gate 4 (per-run cap).
-  const targets = selectDependabotSecurityTargets(findings, maxPerRun);
+  // Gate 5 (repo-name validation). Gate 4 (per-run cap) counts the writes below.
+  const candidates = selectDependabotSecurityTargets(findings, MAX_SETTINGS_READS);
+  const cap = positiveCap(maxPerRun);
   const live = dryRun === false; // Gate 2: dry-run fail-closed — only literal false writes.
 
   // Snapshot annotation (ADR-012 Phase 3): the finding now carries autofixEnabled,
@@ -831,7 +850,9 @@ export async function applyDependabotSecurityUpdates(gh, owner, findings, config
   // that would actually be enabled and reports which are skipped. Reads are inert — a
   // dry-run performs GETs but never a PUT.
   const results = [];
-  for (const repo of targets) {
+  let writes = 0; // in a dry run, the repos a live run would write to
+  for (const repo of candidates) {
+    if (writes >= cap) break;
     try {
       // Idempotency + human-intent guard, LIVE at apply time (not the stale OBSERVE
       // snapshot): skip if the feature is already enabled OR paused. Skipping on
@@ -860,6 +881,7 @@ export async function applyDependabotSecurityUpdates(gh, owner, findings, config
         results.push({ repo, status: 'skipped', reason: state.paused ? 'paused' : 'already enabled', ...(snapshotStale ? { snapshotStale: true } : {}) });
         continue;
       }
+      writes++; // a failed write still spends its slot
       if (!live) {
         results.push({ repo, status: 'would-enable', ...(snapshotStale ? { snapshotStale: true } : {}) });
         continue;
@@ -920,6 +942,8 @@ export async function removeDependabotSecurityUpdates(gh, owner, repo) {
 // Dependabot automated security fixes across the same dependabot-sourced
 // open-vulnerability targets the enable path acts on, behind the SAME fences —
 // so `tools=dependabot-security-off` is the mirror of `tools=dependabot-security`.
+// One difference: it reads no state, so its cap takes the first repos listed. The
+// enable path can write past those, and undoing that needs a higher cap.
 // It rides the identical gate stack (ADR-012):
 //   • apply_enabled master switch (Gate 3),
 //   • dry-run fail-closed — only literal `false` performs the DELETE (Gate 2),
@@ -950,7 +974,7 @@ export async function disableDependabotSecurityUpdates(gh, owner, findings, conf
   }
 
   // Gate 5 (repo-name validation) + gate 4 (per-run cap) — same target selection
-  // as the enable path.
+  // as the enable path, capped before any read.
   const targets = selectDependabotSecurityTargets(findings, maxPerRun);
   const live = dryRun === false; // Gate 2: dry-run fail-closed — only literal false writes.
 
