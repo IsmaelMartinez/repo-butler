@@ -173,11 +173,13 @@ export async function report(context) {
           let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors;
 
           if (isCached) {
-            // Use cached chart data — no API calls needed.
+            // Use cached chart data, bar the reads below.
             const cd = repoCache.repos[r.name].chartData;
             prActivity = cd.prActivity || [];
             issueActivity = cd.issueActivity || [];
-            openPRs = cd.openPRs || [];
+            // The open PRs are read again: a label, draft or review change moves
+            // neither cache key (#558). An unreadable read keeps the last listing.
+            openPRs = await fetchOpenPRs(gh, owner, r.name).catch(() => cd.openPRs || []);
             weeklyCommits = cd.weeklyCommits || [];
             cycleTime = cd.cycleTime || null;
             releases = cd.releases || [];
@@ -329,8 +331,8 @@ export async function report(context) {
       // One repo's bad page is that repo's problem; EVERY fresh repo failing is
       // an outage (a revoked scope, an API incident), and publishing a
       // portfolio of light cards over the live dashboard would hide it. Fail
-      // the phase as before. Cached repos make no API calls here, so only the
-      // fresh ones are evidence either way.
+      // the phase as before. No failed read degrades a cached repo here, so
+      // only the fresh ones are evidence either way.
       if (degradedCount === freshCount) {
         throw Object.assign(
           new Error(`REPORT: chart data unreadable for all ${freshCount} fresh repo(s) — failing the phase rather than publishing degraded cards`),

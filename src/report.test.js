@@ -137,6 +137,27 @@ describe('report — unreadable chart data (#501)', () => {
     assert.match(await readFile(join(outDir, 'repo-a.html'), 'utf8'), /<h3>Open Issues<\/h3><div class="stat">7<\/div>/);
   });
 
+  // #558: a label change moves neither repo-cache key.
+  it('reads the open PRs again on a cache hit, keeping the cached listing when unreadable', async () => {
+    const { REPO_CACHE_SCHEMA_VERSION } = await import('./report-shared.js');
+    const { context, cacheWrites } = makeContext(['repo-a']);
+    context.repoDetails._cachedRepos = ['repo-a'];
+    const parked = { number: 10, title: 'x', author: 'u', age_days: 3, draft: false, bot: false, labels: [], review_requested: false };
+    const chartData = { openPRs: [parked], openIssueCount: 0 };
+    context.store.readRepoCache = async () => ({ repos: { 'repo-a': { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: context.portfolio.repos[0].pushed_at, open_issues_count: 0, details: { commits: 20 }, chartData } } });
+    const page = () => readFile(join(outDir, 'repo-a.html'), 'utf8');
+
+    serve({ 'repo-a': () => ok([{ number: 10, title: 'x', user: { login: 'u' }, created_at: '2026-01-01T00:00:00Z', labels: [{ name: 'blocked' }] }]) });
+    assert.equal((await run(context)).err, undefined);
+    assert.doesNotMatch(await page(), /no review request pending/, 'the newly blocked PR is not recommended');
+    assert.deepEqual(cacheWrites.at(-1).repos['repo-a'].chartData.openPRs[0].labels, ['blocked'], 'and the answer is cached');
+
+    serve({ 'repo-a': () => fail(500) });
+    assert.equal((await run(context)).err, undefined);
+    assert.match(await page(), /no review request pending/, 'the cached listing still renders');
+    assert.equal(cacheWrites.at(-1).repos['repo-a'].chartData.openPRs.length, 1, 'and is not replaced by an empty one');
+  });
+
   it('degrades only the unreadable repo: light card written, portfolio still written, only the good repo cached', async () => {
     serve({ 'repo-a': () => ok({ message: 'ZZBODYZZ' }) });
     const { context, cacheWrites } = makeContext(['repo-a', 'repo-b']);
