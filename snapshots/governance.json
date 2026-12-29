@@ -9,7 +9,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 16,
+        "ageDays": 17,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       },
@@ -19,7 +19,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 16,
+        "ageDays": 17,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       },
@@ -29,7 +29,7 @@
         "ecosystem": "npm",
         "manifestPath": "docs-site/package-lock.json",
         "severity": "medium",
-        "ageDays": 16,
+        "ageDays": 17,
         "classification": "disjoint-ranges",
         "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
       }
@@ -39,7 +39,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Unblock 3 stalled Dependabot alert(s) in teams-for-linux",
-      "rationale": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 16 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+      "rationale": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 17 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
       "acceptanceCriteria": [
         "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
       ],
@@ -53,18 +53,18 @@
     "number": 3418,
     "version": "2.38.0",
     "verdict": "wait",
-    "reason": "4 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5).",
+    "reason": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5).",
     "goodMomentInDays": 1,
     "daysSinceRelease": 4,
     "gapDays": 5,
     "gapSource": "history",
-    "features": 4,
-    "fixes": 3,
+    "features": 6,
+    "fixes": 7,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "e1f9c0e3794bffb3ca4c51f381d031920b948f67",
+    "headSha": "718b8984c0ea19a3728b4aa15285de04ed5fe338",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
@@ -79,7 +79,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.38.0: wait",
-      "rationale": "4 features and 3 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3418"
       ],
