@@ -114,17 +114,20 @@ function deepFreeze(obj) {
 // So any presence closes BOTH lanes (apply refused, PROPOSE dry-run) until the
 // file is migrated, and doing it here logs one line rather than one per gate.
 function parseConfig(raw, warn) {
-  let orphan;
-  const parsed = parseSimpleYaml(raw, (line) => { orphan ??= line; });
+  let unplaced;
+  const parsed = parseSimpleYaml(raw, (line) => { unplaced ??= line; });
   const merged = deepMerge(DEFAULTS, parsed);
   if (parsed.limits && typeof parsed.limits === 'object' && Object.hasOwn(parsed.limits, 'require_approval')) {
     warn?.('config: limits.require_approval was renamed to apply_enabled / propose_live (#423) — refusing apply and holding PROPOSE in dry-run until the config is migrated');
     merged.limits = { ...merged.limits, apply_enabled: false, propose_live: false };
   }
-  // A dropped line may have been either switch, so both lanes close here too.
-  if (orphan) {
-    warn?.(`config: line ${orphan} is indented under no section and was not read — refusing apply and holding PROPOSE in dry-run until it is fixed`);
-    merged.limits = { ...merged.limits, apply_enabled: false, propose_live: false };
+  // An unread line may have been either switch, so both lanes close here too.
+  // So does a `limits` that is not a map: the switches are somewhere inside it.
+  const flat = typeof merged.limits !== 'object';
+  if (unplaced || flat) {
+    const what = unplaced ? `line ${unplaced} could not be placed and was not read` : 'limits is not a map';
+    warn?.(`config: ${what} — refusing apply and holding PROPOSE in dry-run until it is fixed`);
+    merged.limits = { ...(flat ? DEFAULTS.limits : merged.limits), apply_enabled: false, propose_live: false };
   }
   return merged;
 }
@@ -173,12 +176,14 @@ const MAX_BLOCK_SCALAR_CHARS = 2000;
 
 // Minimal YAML parser — handles scalar keys, nested maps and block scalars.
 // Avoids adding a dependency for a config file that's mostly flat.
-function parseSimpleYaml(text, onOrphan) {
+// Anything it cannot place with certainty is reported to `onUnplaced` by line
+// number and not read.
+function parseSimpleYaml(text, onUnplaced) {
   const result = {};
   // Keys written with no value that are still open, outermost first. Each takes
-  // the deeper-indented keys that follow it.
+  // the deeper-indented keys that follow it, all at the indent of the first one.
   const open = [];
-  const lines = text.split('\n');
+  const lines = text.replace(/^\uFEFF/, '').split('\n');
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -188,7 +193,12 @@ function parseSimpleYaml(text, onOrphan) {
     if (!trimmed || trimmed.startsWith('#')) continue;
 
     const match = trimmed.match(/^(\w[\w.-]*):(.*)/);
-    if (!match) continue;
+    if (!match) {
+      // Lists, quoted keys, flow syntax and continuation lines all land here.
+      // Only the marker opening a document carries nothing to lose.
+      if (!(/^---(\s+#|$)/.test(trimmed) && Object.keys(result).length === 0)) onUnplaced(i + 1);
+      continue;
+    }
 
     while (open.length && open.at(-1).indent >= indent) open.pop();
     let parent = indent === 0 ? result : null;
@@ -197,15 +207,17 @@ function parseSimpleYaml(text, onOrphan) {
       // A nested key with no value reads as '' until a child makes it a map.
       if (typeof section.parent[section.key] !== 'object') section.parent[section.key] = {};
       parent = section.parent[section.key];
-    }
-    if (!parent) {
-      onOrphan(i + 1);
-      continue;
+      section.childIndent ??= indent;
     }
 
     let [, key, rest] = match;
-    // A forbidden key still consumes its body and children, into a throwaway.
-    if (FORBIDDEN_KEYS.has(key)) [parent, key] = [{}, 'ignored'];
+    // YAML indents with spaces only, lines up siblings and names each once.
+    const placed = parent && !/[^ ]/.test(line.slice(0, indent))
+      && (!section || indent === section.childIndent) && !Object.hasOwn(parent, key);
+    if (!placed) onUnplaced(i + 1);
+    // An unplaced or forbidden key still consumes its body and children, into a
+    // throwaway.
+    if (!placed || FORBIDDEN_KEYS.has(key)) [parent, key] = [{}, 'ignored'];
     const value = stripComment(rest);
 
     // Block scalar (`key: |` or `key: >`). The value is the indented body that

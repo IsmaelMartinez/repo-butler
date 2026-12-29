@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { writeFile, mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -525,27 +525,76 @@ describe('loadConfigSync', () => {
   });
 });
 
-describe('an indented key under no section', () => {
-  const cases = {
-    'a line dedented out of its section': 'limits:\nmax_issues_per_run: 3\n  apply_enabled: false\n  propose_live: false\n',
-    'a wholly indented file': '  limits:\n    apply_enabled: false\n',
+describe('a line the parser cannot place', () => {
+  const off = 'apply_enabled: false';
+  // Every case asks for both lanes open somewhere, or hides a switch.
+  const on = 'limits:\n  apply_enabled: true\n  propose_live: true\n';
+  const unplaced = {
+    'a line dedented out of its section': `limits:\nmax_issues_per_run: 3\n  ${off}\n`,
+    'a wholly indented file': `  limits:\n    ${off}\n`,
+    'a dedent to between two levels': `${on}  labels:\n    proposal: x\n   ${off}\n`,
+    'a sibling shallower than the first child': `limits:\n    max_issues_per_run: 3\n  ${off}\n`,
+    'a key under a scalar': `${on}  max_issues_per_run: 3\n    ${off}\n`,
+    'a key under a top-level scalar': `${on}release_exempt: x\n  ${off}\n`,
+    'a key dedented out of a block scalar': `${on}  note: |\n      text\n   ${off}\n`,
+    'a tab indent': `${on}\t${off}\n`,
+    'a tab after spaces': `${on}  \t${off}\n`,
+    'a list where a map is expected': `${on}  - ${off}\n`,
+    'a list level with its key': `${on}standards:\n- license\n`,
+    'a quoted key': `${on}  "${'apply_enabled'}": false\n`,
+    'a space before the colon': `${on}  apply_enabled : false\n`,
+    'a multi-line flow map': `${on}standards: {\n  }\n`,
+    'a continuation line': `${on}context: one\n  two\n`,
+    'a repeated key': `${on}  ${off}\n  apply_enabled: true\n`,
+    'a repeated section': `limits:\n  ${off}\n${on}`,
+    'a later document marker': `${on}---\n`,
   };
-  for (const [name, yaml] of Object.entries(cases)) {
-    it(`closes both lanes and warns once for ${name}`, async () => {
-      await withTempYaml(yaml, async (path) => {
-        const errors = [];
-        const original = console.error;
-        console.error = (...a) => errors.push(a.join(' '));
-        let config;
-        try { config = await loadConfig(path); } finally { console.error = original; }
-        assert.equal(config.limits.apply_enabled, false);
-        assert.equal(config.limits.propose_live, false);
-        assert.equal(errors.length, 1);
-        assert.match(errors[0], /indented under no section/);
-        assert.equal(loadConfigSync(path).limits.apply_enabled, false);
+  const notAMap = {
+    'a flow map for limits': `limits: {${off}}\n`,
+    'a scalar for limits': 'limits: off\n',
+    'a block scalar for limits': `limits: |\n  ${off}\n`,
+  };
+  const load = async (path) => {
+    const errors = [];
+    const original = console.error;
+    console.error = (...a) => errors.push(a.join(' '));
+    try { return { config: await loadConfig(path), errors }; } finally { console.error = original; }
+  };
+  for (const [cases, warning] of [[unplaced, /line \d+ could not be placed/], [notAMap, /limits is not a map/]]) {
+    for (const [name, yaml] of Object.entries(cases)) {
+      it(`closes both lanes and warns once for ${name}`, async () => {
+        await withTempYaml(yaml, async (path) => {
+          const { config, errors } = await load(path);
+          assert.equal(config.limits.apply_enabled, false);
+          assert.equal(config.limits.propose_live, false);
+          assert.equal(config.limits.labels.agent, 'agent-generated');
+          assert.equal(errors.length, 1);
+          assert.match(errors[0], warning);
+          assert.equal(loadConfigSync(path).limits.apply_enabled, false);
+          assert.equal(loadConfigSync(path).limits.propose_live, false);
+        });
       });
-    });
+    }
   }
+
+  it('does not read the body of an unplaced block scalar as keys', async () => {
+    const yaml = 'standards:\n    license: universal\n  note: |\n    secret-scanning: universal\n';
+    await withTempYaml(yaml, async (path) => {
+      const { config } = await load(path);
+      assert.deepEqual(config.standards, { license: 'universal' });
+    });
+  });
+
+  it('leaves well-formed files open', async () => {
+    const yaml = '\uFEFF--- # start\r\n# c\r\nlimits:\r\n    propose_live: true\r\n\t# tabbed comment\r\n\t\r\n    labels:\r\n     proposal: x\r\nstandards:\r\n  license: universal\r\n';
+    for (const text of [yaml, await readFile(new URL('../.github/roadmap.yml', import.meta.url), 'utf-8')]) {
+      await withTempYaml(text, async (path) => {
+        const { config, errors } = await load(path);
+        assert.deepEqual(errors, []);
+        assert.equal(config.limits.apply_enabled, true);
+      });
+    }
+  });
 });
 
 // #423 renamed limits.require_approval to apply_enabled / propose_live. A config
