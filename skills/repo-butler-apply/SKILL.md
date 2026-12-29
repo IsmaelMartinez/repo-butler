@@ -148,9 +148,6 @@ A2. On confirmation and matching auth, dispatch the workflow with the comma-sepa
 
 ```bash
 TOOLS="<comma-joined-tools>"  # the distinct tool names from the template-tray findings
-BEFORE=$(gh run list --repo "$OWNER/repo-butler" --workflow "Governance Apply" --event workflow_dispatch \
-  --limit 1 --json databaseId --jq '.[0].databaseId // 0') || exit 1
-echo "newest run before the dispatch: $BEFORE"
 gh workflow run "Governance Apply" \
   --ref main \
   --repo "$OWNER/repo-butler" \
@@ -158,30 +155,19 @@ gh workflow run "Governance Apply" \
   -f tools="$TOOLS"
 ```
 
-A3. Poll for the dispatched run to register and complete, with a 5-minute ceiling. It takes a few seconds to appear, and until then the newest run is an old one, so follow only a run that is not the one A2 printed:
+A3. `gh workflow run` prints the URL of the run it created (gh 2.87 or newer), which ends in the run's id. Poll that run until it completes, with a 5-minute ceiling. When the dispatch failed or printed no URL, say so and give the Actions page: never take the newest run in the list for this one, since it can be an older run or somebody else's.
 
 ```bash
-BEFORE=<the number A2 printed>
-RUN=""
+RUN=<the id at the end of the URL A2 printed>
 for i in $(seq 1 30); do
-  if [ -z "$RUN" ]; then
-    ID=$(gh run list --repo "$OWNER/repo-butler" --workflow "Governance Apply" --event workflow_dispatch \
-      --limit 1 --json databaseId --jq '.[0].databaseId // 0') && [ "$ID" != "$BEFORE" ] && RUN=$ID
-  fi
-  if [ -n "$RUN" ]; then
-    STATUS=$(gh run view "$RUN" --repo "$OWNER/repo-butler" --json status --jq .status 2>/dev/null)
-    [ "$STATUS" = "completed" ] && break
-  fi
+  STATUS=$(gh run view "$RUN" --repo "$OWNER/repo-butler" --json status --jq .status 2>/dev/null)
+  [ "$STATUS" = "completed" ] && break
   sleep 10
 done
-if [ -n "$RUN" ]; then
-  gh run view "$RUN" --repo "$OWNER/repo-butler" --json databaseId,status,conclusion,url
-else
-  echo "the dispatched run has not appeared"
-fi
+gh run view "$RUN" --repo "$OWNER/repo-butler" --json databaseId,status,conclusion,url
 ```
 
-A4. Render the closing panel with the run URL, status, and conclusion (or "in progress" if conclusion is empty). When A3 says the run has not appeared, say that in place of a run number, and give no conclusion:
+A4. Render the closing panel with the run URL, status, and conclusion (or "in progress" if conclusion is empty):
 
 ```
 +================================================================+
