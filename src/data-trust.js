@@ -77,14 +77,14 @@ export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ..
 
 // The inventory iterates `packages` and calls string methods on their fields.
 // Anything that is not a whole SBOM is null (unread, so it is fetched again),
-// never an empty or a partial one. `version` and `purl` are not cached; they
-// read as null so the package keeps its public shape (render-api.d.ts).
+// never an empty or a partial one. `version` and `purl` are never cached, so
+// they read as null whatever the branch holds: the package keeps its public
+// shape (render-api.d.ts), and libyear asks no registry about a cached row.
 function trustedSbom(sbom) {
   if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || sbom.count !== sbom.packages.length) return null;
-  if (!sbom.packages.every(p => isPlainObject(p) && (stringOrNull(p.id) || stringOrNull(p.name)))) return null;
+  if (!sbom.packages.every(p => isPlainObject(p) && stringOrNull(p.id) && stringOrNull(p.name))) return null;
   const packages = sbom.packages.map(p => ({
-    id: stringOrNull(p.id), name: stringOrNull(p.name), version: stringOrNull(p.version),
-    purl: stringOrNull(p.purl), license: stringOrNull(p.license),
+    id: p.id, name: p.name, version: null, purl: null, license: stringOrNull(p.license),
   }));
   return { count: sbom.count, packages };
 }

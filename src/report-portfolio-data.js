@@ -29,6 +29,8 @@ async function fetchSBOM(gh, owner, repo) {
         purl: p.externalRefs?.find(r => r.referenceType === 'purl')?.referenceLocator || null,
         license: parseSBOMLicense(p.licenseConcluded, p.licenseDeclared),
       }));
+    // A row with no name is not a dependency that can be listed or cached.
+    if (deps.some(d => !d.name)) return null;
     return { count: deps.length, packages: deps };
   } catch {
     return null;

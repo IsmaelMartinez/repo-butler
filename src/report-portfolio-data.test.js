@@ -122,6 +122,7 @@ describe('fetchPortfolioDetails incremental cache', () => {
       assert.equal(got.sbom.count, 1);
     }
     assert.equal((await run({ commits: 1 }, {})).sbom, null, 'no package list is unknown, not zero dependencies');
+    assert.equal((await run({ commits: 1 }, { sbom: { packages: [{}] } })).sbom, null, 'a nameless row is not a dependency');
   });
 
   it('scores freshness for a cached repo whose SBOM had to be read again', async () => {

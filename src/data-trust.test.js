@@ -102,14 +102,17 @@ describe('trustedDetails', () => {
 
   it('reads a partial SBOM as unread, never as the packages that survived', () => {
     const row = { id: 'a', name: 'a' };
-    for (const sbom of [{ count: 2, packages: [row] }, { count: 2, packages: [row, 7] }, { count: 1, packages: [{ name: { a: 1 } }] }]) {
+    for (const sbom of [
+      { count: 2, packages: [row] }, { count: 2, packages: [row, 7] }, { count: 1, packages: [{ name: { a: 1 } }] },
+      { count: 1, packages: [{ id: 'a' }] }, { count: 1, packages: [{ name: 'a' }] },
+    ]) {
       assert.equal(trustedDetails({ sbom }).sbom, null);
     }
     assert.deepEqual(trustedDetails({ sbom: { count: 0, packages: [] } }).sbom, { count: 0, packages: [] });
   });
 
-  it('gives a cached package the null version and purl it was not cached with', () => {
-    assert.deepEqual(trustedDetails({ sbom: { count: 1, packages: [{ id: 'a', name: 'a', license: 'MIT', extra: PAYLOAD }] } }).sbom,
+  it('gives a cached package a null version and purl, whatever the branch holds', () => {
+    assert.deepEqual(trustedDetails({ sbom: { count: 1, packages: [{ id: 'a', name: 'a', version: '1.0.0', purl: 'pkg:npm/a@1.0.0', license: 'MIT', extra: PAYLOAD }] } }).sbom,
       { count: 1, packages: [{ id: 'a', name: 'a', version: null, purl: null, license: 'MIT' }] });
   });
 
