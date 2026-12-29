@@ -59,7 +59,7 @@ Available tools:
 
 `get_work_orders` — The governance findings grouped by cause, so one decision appears once, with a priority and a next action for each. Pass `min_priority` to leave out the lesser ones.
 
-`get_track_record` — For each class of action the butler takes or drafts, how the owner judged it, the current streak of unchanged accepts, and whether the class is ready to run unattended.
+`get_track_record` — For each class of action the butler takes or drafts, how the owner judged it, the current streak of unchanged accepts, its graduation mode (`unattended`, `schedule` or `never`), and whether that streak is long enough to graduate. `ready` enables nothing by itself: graduation is always the owner's configuration change, which for a `schedule` class is `apply-schedule`.
 
 ---
 
