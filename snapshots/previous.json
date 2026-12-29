@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T19:14:30.693Z",
+  "timestamp": "2026-12-29T19:16:58.046Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 21,
+    "open_issues_count": 19,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-29T19:13:56Z",
+    "pushed_at": "2026-12-29T19:16:52Z",
     "archived": false
   },
   "issues": {
@@ -353,6 +353,20 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 560,
+        "title": "fix(update): do not consume work the roadmap could not record",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:16:46Z"
+      },
+      {
+        "number": 558,
+        "title": "fix(report): advise a look, not a merge, and withhold the all-clear over governance findings",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:16:40Z"
+      },
       {
         "number": 562,
         "title": "fix(private-watch): close resolved issues where a scanner is switched off",
@@ -1232,9 +1246,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 17,
-    "recently_merged_prs": 88,
+    "recently_merged_prs": 90,
     "bot_prs": 11,
-    "human_prs": 77,
+    "human_prs": 79,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
