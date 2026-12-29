@@ -1,8 +1,8 @@
 {
-  "timestamp": "2026-12-29T23:30:04.057Z",
+  "timestamp": "2026-12-29T23:30:47.628Z",
   "repository": "IsmaelMartinez/repo-butler",
-  "issues_since": "2026-12-29T23:30:04.057Z",
-  "prs_since": "2026-12-29T23:30:04.057Z",
+  "issues_since": "2026-12-29T23:30:47.628Z",
+  "prs_since": "2026-12-29T23:30:47.628Z",
   "known_issue_numbers": [],
   "known_pr_numbers": [
     572,
@@ -36,5 +36,5 @@
     "v1.1.1",
     "v1.1.0"
   ],
-  "last_event_count": 2
+  "last_event_count": 0
 }
