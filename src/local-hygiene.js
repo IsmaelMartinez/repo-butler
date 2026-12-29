@@ -31,11 +31,13 @@ const REGENERABLE_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage']);
 const IGNORED_SHOWN = 3;
 const GIT_ENV = { ...process.env, ...GIT_NONINTERACTIVE_ENV };
 
-// Output on success (possibly ''), null on any failure. Not staleness.runGit:
+// Output on success (possibly ''), null on any failure. `-z` output is kept as
+// it is: trimming would change a first path that starts with a space. Not staleness.runGit:
 // fetch needs a longer timeout than its 5 s default.
 function git(args, cwd, timeout = 10000) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV }).trim();
+    const out = execFileSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV });
+    return args.includes('-z') ? out : out.trim();
   } catch {
     return null;
   }
@@ -205,7 +207,8 @@ function readStatus(worktreePath) {
     dirty: entries.some(e => !e.startsWith('!! ')),
     // The last segment is a file's own name, or empty after a folder's slash.
     ignored: entries.filter(e => e.startsWith('!! ')).map(e => e.slice(3))
-      .filter(p => !p.split('/').slice(0, -1).some(dir => REGENERABLE_DIRS.has(dir)))
+      // A rebuildable folder that is itself a checkout (a `dist` on gh-pages) is not.
+      .filter(p => !p.split('/').slice(0, -1).some(dir => REGENERABLE_DIRS.has(dir)) || existsSync(join(worktreePath, p, '.git')))
       .concat(nestedRepos(worktreePath, tracked.split('\0'))),
   };
 }

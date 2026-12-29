@@ -607,6 +607,15 @@ describe('pruneWorktree', () => {
     assert.ok(existsSync(join(wt, '.env')));
   });
 
+  it('refuses over a rebuildable folder that is itself a checkout', () => {
+    ignore('dist/');
+    const wt = join(fx.wtDir, 'merged');
+    put(join(wt, 'dist', 'index.html'));
+    g(join(wt, 'dist'), 'init', '-q');
+    assert.match(prune('merged').reason, /removal would delete: dist\//);
+    assert.ok(existsSync(join(wt, 'dist', '.git')));
+  });
+
   it('ignored files under a rebuildable folder, at any depth, do not block', () => {
     ignore('node_modules/', '*.log');
     const wt = join(fx.wtDir, 'merged');
@@ -618,15 +627,15 @@ describe('pruneWorktree', () => {
   it('refuses over a repository nested in a tracked folder, which git status does not list', () => {
     const wt = join(fx.wtDir, 'nested');
     g(fx.repo, 'worktree', 'add', '-q', '--detach', wt, 'main');
-    put(join(wt, 'docs', 'deep', 'a.md'));
+    put(join(wt, ' docs', 'deep', 'a.md')); // sorts first, so a trimmed list would lose the space
     g(wt, 'add', '.');
     const plain = readRepo(fx.repo, { fetch: false, scriptPath: '/s.js', today: '2026-11-06', listPRs: () => fx.prs });
     const reasons = r => r.worktrees.find(w => w.path.endsWith('/nested')).reasons.join('; ');
     assert.doesNotMatch(reasons(plain), /removal would delete/);
-    g(join(wt, 'docs'), 'init', '-q');
+    g(join(wt, ' docs'), 'init', '-q');
     assert.doesNotMatch(g(wt, 'status', '--porcelain', '--ignored') ?? '', /\.git/);
     const nested = readRepo(fx.repo, { fetch: false, scriptPath: '/s.js', today: '2026-11-06', listPRs: () => fx.prs });
-    assert.match(reasons(nested), /1 ignored path\(s\) that removal would delete: docs\/\.git/);
+    assert.match(reasons(nested), /1 ignored path\(s\) that removal would delete:  docs\/\.git/);
   });
 
   it('an untracked file is kept even where git is set to hide them', () => {
