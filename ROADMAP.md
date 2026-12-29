@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-26
+**Last Updated:** 2026-12-29
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -92,6 +92,8 @@ Portfolio cockpit for herdr with analysed alerts shipped 2026-12-13 (PR #534). I
 Go-for-gold skill and private repository Herdr panel integration shipped 2026-12-24 (PRs #544, #547, #548). Introduces dedicated UI buttons, private repository support directly within the Herdr panel, an embedded website view instead of an external browser, and initial documentation capturing lessons learned from the skill's first full run.
 
 What a run from Bronze to Gold taught documentation shipped 2026-12-25 (PR #550). Captures architectural insights and lessons learned from the multi-tier maturity model directly into the repository.
+
+Private-watch issue closure, config comment parsing, duplicate detection punctuation ignoring, herdr alert analysis hardening, settings write capping, action SHA pinning, skill run tracking, and monitor ID memory shipped across 2026-12-29 (PRs #552, #554, #556, #561, #562, #564, #565, #566). Hardens core observation, configuration parsing, herdr alert processing, apply safeguards, and action supply-chain security.
 
 ---
 
