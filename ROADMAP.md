@@ -95,6 +95,8 @@ What a run from Bronze to Gold taught documentation shipped 2026-12-25 (PR #550)
 
 Private-watch issue closure, config comment parsing, duplicate detection punctuation ignoring, herdr alert analysis hardening, settings write capping, action SHA pinning, skill run tracking, and monitor ID memory shipped across 2026-12-29 (PRs #552, #554, #556, #561, #562, #564, #565, #566). Hardens core observation, configuration parsing, herdr alert processing, apply safeguards, and action supply-chain security.
 
+Model-free phase resilience shipped 2026-12-29 (PR #557). Ensures core execution phases remain operational even when AI provider probes fail, improving overall agent fault tolerance.
+
 ---
 
 ## Next Up
