@@ -108,7 +108,7 @@ describe('runMonitor cursor', () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {
       const body = String(url).includes('/issues')
-        ? [{ number: 1, title: 'x', labels: [], created_at: '2026-01-01T00:00:00Z' }]
+        ? [{ number: 1, title: 'x', labels: [], created_at: new Date().toISOString() }]
         : [];
       return { ok: true, status: 200, headers: new Map([['link', '']]), json: async () => body, text: async () => JSON.stringify(body) };
     };

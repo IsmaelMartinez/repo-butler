@@ -235,8 +235,9 @@ describe('advise', () => {
     assert.match(w.reason, /2 features queued; a good moment arrives in 4 days/);
     const g = advise({ ...base, daysSinceRelease: 7, features: 2, fixes: 1 });
     assert.equal(g.verdict, 'good-moment');
-    assert.match(g.reason, /^2 features and 1 fix are queued and the last release was 7 days ago; this repo usually ships every 7\.$/);
-    assert.match(advise({ ...base, daysSinceRelease: 6, fixes: 1 }).reason, /in 1 day /);
+    assert.match(g.reason, /^2 features and 1 fix are queued and the last release was 7 days ago; this repo usually ships every 7 days\.$/);
+    assert.match(advise({ ...base, daysSinceRelease: 6, fixes: 1 }).reason, /in 1 day \(this repo usually ships every 7 days\)/);
+    assert.match(advise({ ...base, gapDays: 1, fixes: 1 }).reason, /ships every 1 day\./);
   });
 
   it('a shipped security fix is release now, whatever the day', () => {

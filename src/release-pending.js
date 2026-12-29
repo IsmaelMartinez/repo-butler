@@ -242,6 +242,16 @@ function workflowNames(runs) {
   return [...new Set(names)].sort().slice(0, 5);
 }
 
+/** The latest run of each workflow on this head, or null when they cannot be read in full. */
+export async function latestRunsOn(gh, owner, repo, sha) {
+  try {
+    const runs = await pagedList(gh, `/repos/${owner}/${repo}/actions/runs`, 'workflow_runs', { head_sha: sha });
+    return runs && latestPerWorkflow(runs);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * What GitHub Actions did for this head, as { state, failing? }:
  *   'ran'               — every workflow run on the head has completed and at
@@ -264,9 +274,8 @@ export async function actionsStateOn(gh, owner, repo, sha) {
   try {
     const checks = await pagedList(gh, `/repos/${owner}/${repo}/commits/${sha}/check-runs`, 'check_runs');
     if (!checks) return null;
-    const runs = await pagedList(gh, `/repos/${owner}/${repo}/actions/runs`, 'workflow_runs', { head_sha: sha });
-    if (!runs) return null;
-    const latest = latestPerWorkflow(runs);
+    const latest = await latestRunsOn(gh, owner, repo, sha);
+    if (!latest) return null;
     if (latest.some(r => r?.status !== 'completed')) return { state: 'queued' };
     if (latest.some(r => r?.conclusion === 'action_required')) return { state: 'awaiting-approval' };
     // A run can fail without leaving a check run behind (startup_failure, a

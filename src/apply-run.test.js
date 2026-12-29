@@ -237,6 +237,7 @@ describe('runApply: INPUT_DRY_RUN parsing', () => {
   // summary shape (the `would*` keys) where it has one.
   const dryCases = [
     ['security-md,dependabot-rebase,code-review-bot,dependabot-security,lockfile-update,automerge', [
+      'copilotReview={"created":0,"skipped":0,"errors":0,"unreadable":0,"wouldCreate":1}',
       'dependabotSecurity={"enabled":0,"skipped":0,"errors":0,"wouldEnable":1}',
       'lockfileUpdate={"created":0,"skipped":0,"errors":2,"wouldOpen":0}',
       'automerge={"merged":0,"skipped":0,"errors":1,"wouldMerge":0}',

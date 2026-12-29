@@ -763,6 +763,14 @@ describe('buildGovernanceSection', () => {
     assert.ok(!html.includes('<script>'));
   });
 
+  it('says an unread repo was not read, never that nothing waits', () => {
+    const html = buildGovernanceSection([{ type: 'owner-move', repo: 'widget', items: [], authorStale: [], unread: true, soak: true, priority: 'low' }]);
+    assert.match(html, /widget\.html[\s\S]*not read, so not known/);
+    assert.ok(!html.includes('>none<'));
+    const partial = buildGovernanceSection([{ type: 'owner-move', repo: 'widget', items: [{ kind: 'issue', number: 1, reason: 'no-response', waitingDays: 3, labels: [] }], authorStale: [], unreadItems: 2, soak: true }]);
+    assert.match(partial, /2 item\(s\) not read/);
+  });
+
   it('returns empty string for null or empty findings', () => {
     assert.equal(buildGovernanceSection(null), '');
     assert.equal(buildGovernanceSection([]), '');

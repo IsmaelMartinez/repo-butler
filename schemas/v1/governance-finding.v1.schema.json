@@ -330,6 +330,7 @@
         }
       }
     },
+    "unread": { "const": true, "description": "owner-move only: present when the repo, or some of its items, could not be read and there is nothing to list. items and authorStale are then empty, which says nothing about the queue." },
     "unreadItems": { "type": "integer", "minimum": 1, "description": "owner-move only: items left out because their comment history, reviews or PR record could not be read. Left out, never guessed." },
     "worker": { "type": "string", "description": "owner-move only: the skill that drafts this repo's replies (factory-workers in .github/roadmap.yml, else pr-maintainer). Copied into remediation.worker." },
     "soak": { "type": "boolean", "description": "owner-move only: true while owner-move.dispatch is off. A soaking finding's station is report-only." },

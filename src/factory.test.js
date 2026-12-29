@@ -81,6 +81,7 @@ describe('routing table (ADR-016)', () => {
     assert.equal(stationFor({ type: 'owner-move', soak: true }), 'report-only');
     assert.equal(stationFor({ type: 'owner-move' }), 'report-only', 'dispatch needs an explicit false');
     assert.equal(stationFor({ type: 'owner-move', soak: false }), 'worker-skill');
+    assert.equal(stationFor({ type: 'owner-move', soak: false, unread: true }), 'report-only');
 
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'template' }), 'template-pr');
     assert.equal(stationFor({ type: 'standards-gap' }, { executor: 'manual' }), 'report-only');

@@ -41,6 +41,22 @@ describe('apply-templates TEMPLATES', () => {
   });
 });
 
+describe('apply-templates action pins', () => {
+  // These workflows land in other repos, some auto-merged and unattended, so a
+  // moving tag is a supply-chain surface there (#441). Dependabot does not read
+  // strings in a .js file, so nothing else would notice one.
+  it('pins every `uses:` to a commit sha with its version in a comment', () => {
+    let seen = 0;
+    for (const [tool, t] of Object.entries(TEMPLATES)) {
+      for (const [line] of t.content('JavaScript', 'acme', []).matchAll(/\buses:.*$/gm)) {
+        assert.match(line, /^uses: [^@\s]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, tool);
+        seen++;
+      }
+    }
+    assert.ok(seen > 0, 'no `uses:` line was read');
+  });
+});
+
 describe('apply-templates codeowners owner guard', () => {
   const render = (owner) => TEMPLATES.codeowners.content('', owner);
 
