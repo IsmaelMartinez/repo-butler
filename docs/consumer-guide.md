@@ -51,11 +51,15 @@ Available tools:
 
 `trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline. The run is a dry run unless you also pass `live: true`: the dashboards are regenerated either way, but only a live run opens the roadmap or onboarding pull requests.
 
-`get_monitor_events` — Events the monitor detected between pipeline runs (new issues and PRs, security alerts, CI failures), filterable by minimum severity.
+`get_monitor_events` — A summary of the last monitor run: when it ran, how many events it detected, and how many issues, PRs and security alerts it is tracking. It gives counts, not the events themselves.
 
 `get_watchlist` — Proposals and events the agent council put on watch pending more evidence.
 
 `get_council_personas` — The five council personas and the perspective each brings.
+
+`get_work_orders` — The governance findings grouped by cause, so one decision appears once, with a priority and a next action for each. Pass `min_priority` to leave out the lesser ones.
+
+`get_track_record` — For each class of action the butler takes or drafts, how the owner judged it, the current streak of unchanged accepts, its graduation mode (`unattended`, `schedule` or `never`), and whether that streak is long enough to graduate. `ready` enables nothing by itself: graduation is always the owner's configuration change, which for a `schedule` class is `apply-schedule`.
 
 ---
 

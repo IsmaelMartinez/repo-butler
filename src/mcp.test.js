@@ -523,13 +523,20 @@ describe('MCP server', async () => {
 
     it('get_monitor_events projects the monitor cursor', () => {
       restoreStdout();
-      const result = callTool('get_monitor_events', { min_severity: 'high' });
+      const result = callTool('get_monitor_events');
       assert.equal(result.last_run, '2026-09-26T06:44:53.206Z');
       assert.equal(result.total_events, 3);
       assert.equal(result.known_issues, 2);
       assert.equal(result.known_prs, 1);
       assert.equal(result.known_security_alerts, 3);
-      assert.equal(result.filter, 'high');
+    });
+
+    it('README and the consumer guide name every tool', () => {
+      for (const doc of ['../README.md', '../docs/consumer-guide.md']) {
+        const text = readFileSync(new URL(doc, import.meta.url), 'utf8');
+        const missing = TOOLS.map(t => t.name).filter(name => !text.includes(`\`${name}\``));
+        assert.deepEqual(missing, [], doc);
+      }
     });
 
     it('get_work_orders filters by priority and counts causes', async () => {

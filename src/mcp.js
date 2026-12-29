@@ -366,14 +366,9 @@ const TOOLS = [
   },
   {
     name: 'get_monitor_events',
-    description: 'Get the latest monitor events — new threats, issues, PRs, security alerts, and CI failures detected since the last monitor run.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        min_severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low', 'info'], default: 'low', description: 'Minimum severity threshold for events.' },
-      },
-    },
-    handler: (args) => toolGetMonitorEvents(args?.min_severity || 'low'),
+    description: 'Get a summary of the last monitor run: when it ran, how many events it detected, and how many issues, PRs and security alerts it is tracking. Counts only: the events themselves are not stored.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: () => toolGetMonitorEvents(),
   },
   {
     name: 'get_watchlist',
@@ -678,15 +673,12 @@ function toolTriggerRefresh(phase, { live = false } = {}) {
   }
 }
 
-function toolGetMonitorEvents(minSeverity) {
+function toolGetMonitorEvents() {
   const raw = loadFromDataBranch('snapshots/monitor-cursor.json');
   if (!raw) return { events: [], message: 'No monitor data available — run the monitor phase first.' };
 
   try {
     const cursor = JSON.parse(raw);
-    const SEVERITY = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
-    const threshold = SEVERITY[minSeverity] || 0;
-
     return {
       last_run: cursor.timestamp,
       repository: cursor.repository,
@@ -696,7 +688,6 @@ function toolGetMonitorEvents(minSeverity) {
       known_security_alerts: (cursor.known_dependabot_alerts?.length || 0)
         + (cursor.known_code_scanning_alerts?.length || 0)
         + (cursor.known_secret_scanning_alerts?.length || 0),
-      filter: minSeverity,
     };
   } catch {
     return { events: [], error: 'Failed to parse monitor data.' };
