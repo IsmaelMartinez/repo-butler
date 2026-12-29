@@ -78,7 +78,9 @@ export function isExcludedRepo(name) {
 // openIssueCount, a verified issue-only total, which a v9 entry lacks.
 // v11: chartData's merged-PR, issue and release reads go back far enough for the
 // figures they claim; a v10 entry holds capped counts printed as totals.
-export const REPO_CACHE_SCHEMA_VERSION = 11;
+// v12: hasCodeowners and hasSecurityPolicy became TRI-STATE. A cached v11 `false`
+// may be a failed directory listing.
+export const REPO_CACHE_SCHEMA_VERSION = 12;
 
 // The open-issue count to show or score for a repo. A details object that read
 // the listing owns the answer, even when that answer is null (unknown): the

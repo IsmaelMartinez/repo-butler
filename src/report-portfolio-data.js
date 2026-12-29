@@ -3,7 +3,7 @@
 // which needs only fetchPortfolioDetails, does not load the rendering code.
 
 import { computeLibyearWithTimeout } from './libyear.js';
-import { hasActiveCopilotReviewRuleset, requiresStatusChecks, getAutomatedSecurityFixesState, paginateIssues } from './github.js';
+import { hasActiveCopilotReviewRuleset, requiresStatusChecks, getAutomatedSecurityFixesState, paginateIssues, fetchGovernanceFiles } from './github.js';
 import {
   REPO_CACHE_SCHEMA_VERSION, awaitNamed, daysAgoISO, getAlertSummary, isActionableBug, isPublishedRelease,
   isCopyleft, isHighConcernLicense, UNREADABLE_SCANNER, scannerReadFailure, dependabotReadFailure,
@@ -272,7 +272,7 @@ function readOpenIssues(gh, owner, name) {
 }
 
 async function refreshCachedDetails(gh, owner, r, cached) {
-  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues } = await awaitNamed({
+  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues, governanceFiles } = await awaitNamed({
     autofix: getAutomatedSecurityFixesState(gh, owner, r.name),
     hasCopilotReview: hasActiveCopilotReviewRuleset(gh, owner, r.name),
     checksRequired: requiresStatusChecks(gh, owner, r.name, r.default_branch || 'main'),
@@ -293,6 +293,10 @@ async function refreshCachedDetails(gh, owner, r, cached) {
     openIssues: cached.details?.open_issues == null
       ? readOpenIssues(gh, owner, r.name)
       : Promise.resolve({ total: cached.details.open_issues, bugs: cached.details.open_bugs ?? null }),
+    // Unknown is re-read for the same reason; a known verdict is push-invariant.
+    governanceFiles: cached.details?.hasCodeowners == null || cached.details?.hasSecurityPolicy == null
+      ? fetchGovernanceFiles(gh, owner, r.name)
+      : Promise.resolve(cached.details),
   });
   // An unknown live read must not destroy a known cached verdict — it is
   // strictly less information than what is already on hand. Without the
@@ -306,6 +310,8 @@ async function refreshCachedDetails(gh, owner, r, cached) {
     ci,
     open_issues: openIssues.total,
     open_bugs: openIssues.bugs,
+    hasCodeowners: governanceFiles.hasCodeowners ?? cached.details?.hasCodeowners ?? null,
+    hasSecurityPolicy: governanceFiles.hasSecurityPolicy ?? cached.details?.hasSecurityPolicy ?? null,
     autofix,
     vulns,
     codeScanning,
@@ -470,31 +476,7 @@ async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = tru
       .then(prs => prs.length)
       .catch(() => null),
     traffic: fetchTraffic(gh, owner, r.name),
-    // CODEOWNERS / SECURITY.md presence across the three GitHub-recognised
-    // locations (root, .github/, docs/). Fetch root first; descend into
-    // .github/ or docs/ only when they exist in root and a file is still
-    // unfound — so a compliant repo costs one call and a missing directory
-    // costs none. gh.request (not gh.listDir) so the per-repo test mocks,
-    // which stub only request, keep working — matching the issue-template
-    // detection above. Drives the codeowners + security-md governance standards.
-    governanceFiles: (async () => {
-      const listNames = (path) => gh.request(`/repos/${owner}/${r.name}/contents${path ? '/' + path : ''}`)
-        .then(d => Array.isArray(d) ? d.map(f => String(f.name).toLowerCase()) : [])
-        .catch(() => []);
-      const hasCodeownersIn = (names) => names.includes('codeowners');
-      const hasSecurityIn = (names) => names.includes('security.md') || names.includes('security.markdown');
-      const root = await listNames('');
-      let hasCodeowners = hasCodeownersIn(root);
-      let hasSecurityPolicy = hasSecurityIn(root);
-      for (const dir of ['.github', 'docs']) {
-        if (hasCodeowners && hasSecurityPolicy) break;
-        if (!root.includes(dir)) continue;
-        const names = await listNames(dir);
-        hasCodeowners ||= hasCodeownersIn(names);
-        hasSecurityPolicy ||= hasSecurityIn(names);
-      }
-      return { hasCodeowners, hasSecurityPolicy };
-    })(),
+    governanceFiles: fetchGovernanceFiles(gh, owner, r.name),
     // GitHub Copilot automatic code review is enabled via a `copilot_code_review`
     // rule inside a repository ruleset, not a committed file. Detection is shared
     // with the settings-apply idempotency guard (apply.js) via github.js so both

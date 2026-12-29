@@ -173,6 +173,9 @@ jobs:
     // and a newline would inject extra rules. Reject rather than strip, and
     // keep the value out of the message, which apply.js logs.
     path: '.github/CODEOWNERS',
+    // GitHub reads .github/ first, so adding ours would silently replace a root
+    // or docs/ file: the apply screen looks in all three.
+    presence: 'hasCodeowners',
     content: (_eco, owner) => {
       if (!validateGitHubUsername(owner)) {
         throw new Error('codeowners template requires an owner that is a valid GitHub login');
@@ -185,6 +188,7 @@ jobs:
     // GitHub's private vulnerability reporting. No repo-specific contact, so it
     // applies as-is to any repo and can be tailored later.
     path: '.github/SECURITY.md',
+    presence: 'hasSecurityPolicy',
     content: () => `# Security Policy
 
 ## Reporting a Vulnerability

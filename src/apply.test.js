@@ -690,6 +690,8 @@ describe('applyGovernanceFindings', () => {
           return {};
         }
         if (path.includes('/contents/')) {
+          // No template file is on the target yet.
+          if (!opts?.method && !path.endsWith('/contents/')) throw Object.assign(new Error('Not Found'), { status: 404 });
           return { sha: 'file123' };
         }
         return {};
@@ -705,6 +707,64 @@ describe('applyGovernanceFindings', () => {
     { type: 'standards-gap', tool: 'code-scanning', nonCompliant: ['repo-a'], repoEcosystems: { 'repo-a': 'JavaScript' } },
   ];
   const baseConfig = { limits: { apply_enabled: true } };
+
+  // mockGh, except that the named paths answer the file-existence GET.
+  const ghWithFiles = answers => ({
+    ...mockGh,
+    request: async (path, opts) => {
+      const answer = !opts?.method && answers[path];
+      if (!answer) return mockGh.request(path, opts);
+      calls.push({ type: 'request', path, opts });
+      return answer();
+    },
+  });
+  const writes = () => calls.filter(c => c.opts?.method && c.opts.method !== 'GET');
+  const gap = (tool, ...repos) => [{ type: 'standards-gap', tool, nonCompliant: repos, repoEcosystems: {} }];
+
+  it('skips a repo that already has the template file, without spending a cap slot on it', async () => {
+    const gh = ghWithFiles({ '/repos/owner/repo-a/contents/.github/dependabot.yml': () => ({ sha: 'theirs' }) });
+    const result = await applyGovernanceFindings(gh, 'owner', gap('dependabot-actions', 'repo-a', 'repo-b'), baseConfig, { dryRun: false, maxPerRun: 1 });
+    assert.deepEqual(result.results.map(r => [r.repo, r.status, r.reason]), [['repo-a', 'skipped', 'file already exists'], ['repo-b', 'created', undefined]]);
+    assert.deepEqual(result.summary, { created: 1, skipped: 1, errors: 0, fileExists: 1 });
+    assert.ok(writes().every(c => !c.path.includes('/repo-a/')), 'nothing is written to a repo that has the file');
+  });
+
+  it('skips when the file sits where GitHub also reads it, under any spelling detection accepts', async () => {
+    for (const [tool, dir, name] of [
+      ['codeowners', '', 'CODEOWNERS'], ['codeowners', 'docs', 'CODEOWNERS'],
+      ['security-md', '', 'SECURITY.markdown'], ['security-md', '.github', 'security.md'], ['security-md', 'docs', 'SECURITY.md'],
+    ]) {
+      const root = '/repos/owner/repo-a/contents';
+      const gh = ghWithFiles(dir
+        ? { [root]: () => [{ name: dir }], [`${root}/${dir}`]: () => [{ name }] }
+        : { [root]: () => [{ name }] });
+      const result = await applyGovernanceFindings(gh, 'owner', gap(tool, 'repo-a'), baseConfig, { dryRun: false });
+      assert.equal(result.results[0].reason, 'file already exists', `${dir}/${name}`);
+    }
+    assert.equal(writes().length, 0);
+  });
+
+  it('fails closed when a directory GitHub reads the file from cannot be listed', async () => {
+    const gh = ghWithFiles({ '/repos/owner/repo-a/contents': () => { throw Object.assign(new Error('boom'), { status: 500 }); } });
+    const result = await applyGovernanceFindings(gh, 'owner', gap('security-md', 'repo-a'), baseConfig, { dryRun: false });
+    assert.equal(result.results[0].reason, 'target file unreadable');
+    assert.equal(writes().length, 0);
+  });
+
+  it('fails closed when it cannot tell whether the file exists', async () => {
+    const gh = ghWithFiles({ '/repos/owner/repo-a/contents/.github/dependabot.yml': () => { throw Object.assign(new Error('boom'), { status: 500 }); } });
+    const result = await applyGovernanceFindings(gh, 'owner', gap('dependabot-actions', 'repo-a'), baseConfig, { dryRun: false });
+    assert.equal(result.results[0].status, 'error');
+    assert.equal(result.results[0].reason, 'target file unreadable');
+    assert.equal(writes().length, 0);
+  });
+
+  it('never re-opens a governance-declined PR, however old the close', async () => {
+    mockGh.paginate = async () => [{ number: 3, state: 'closed', merged_at: null, closed_at: '2020-01-01T00:00:00Z', labels: [{ name: 'governance-declined' }] }];
+    const result = await applyGovernanceFindings(mockGh, 'owner', baseFindings, baseConfig, { dryRun: false });
+    assert.equal(result.results[0].reason, 'governance-declined');
+    assert.equal(writes().length, 0);
+  });
 
   it('skips repos with invalid names', async () => {
     const findings = [
@@ -1031,6 +1091,8 @@ describe('applyGovernanceFindings', () => {
           return {};
         }
         if (path.includes('/contents/')) {
+          // No template file is on the target yet.
+          if (!opts?.method && !path.endsWith('/contents/')) throw Object.assign(new Error('Not Found'), { status: 404 });
           return { sha: 'file123' };
         }
         return {};
@@ -1046,7 +1108,7 @@ describe('applyGovernanceFindings', () => {
     assert.equal(result.results.length, 2);
     assert.equal(result.results[0].status, 'error');
     assert.equal(result.results[1].status, 'created');
-    assert.deepEqual(result.summary, { created: 1, skipped: 0, errors: 1 });
+    assert.deepEqual(result.summary, { created: 1, skipped: 0, errors: 1, fileExists: 0 });
   });
 
   it('filters findings by tools option', async () => {

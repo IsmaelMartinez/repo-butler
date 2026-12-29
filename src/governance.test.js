@@ -318,6 +318,13 @@ describe('detectStandardsGaps', () => {
     assert.deepEqual(result.findings[0].nonCompliant, ['b']);
   });
 
+  it('skips a repo whose CODEOWNERS or SECURITY.md presence is unknown', () => {
+    const repos = [makeRepo('a')];
+    const details = makeDetails(repos, { a: { hasCodeowners: null, hasSecurityPolicy: null } });
+    const standards = ['codeowners', 'security-md'].map(tool => ({ tool, scope: { type: 'universal' }, exclude: [] }));
+    assert.equal(detectStandardsGaps(standards, repos, details).findings.length, 0);
+  });
+
   it('detects release-cadence gaps (missing release automation workflow)', () => {
     const repos = [makeRepo('a'), makeRepo('b')];
     const details = makeDetails(repos, {
