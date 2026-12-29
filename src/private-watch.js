@@ -132,7 +132,7 @@ async function fetchAlerts(gh, owner, repo, { endpoint, off, severityOf, nameOf 
     });
     return Array.isArray(data) ? summariseAlerts(data, severityOf, nameOf) : null;
   } catch (err) {
-    const switchedOff = off && err.status === off.status && err.apiMessage?.startsWith(off.message);
+    const switchedOff = off && err.status === off.status && String(err.apiMessage).startsWith(off.message);
     return switchedOff ? NOT_ENABLED : null;
   }
 }

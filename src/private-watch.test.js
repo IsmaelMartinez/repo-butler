@@ -337,6 +337,7 @@ describe('runPrivateWatch', () => {
       { 'secret-scanning': [404, 'Not Found'] },
       { 'secret-scanning': [403, SECRET_OFF[1]] },
       { 'code-scanning': [500, CODE_OFF[1]] },
+      { 'code-scanning': [403, {}] }, // a message that is no text
     ]) {
       const { result, patches } = await watch(answers);
       assert.equal(result.closed, 0, JSON.stringify(answers));
