@@ -84,6 +84,7 @@ describe('classifyWorktree', () => {
   it('ignored files that removal would delete need a look, counted, the first few named', () => {
     const r = classifyWorktree({ ...clean, ignored: ['.env', 'data/', 'a.log', 'b.log', 'c.log'] });
     assert.deepEqual(r, { status: 'needs-look', reasons: ['5 ignored path(s) that removal would delete: .env, data/, a.log and 2 more'] });
+    assert.match(classifyWorktree({ ...clean, ignored: ['a\nb\x1b[2J.log'] }).reasons[0], /: a\\x0ab\\x1b\[2J\.log$/);
     assert.equal(classifyWorktree({ ...clean, ignored: null }).status, 'needs-look');
   });
 

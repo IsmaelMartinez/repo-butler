@@ -177,6 +177,9 @@ function readContext(repoDir, { listPRs = defaultListPRs, branches = [] } = {}) 
   };
 }
 
+// A file name can hold a newline or a terminal escape, and `-z` does not quote it.
+const printable = (path) => path.replace(/[\x00-\x1f\x7f-\x9f]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+
 // Whether the tree holds changes, and which ignored paths are not plainly
 // rebuildable. `worktree remove` deletes ignored files without complaint, so
 // plain `status` is not enough. `matching` names what the ignore rule matched,
@@ -529,7 +532,7 @@ export function classifyWorktree(r) {
     if (r.dirty) reasons.push('uncommitted changes');
     if (r.ignored.length) {
       const more = r.ignored.length - IGNORED_SHOWN;
-      reasons.push(`${r.ignored.length} ignored path(s) that removal would delete: ${r.ignored.slice(0, IGNORED_SHOWN).join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
+      reasons.push(`${r.ignored.length} ignored path(s) that removal would delete: ${r.ignored.slice(0, IGNORED_SHOWN).map(printable).join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
     }
   }
   if (r.stashOnBranch) reasons.push('a stash references this branch');
