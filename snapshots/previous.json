@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T19:01:34.092Z",
+  "timestamp": "2026-12-29T19:14:30.693Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 24,
+    "open_issues_count": 21,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-29T19:01:15Z",
+    "pushed_at": "2026-12-29T19:13:56Z",
     "archived": false
   },
   "issues": {
@@ -353,6 +353,62 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 562,
+        "title": "fix(private-watch): close resolved issues where a scanner is switched off",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:13:54Z"
+      },
+      {
+        "number": 561,
+        "title": "fix(config): drop inline comments and parse nested maps",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:13:49Z"
+      },
+      {
+        "number": 554,
+        "title": "fix(propose): ignore the punctuation around a word when looking for duplicates",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:10:36Z"
+      },
+      {
+        "number": 566,
+        "title": "fix(herdr): keep unread scanners' alerts and analyse each alert once",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:07:51Z"
+      },
+      {
+        "number": 565,
+        "title": "fix(apply): cap settings writes after the live read",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:05:58Z"
+      },
+      {
+        "number": 564,
+        "title": "fix(apply): pin every action the templates install to a commit sha",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:05:52Z"
+      },
+      {
+        "number": 552,
+        "title": "fix(skills): follow the run that was dispatched, and drop figures the tools do not give",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:04:05Z"
+      },
+      {
+        "number": 556,
+        "title": "fix(monitor): remember every listed id so old items are not re-reported",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:03:22Z"
+      },
       {
         "number": 555,
         "title": "fix(owner-move): read a busy repo and show an unread one",
@@ -1159,10 +1215,10 @@
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 0.9,
-    "total_runs": 80,
-    "passed": 72,
-    "failed": 8
+    "pass_rate": 0.9642857142857143,
+    "total_runs": 84,
+    "passed": 81,
+    "failed": 3
   },
   "automated_security_fixes": {
     "enabled": true,
@@ -1176,9 +1232,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 17,
-    "recently_merged_prs": 80,
+    "recently_merged_prs": 88,
     "bot_prs": 11,
-    "human_prs": 69,
+    "human_prs": 77,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1196,7 +1252,7 @@
     "code_scanning_max_severity": null,
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 0.9,
+    "ci_pass_rate": 0.9642857142857143,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 0.4,
