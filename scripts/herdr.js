@@ -177,8 +177,8 @@ function up() {
 // Runs Claude headless and read-only on one alert, so the notification can
 // carry a suggested next step. It is isolated from the owner's setup: no
 // settings files (so no inherited permission grants), only the repo-butler MCP
-// server, and Bash as the only built-in tool. In dontAsk mode anything outside
-// the allow-list is refused, so the allow-list is what it can do.
+// server, and Bash as the only built-in tool. In dontAsk mode a call that
+// needs approval is refused. ADR-021 says why these flags stay.
 const ANALYSIS_MCP = JSON.stringify({ mcpServers: { 'repo-butler': { command: process.execPath, args: [join(REPO_DIR, 'src', 'mcp.js')] } } });
 
 function analyse(alert, timeoutMs = ANALYSIS_TIMEOUT_MS) {

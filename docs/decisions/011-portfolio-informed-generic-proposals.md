@@ -7,6 +7,8 @@ Amended: 2026-07-14 (finalised 2026-07-20) — the Graduation section below name
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
 
+Amended: 2026-12-29 — status note. The status stays Proposed: acceptance is the owner's to confirm. The cross-repo gate, the two-axis cap, cross-reference neutralisation, the onboarding check and the tracking issue are built, and `standards-gap` is on the allow-list, with filing still held as [ADR-010](010-cross-repo-proposal-destinations.md) describes. The G11 classes, `description-gap` and `topics-gap`, are not built. The onboarding marker is read from `AGENTS.md` or `CLAUDE.md`, not only the latter.
+
 ## Context
 
 ADR-010 (Status: Proposed, design-only) proposed adding a `targetRepo` destination to PROPOSE so the butler could file an issue into the repo a proposal concerns rather than its own backlog, but it scoped that strictly to the closed catalogue of governance findings — standards gaps, policy drift, tier uplift, and stale-Dependabot audits — each of which already names its repo (`nonCompliant` on standards gaps at `src/governance.js:167`; `f.repo` on policy-drift, tier-uplift, and stale-Dependabot findings). The maintainer now wants something one step broader: the butler should be able to propose small, generic improvements to other repos — the kind of nudge that is not a named standard or compliance gap but is still worth raising — justified by the overall portfolio observability the butler alone has.

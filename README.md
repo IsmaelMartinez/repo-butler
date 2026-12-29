@@ -79,7 +79,7 @@ The UPDATE phase only ever *appends* to your roadmap — it can add entries but 
 
 ## How it works
 
-Repo Butler runs a seven-phase pipeline, OBSERVE → ASSESS → UPDATE → GOVERNANCE → IDEATE → PROPOSE → REPORT, plus a MONITOR phase that triages events between runs. Separately, Governance Apply opens remediation PRs on portfolio repos (on manual dispatch, and on a weekly scheduled run for the finding classes allow-listed in `apply-schedule`), and an onboarding pass adds the Repo Butler section to repos' `CLAUDE.md`. [`docs/architecture.md`](docs/architecture.md) is the canonical description of what each phase does, which workflow runs it and when, and what it writes.
+Repo Butler runs a seven-phase pipeline, OBSERVE → ASSESS → UPDATE → GOVERNANCE → IDEATE → PROPOSE → REPORT, plus a MONITOR phase that triages events between runs. Separately, Governance Apply opens remediation PRs on portfolio repos (on manual dispatch, and on a weekly scheduled run for the finding classes allow-listed in `apply-schedule`), and an onboarding pass adds the Repo Butler section to each repo's `AGENTS.md`, or to its existing `CLAUDE.md`. [`docs/architecture.md`](docs/architecture.md) is the canonical description of what each phase does, which workflow runs it and when, and what it writes.
 
 ## Reports
 

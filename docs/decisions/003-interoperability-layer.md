@@ -3,6 +3,8 @@
 Date: 2026-03-29
 Status: Accepted
 
+Amended: 2026-12-29 — the Phase 3 triage bot contract was dropped when the integration was removed (PR #252, 2026-05-31); the A2A Agent Card half shipped, discovery-only. Phase 4 is parked, as [ADR-008](008-event-emission.md) records.
+
 ## Context
 
 Repo-butler produces structured health data about a portfolio of GitHub repositories, but that data was only consumable through its own HTML reports. The triage bot integration used ad-hoc, untyped HTTP endpoints. No AI agent or external tool could query the butler's data without reading source code. As the project gains external consumers (via `uses: IsmaelMartinez/repo-butler@v1`) and the triage bot integration matures, a formal interoperability layer became necessary.

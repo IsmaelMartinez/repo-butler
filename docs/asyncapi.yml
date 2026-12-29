@@ -5,8 +5,8 @@
 # yet — exactly like the A2A Agent Card, which shipped discovery-only with no
 # live A2A transport. The butler's primary programmatic interface remains the
 # MCP server (src/mcp.js). When the transport is implemented it will be GitHub
-# `repository_dispatch` events; emission is a deferred follow-on (it needs
-# tier-change detection that does not exist yet).
+# `repository_dispatch` events; emission is parked (ADR-008): the tier-change
+# diff exists in src/tier-change.js, but nothing subscribes to the events.
 #
 # This file is validated in CI by a structural smoke test (src/asyncapi.test.js)
 # only — the zero-dependency Node 24 runtime has no AsyncAPI validator, so full

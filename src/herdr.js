@@ -279,7 +279,7 @@ export function renderMonitor(monitor, watchlist, campaigns, paint) {
   const lines = [paint.bold('Monitor')];
   if (monitor?.last_run) {
     lines.push(`  last run ${monitor.last_run.replace('T', ' ').slice(0, 16)} UTC · ${monitor.total_events} events`
-      + paint.dim(` · tracking ${monitor.known_issues} issues, ${monitor.known_prs} PRs, ${monitor.known_security_alerts} alerts`));
+      + paint.dim(` · seen ${monitor.known_issues} issues, ${monitor.known_prs} PRs · tracking ${monitor.known_security_alerts} alerts`));
   } else lines.push(paint.dim('  ' + (monitor?.message || monitor?.error || 'no monitor data')));
   lines.push('', paint.bold('Campaigns'));
   const cdown = unavailable(campaigns, 'campaigns');

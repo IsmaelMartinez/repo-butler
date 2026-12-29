@@ -5,8 +5,9 @@
 // (snapshots/tier-state.json). This is the unit-testable core; the live
 // transport — a `dispatch()` method on the GitHub client, the report-phase
 // wiring, the compare-and-swap state write, and the default-off
-// INPUT_EMIT_EVENTS flag — is a deferred follow-on per ADR-008. Until that
-// lands nothing calls this, so behaviour is byte-identical to today.
+// INPUT_EMIT_EVENTS flag — is parked per ADR-008. Meanwhile governance.js
+// (tier regressions) and report-portfolio.js (changes since last week) use this
+// diff against weekly snapshots; nothing emits an event.
 //
 // Why diff against a dedicated last-emitted state rather than a weekly
 // snapshot (ADR-008): the current-week portfolio file is overwritten up to 4×

@@ -367,7 +367,7 @@ const TOOLS = [
   },
   {
     name: 'get_monitor_events',
-    description: 'Get a summary of the last monitor run: when it ran, how many events it detected, and how many issues, PRs and security alerts it is tracking. Counts only: the events themselves are not stored.',
+    description: 'Get a summary of the last monitor run: when it ran, how many events it detected, how many issue and PR numbers it has already seen (not the open count) and how many security alerts it is tracking. Counts only: the events themselves are not stored.',
     inputSchema: { type: 'object', properties: {} },
     handler: () => toolGetMonitorEvents(),
   },

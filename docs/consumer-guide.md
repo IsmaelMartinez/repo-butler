@@ -51,7 +51,7 @@ Available tools:
 
 `trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline. The run is a dry run unless you also pass `live: true`: the dashboards are regenerated either way, but only a live run opens the roadmap or onboarding pull requests.
 
-`get_monitor_events` — A summary of the last monitor run: when it ran, how many events it detected, and how many issues, PRs and security alerts it is tracking. It gives counts, not the events themselves.
+`get_monitor_events` — A summary of the last monitor run: when it ran, how many events it detected, how many issue and PR numbers it has already seen (not the open count) and how many security alerts it is tracking. It gives counts, not the events themselves.
 
 `get_watchlist` — Proposals and events the agent council put on watch pending more evidence.
 

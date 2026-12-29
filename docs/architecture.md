@@ -151,8 +151,7 @@ a hash of the report source files, so a changed metric, a new day, or a CSS twea
 each force regeneration. Only a manual dispatch honours it, though. The daily
 workflow sets `REPORT_FORCE` on scheduled and push runs so every one of them
 redeploys, and the saving meant to matter on those runs is the per-repo
-enrichment cache described below — which currently never hits, because
-`repo-cache.json` has outgrown the 1 MB Contents API read (#449).
+enrichment cache described below.
 
 ### The data branch is the database
 
@@ -439,6 +438,10 @@ empty array ends a listing.
   (ADR-010, ADR-011); the Dependabot security-updates settings write (ADR-012);
   the content-transformation trust model that the trimmer breaks ADR-005's
   fixed-string invariant under (ADR-013); why there is no programmatic
-  Dependabot rescan (ADR-014); and the lockfile-refresh write (ADR-015).
+  Dependabot rescan (ADR-014); the lockfile-refresh write (ADR-015); the
+  factory's routing and track record (ADR-016); the workstation manifest
+  (ADR-017); private data on demand only (ADR-018); the comic's sprite library
+  (ADR-019); unknown is never zero (ADR-020); and the unattended model runs in
+  the Herdr watch (ADR-021).
 - `docs/consumer-guide.md` — the repo-owner's guide to reading a per-repo
   dashboard.

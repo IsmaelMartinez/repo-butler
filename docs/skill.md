@@ -273,11 +273,11 @@ Source: `docs/decisions/001-repo-butler-vs-triage-bot.md`
 
 Use repo-butler for cross-repo portfolio questions: "Which repos are missing Dependabot?", "Which repos are below Silver tier?", "Create a campaign to propagate CONTRIBUTING.md to all repos."
 
-Use the triage bot for deep per-repo intelligence: "Is issue #47 a duplicate of #12?", "Summarize the ADR history.", "What issues are waiting longest for a response?"
+The triage bot, now retired, covered deep per-repo intelligence: "Is issue #47 a duplicate of #12?", "Summarize the ADR history.", "What issues are waiting longest for a response?"
 
-The boundary is: triage bot goes deep on one repo (webhook-driven, vector search, real-time). Repo-butler goes broad across the portfolio (REST API, daily cron, zero infrastructure).
+The boundary was drawn as: "triage bot goes deep on one repo (webhook-driven, vector search, real-time); repo-butler goes broad across the portfolio (REST API, daily cron, zero infrastructure)".
 
-No HTTP integration remains between them. ADR-001 and ADR-002 still specify an `/ingest` and `/report/trends` data flow; that code was removed in PR #252 (2026-05-31) and those sections are superseded — read them for the scope boundary, which still holds, not for the wire protocol, which no longer exists. Data does still flow in one direction, but through GitHub rather than HTTP: the triage bot's repo is the first enabled cross-repo PROPOSE target, so the butler files issues into it.
+No HTTP integration remains between them. ADR-001 and ADR-002 still specify an `/ingest` and `/report/trends` data flow; that code was removed in PR #252 (2026-05-31) and those sections are superseded — read them for the scope boundary, which still holds, not for the wire protocol, which no longer exists. The triage bot has since been retired (its repository was archived on 2026-11-07), so do not send per-repo questions to it, and the butler has no live cross-repo PROPOSE target.
 
 ---
 

@@ -54,6 +54,12 @@ test('the monitor pane does not call unread campaigns or watchlist empty', () =>
   assert.match(out, /Watchlist \(\?\)\n  unavailable: No watchlist available/);
 });
 
+test('the monitor pane reports remembered issue and PR numbers as seen, not tracked', () => {
+  const monitor = { last_run: '2026-12-01T06:00:00Z', total_events: 0, known_issues: 40, known_prs: 7, known_security_alerts: 2 };
+  const out = renderMonitor(monitor, { items: [] }, { campaigns: [] }, plain);
+  assert.match(out, /seen 40 issues, 7 PRs · tracking 2 alerts/);
+});
+
 // The panels import modules that only the Herdr app has. These stand-ins let one
 // be rendered here: every element call chains and keeps the children it is given.
 const element = () => {

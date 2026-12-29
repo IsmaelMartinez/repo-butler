@@ -95,7 +95,8 @@ export const ROUTES = Object.freeze({
 /**
  * How an action class may graduate once its track record earns it.
  *   unattended — may run without a per-item yes, inside an apply run the owner
- *                started, once the owner lists it in factory.graduated.
+ *                started, once the owner lists it in REPO_BUTLER_GRADUATED in
+ *                ~/.config/repo-butler/config.sh (the apply skill reads it).
  *   schedule   — may be promoted onto apply-schedule (ADR-007), by the owner
  *                editing .github/roadmap.yml.
  *   never      — always asks. Merges, replies, reviews and posts are here and

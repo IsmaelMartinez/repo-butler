@@ -4,6 +4,8 @@ Date: 2026-05-30
 
 Status: Accepted (design); implementation gated behind this record
 
+Amended: 2026-12-29 — live emission is parked, because nothing subscribes to `repository_dispatch` (see `ROADMAP.md`, Phase 9). The pure diff is built (`src/tier-change.js`) and already used by governance and the portfolio report, and `putFile` has the `strict` mode that refuses a stale sha instead of retrying. The `dispatch()` method, the state write and `INPUT_EMIT_EVENTS` do not exist.
+
 ## Context
 
 The AsyncAPI 3.0 spec (`docs/asyncapi.yml`) and the A2A agent card are both discovery-only: they describe two event channels — `healthTierChanged` and `governanceProposalOpened`, transported as GitHub `repository_dispatch` events — without anything actually emitting them. Phase 9 calls for making that transport live, and the roadmap records it as blocked on "tier-change detection that does not exist yet."
