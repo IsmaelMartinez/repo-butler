@@ -63,7 +63,9 @@ export async function fetchTraffic(gh, owner, repoName) {
 }
 
 export function analyzeDependencyInventory(details) {
-  const depUsage = {};   // id -> { name, repos: Set, licenses: Set }
+  // id -> { name, repos: Set, licenses: Set }. No prototype: the keys are package
+  // ids from outside, and `constructor` must be an ordinary one.
+  const depUsage = Object.create(null);
   const repoSummaries = {};
 
   for (const [repoName, d] of Object.entries(details)) {
@@ -263,9 +265,10 @@ function isCacheHit(cached, r) {
 // next push, which on a quiet repo is indefinitely. That is the same
 // "an unknown must never become permanent" rule as the two flags above,
 // applied only where the unknown actually exists.
-// `sbom` follows the same rule as `ci`: it is push-invariant, so a cached one is
-// served, and it is read only when the entry has none (a failed read, or an
-// entry written before it was cached), which must not count as no dependencies.
+// `sbom` is read only when the entry has none (a failed read, or an entry
+// written before it was cached), which must not count as no dependencies. A
+// cached one is served until the next push or open-issue-count change, like the
+// fields above, though a dependency submission can change it without either.
 //
 // Open issues and actionable bugs from one listing, both tri-state. Issues
 // disabled (410) is a real 0 of each. Any other failure is unknown (null),
@@ -586,7 +589,9 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null, li
 
   await Promise.all(fetches);
 
-  // Compute libyear freshness (skip cached repos — already computed).
+  // Compute libyear freshness. A cached repo is skipped unless it has no score:
+  // its SBOM may have only just been read (a cached one has no versions, so
+  // scoring it asks no registry anything).
   // Run repos in small batches (not fully parallel). Running all 15 at once
   // saturates the package registries (npm/PyPI/crates.io) with 15×5=75 concurrent requests, and the
   // timeout fires en masse — "This operation was aborted" for every package.
@@ -595,7 +600,7 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null, li
   // rejection cannot propagate and abort the whole REPORT phase.
   // libyear: false (the private view) skips this outright: it queries public
   // registries with the repo's package names and logs them on failure.
-  const libyearRepos = libyear ? detailed.filter(r => details[r.name]?.sbom && !cachedRepos.has(r.name)) : [];
+  const libyearRepos = libyear ? detailed.filter(r => details[r.name]?.sbom && (!cachedRepos.has(r.name) || !details[r.name].libyear)) : [];
   const LIBYEAR_BATCH = 3;
   for (let i = 0; i < libyearRepos.length; i += LIBYEAR_BATCH) {
     const batch = libyearRepos.slice(i, i + LIBYEAR_BATCH);

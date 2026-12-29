@@ -76,12 +76,16 @@ const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 't
 export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ...DETAIL_FLAGS, ...DETAIL_STRINGS, ...DETAIL_OBJECTS, 'sbom']);
 
 // The inventory iterates `packages` and calls string methods on their fields.
-// Anything that is not an SBOM is null (unread, so it is fetched again), never
-// an empty one.
+// Anything that is not a whole SBOM is null (unread, so it is fetched again),
+// never an empty or a partial one. `version` and `purl` are not cached; they
+// read as null so the package keeps its public shape (render-api.d.ts).
 function trustedSbom(sbom) {
-  if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || finiteOrNull(sbom.count) === null) return null;
-  const packages = sbom.packages.filter(isPlainObject)
-    .map(p => ({ id: stringOrNull(p.id), name: stringOrNull(p.name), license: stringOrNull(p.license) }));
+  if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || sbom.count !== sbom.packages.length) return null;
+  if (!sbom.packages.every(p => isPlainObject(p) && (stringOrNull(p.id) || stringOrNull(p.name)))) return null;
+  const packages = sbom.packages.map(p => ({
+    id: stringOrNull(p.id), name: stringOrNull(p.name), version: stringOrNull(p.version),
+    purl: stringOrNull(p.purl), license: stringOrNull(p.license),
+  }));
   return { count: sbom.count, packages };
 }
 

@@ -124,6 +124,34 @@ describe('fetchPortfolioDetails incremental cache', () => {
     assert.equal((await run({ commits: 1 }, {})).sbom, null, 'no package list is unknown, not zero dependencies');
   });
 
+  it('scores freshness for a cached repo whose SBOM had to be read again', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ 'dist-tags': { latest: '2.0.0' }, time: { '1.0.0': '2024-01-01', '2.0.0': '2025-01-01' } }),
+    });
+    try {
+      const gh = {
+        request: async (path) => (path.endsWith('/dependency-graph/sbom')
+          ? { sbom: { packages: [{ SPDXID: 'SPDXRef-npm-widget', name: 'widget', versionInfo: '1.0.0', externalRefs: [{ referenceType: 'purl', referenceLocator: 'pkg:npm/widget@1.0.0' }] }] } }
+          : {}),
+        paginate: async () => [],
+      };
+      const details = await fetchPortfolioDetails(gh, 'owner', cachedWorkflowsRepos, { cache: cachedWorkflowsCache({ sbom: null }) });
+      assert.equal(details['cached-repo'].libyear?.dependency_count, 1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('counts a package whose id is an inherited property name as an ordinary one', async () => {
+    const { analyzeDependencyInventory } = await import('./report-portfolio-data.js');
+    const packages = ['constructor', '__proto__'].map(id => ({ id, name: id, license: null }));
+    const inventory = analyzeDependencyInventory({ a: { sbom: { count: 2, packages } }, b: { sbom: { count: 2, packages } } });
+    assert.deepEqual(inventory.commonDeps.map(d => [d.name, d.repoCount]), [['constructor', 2], ['__proto__', 2]]);
+  });
+
   // #449: repo-cache.json outgrew the Contents API's 1 MB inline ceiling, so
   // the store read returned null and this function never saw a hit. End to end
   // from the store read, a cache that arrives through the blob fallback must
