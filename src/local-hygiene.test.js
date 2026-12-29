@@ -615,6 +615,20 @@ describe('pruneWorktree', () => {
     assert.deepEqual(prune('merged'), { ok: true });
   });
 
+  it('refuses over a repository nested in a tracked folder, which git status does not list', () => {
+    const wt = join(fx.wtDir, 'nested');
+    g(fx.repo, 'worktree', 'add', '-q', '--detach', wt, 'main');
+    put(join(wt, 'docs', 'deep', 'a.md'));
+    g(wt, 'add', '.');
+    const plain = readRepo(fx.repo, { fetch: false, scriptPath: '/s.js', today: '2026-11-06', listPRs: () => fx.prs });
+    const reasons = r => r.worktrees.find(w => w.path.endsWith('/nested')).reasons.join('; ');
+    assert.doesNotMatch(reasons(plain), /removal would delete/);
+    g(join(wt, 'docs'), 'init', '-q');
+    assert.doesNotMatch(g(wt, 'status', '--porcelain', '--ignored') ?? '', /\.git/);
+    const nested = readRepo(fx.repo, { fetch: false, scriptPath: '/s.js', today: '2026-11-06', listPRs: () => fx.prs });
+    assert.match(reasons(nested), /1 ignored path\(s\) that removal would delete: docs\/\.git/);
+  });
+
   it('an untracked file is kept even where git is set to hide them', () => {
     g(fx.repo, 'config', 'status.showUntrackedFiles', 'no');
     const note = join(fx.wtDir, 'merged', 'notes.txt');

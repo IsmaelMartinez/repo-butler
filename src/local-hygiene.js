@@ -35,7 +35,7 @@ const GIT_ENV = { ...process.env, ...GIT_NONINTERACTIVE_ENV };
 // fetch needs a longer timeout than its 5 s default.
 function git(args, cwd, timeout = 10000) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV }).trim();
+    return execFileSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV }).trim();
   } catch {
     return null;
   }
@@ -180,6 +180,17 @@ function readContext(repoDir, { listPRs = defaultListPRs, branches = [] } = {}) 
 // A file name can hold a newline or a terminal escape, and `-z` does not quote it.
 const printable = (path) => path.replace(/[\x00-\x1f\x7f-\x9f]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
 
+// `status` never lists a `.git` inside a folder that holds tracked files, yet
+// removal deletes that repository and its unpushed commits. Any other nested
+// repository shows up in `status` as untracked or ignored.
+function nestedRepos(root, files) {
+  const dirs = new Set();
+  for (const file of files) {
+    for (let dir = dirname(file); dir !== '.' && !dirs.has(dir); dir = dirname(dir)) dirs.add(dir);
+  }
+  return [...dirs].map(dir => `${dir}/.git`).filter(p => existsSync(join(root, p)));
+}
+
 // Whether the tree holds changes, and which ignored paths are not plainly
 // rebuildable. `worktree remove` deletes ignored files without complaint, so
 // plain `status` is not enough. `matching` names what the ignore rule matched,
@@ -187,13 +198,15 @@ const printable = (path) => path.replace(/[\x00-\x1f\x7f-\x9f]/g, c => `\\x${c.c
 // mode is explicit because `status.showUntrackedFiles=no` would hide both.
 function readStatus(worktreePath) {
   const out = git(['status', '--porcelain', '-z', '--untracked-files=normal', '--ignored=matching'], worktreePath);
-  if (out === null) return { dirty: null, ignored: null };
+  const tracked = git(['ls-files', '-z'], worktreePath);
+  if (out === null || tracked === null) return { dirty: null, ignored: null };
   const entries = out.split('\0').filter(Boolean);
   return {
     dirty: entries.some(e => !e.startsWith('!! ')),
     // The last segment is a file's own name, or empty after a folder's slash.
     ignored: entries.filter(e => e.startsWith('!! ')).map(e => e.slice(3))
-      .filter(p => !p.split('/').slice(0, -1).some(dir => REGENERABLE_DIRS.has(dir))),
+      .filter(p => !p.split('/').slice(0, -1).some(dir => REGENERABLE_DIRS.has(dir)))
+      .concat(nestedRepos(worktreePath, tracked.split('\0'))),
   };
 }
 
