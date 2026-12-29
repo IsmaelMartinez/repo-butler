@@ -740,3 +740,22 @@ describe('weekly history is type-checked on read', () => {
     ]);
   });
 });
+
+describe('writeWeeklySnapshot', () => {
+  it('is not a second data branch check inside writeSnapshot', async () => {
+    const gh = makeFakeGh();
+    let checks = 0;
+    const request = gh.request;
+    gh.request = async (path) => { checks++; return request(path); };
+    await createStore({ owner: 'o', repo: 'r', gh }).writeSnapshot({ repository: 'o/r' });
+    assert.equal(checks, 1);
+  });
+
+  it('writes the week file and neither baseline file', async () => {
+    const gh = makeFakeGh();
+    const store = createStore({ owner: 'o', repo: 'r', gh });
+    await store.writeWeeklySnapshot({ repository: 'o/r' });
+    assert.equal(gh.calls.put.length, 1);
+    assert.match(gh.calls.put[0], /^snapshots\/weekly\/\d{4}-W\d{2}\.json$/);
+  });
+});

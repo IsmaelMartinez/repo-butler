@@ -1,6 +1,11 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { runPhases, parsePhases, validateRepoFormat, getPipelineState } from './index.js';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runPhases, parsePhases, validateRepoFormat, getPipelineState, reportDeployable, dropReportHash } from './index.js';
 
 describe('parsePhases', () => {
   it('splits a comma list and trims whitespace', () => {
@@ -124,5 +129,87 @@ describe('runPhases', () => {
     };
     await runPhases(['observe', 'report'], {}, null, null, runners);
     assert.deepEqual(seen, ['observe', 'report']);
+  });
+});
+
+describe('a provider that fails its start-up probe', () => {
+  // Every request fails, the probe included, and is named on stderr.
+  const stub = 'data:text/javascript,globalThis.fetch = async (url, opts) => { console.error(`FETCH ${opts?.method || "GET"} ${url}`); return new Response("no credit", { status: 402 }); };';
+
+  it('runs what it can, leaves the MONITOR cursor alone and exits 1', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'butler-probe-'));
+    try {
+      const output = join(dir, 'output');
+      const run = spawnSync(process.execPath, ['--import', stub, fileURLToPath(new URL('./index.js', import.meta.url))], {
+        encoding: 'utf8',
+        env: {
+          GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'acme/widget', GEMINI_API_KEY: 'k', GITHUB_OUTPUT: output,
+          INPUT_PHASE: 'assess,update,governance,monitor', INPUT_CONFIG_PATH: 'no-such-config.yml',
+        },
+      });
+      assert.equal(run.status, 1, run.stderr);
+      assert.match(run.stderr, /Provider validation failed: .*402/);
+      assert.match(run.stderr, /Model work is skipped in: assess, update, monitor\./);
+      assert.match(run.stderr, /Phase: GOVERNANCE COMPLETE/);
+      // The phase list is left as asked, since runObserve reads it to decide
+      // whether to write the baseline. MONITOR runs and writes nothing.
+      assert.match(run.stderr, /Phase: MONITOR COMPLETE/);
+      assert.doesNotMatch(run.stderr, /FETCH (POST|PUT|PATCH) \S*api\.github\.com/);
+      assert.match(readFileSync(output, 'utf8'), /^report_ok=false$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('calls a report deployable only when REPORT ran and no phase failed', () => {
+    const ok = phase => ({ phase, status: 'ok' });
+    assert.equal(reportDeployable([ok('assess'), ok('report')]), true);
+    assert.equal(reportDeployable([ok('governance')]), false);
+    assert.equal(reportDeployable([ok('governance'), { phase: 'report', status: 'failed' }]), false);
+    assert.equal(reportDeployable([{ phase: 'governance', status: 'failed' }, ok('report')]), false);
+  });
+
+  // The entry point with every request failing, as above.
+  function runEntry(env) {
+    return spawnSync(process.execPath, ['--import', stub, fileURLToPath(new URL('./index.js', import.meta.url))], {
+      encoding: 'utf8',
+      env: { GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'acme/widget', INPUT_CONFIG_PATH: 'no-such-config.yml', ...env },
+    });
+  }
+
+  it('does not probe a provider that no requested phase uses', () => {
+    const run = runEntry({ GEMINI_API_KEY: 'k', CLAUDE_API_KEY: 'k', INPUT_PHASE: 'monitor' });
+    assert.doesNotMatch(run.stderr, /generativelanguage|Provider validation failed/);
+    assert.equal(run.status, 0, run.stderr);
+  });
+
+  it('writes over the report hash after a run whose REPORT failed', () => {
+    const run = runEntry({ INPUT_PHASE: 'report' });
+    // The store's first write on a branch it cannot read.
+    assert.match(run.stderr, /Phase: REPORT FAILED[\s\S]*FETCH POST \S*\/git\/blobs/);
+  });
+
+  it('forgets the report hash only for a report not worth keeping', async () => {
+    const written = [];
+    const store = { writeHash: async (hash) => { written.push(hash); } };
+    const ok = phase => ({ phase, status: 'ok' });
+    await dropReportHash(store, [ok('assess'), ok('report')], false);
+    await dropReportHash(store, [{ phase: 'governance', status: 'failed' }], true);
+    assert.deepEqual(written, []);
+    await dropReportHash(store, [ok('assess'), ok('report')], true);
+    await dropReportHash(store, [ok('report'), { phase: 'monitor', status: 'failed' }], false);
+    assert.deepEqual(written, ['incomplete:', 'incomplete:']);
+  });
+
+  it('does not stop the daily workflow deploying a finished report', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/self-test.yml', import.meta.url), 'utf8');
+    const conditions = workflow.split('\n').filter(l => /^\s+if: .*(has-reports|steps\.butler)/.test(l));
+    assert.equal(conditions.length, 3);
+    for (const line of conditions) assert.match(line, /!cancelled\(\)/);
+    // A failed upload leaves no artifact for the deploy job.
+    assert.match(workflow, /has-reports: \$\{\{ steps\.upload\.outcome == 'success' \}\}/);
+    assert.match(workflow, /id: upload\n/);
+    assert.match(workflow, /REPORT_OK: \$\{\{ steps\.butler\.outputs\.report_ok \}\}/);
+    assert.match(workflow, /if \[\[ "\$\{REPORT_OK\}" == "true" \]\] && \[ -f reports\/index\.html \]/);
   });
 });
