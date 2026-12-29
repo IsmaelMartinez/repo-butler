@@ -120,7 +120,7 @@ export default class ButlerSite extends View {
     const target = link.href.split("#")[0];
     if (target.startsWith(HOME_URL)) {
       if (target !== this.url) this.go(target, cx);
-    } else exec("xdg-open", [link.href]);
+    } else cx.open_url(link.href);
   }
 
   render() {
@@ -136,7 +136,7 @@ export default class ButlerSite extends View {
       .child(button("reload", this.loading ? "Loading…" : "Reload", (_e, cx) => this.load(cx)))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim)
         .child(this.error ? "" : `${this.url.replace(/^https?:\/\//, "")}${p ? ` · ${p.at.toTimeString().slice(0, 5)}` : ""}`))
-      .child(button("open", "Open in browser ↗", () => exec("xdg-open", [this.url])));
+      .child(button("open", "Open in browser ↗", (_e, cx) => cx.open_url(this.url)));
 
     const root = v_flex().id("root").size_full().bg(t.surface)
       .on_size_change((size, cx) => {
