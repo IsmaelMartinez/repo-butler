@@ -285,3 +285,124 @@ describe('cursor persistence', () => {
     await saveCursor({}, { timestamp: 'x' });
   });
 });
+
+describe('cursor across runs', () => {
+  let originalFetch;
+  beforeEach(() => { originalFetch = globalThis.fetch; });
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  const json = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body });
+  const release = (tag) => ({ tag_name: tag, name: tag, published_at: '2026-01-01T00:00:00Z' });
+  const alert = (number) => ({ number, html_url: 'x', created_at: '2026-01-01T00:00:00Z' });
+
+  function fakeGitHub() {
+    const fresh = new Date(Date.now() - 60 * 1000).toISOString();
+    const item = (number, created_at) => ({ number, title: `item ${number}`, labels: [], created_at });
+    const data = {
+      // #1 is old but recently updated, which is why `since` returns it.
+      '/issues': [item(1, '2026-01-01T00:00:00Z'), item(2, fresh)],
+      '/pulls': [item(3, fresh)],
+      '/releases': ['v4', 'v3', 'v2', 'v1'].map(release),
+      '/dependabot/alerts': [alert(5)],
+      '/code-scanning/alerts': [alert(6)],
+      '/secret-scanning/alerts': [alert(7)],
+    };
+    const failing = new Set();
+    globalThis.fetch = mock.fn(async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith('/actions/runs')) return json({ workflow_runs: [] });
+      const key = Object.keys(data).find(k => pathname.endsWith(k));
+      if (failing.has(key)) return { ok: false, status: 404, headers: new Map(), text: async () => 'Not Found' };
+      return json(data[key]);
+    });
+    return { data, failing };
+  }
+
+  function harness(cursor = null) {
+    const saved = { cursor };
+    const store = {
+      readJSON: async () => structuredClone(saved.cursor),
+      writeJSON: async (_path, value) => { saved.cursor = value; },
+    };
+    const run = async () => {
+      const { monitor } = await import('./monitor.js');
+      const { events } = await monitor({ owner: 'acme', repo: 'widget', token: 'fake', store });
+      return events.map(e => e.tag ?? e.number).sort();
+    };
+    return { saved, run };
+  }
+
+  it('reports nothing new after the first run against an unchanged repo', async () => {
+    fakeGitHub();
+    const { run } = harness();
+    assert.deepEqual(await run(), [2, 3, 5, 6, 7, 'v1', 'v2', 'v3', 'v4']);
+    for (let i = 0; i < 3; i++) assert.deepEqual(await run(), []);
+  });
+
+  it('keeps each list when its listing fails, so nothing is reported again', async () => {
+    const { data, failing } = fakeGitHub();
+    const { saved, run } = harness();
+    await run();
+    const before = saved.cursor;
+
+    for (const key of Object.keys(data)) failing.add(key);
+    assert.deepEqual(await run(), []);
+    for (const field of Object.keys(before).filter(k => k.startsWith('known_'))) {
+      assert.deepEqual(saved.cursor[field], before[field], field);
+    }
+
+    failing.clear();
+    assert.deepEqual(await run(), []);
+  });
+
+  it('reports an issue and a PR opened while their listings were failing', async () => {
+    const { data, failing } = fakeGitHub();
+    const ago = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
+    const { run } = harness({ timestamp: ago(60) });
+    data['/issues'] = [];
+    data['/pulls'] = [];
+    failing.add('/issues').add('/pulls');
+    await run();
+    await run();
+    failing.clear();
+    data['/issues'] = [{ number: 9, title: 'x', labels: [{ name: 'security' }], created_at: ago(30) }];
+    data['/pulls'] = [{ number: 10, title: 'y', labels: [], created_at: ago(30) }];
+    assert.deepEqual(await run(), [10, 9]);
+  });
+
+  it('keeps an alert list when the response is not a list', async () => {
+    const { data } = fakeGitHub();
+    const { saved, run } = harness();
+    await run();
+    data['/dependabot/alerts'] = { message: 'odd' };
+    await run();
+    assert.deepEqual(saved.cursor.known_dependabot_alerts, [5]);
+  });
+
+  it('reports a reopened alert again', async () => {
+    const { data } = fakeGitHub();
+    const { run } = harness();
+    await run();
+    data['/dependabot/alerts'] = [];
+    await run();
+    data['/dependabot/alerts'] = [alert(5)];
+    assert.deepEqual(await run(), [5]);
+  });
+
+  it('settles after one run from a cursor that held only that run\'s new items', async () => {
+    fakeGitHub();
+    const { run } = harness({ timestamp: new Date().toISOString(), known_release_tags: ['v4', 'v2'] });
+    assert.deepEqual(await run(), [5, 6, 7, 'v1', 'v3']);
+    assert.deepEqual(await run(), []);
+  });
+
+  it('bounds the remembered lists, dropping the longest-remembered first', async () => {
+    fakeGitHub();
+    const old = Array.from({ length: 500 }, (_, i) => `old-${i}`);
+    const { saved, run } = harness({ timestamp: new Date().toISOString(), known_release_tags: old });
+    await run();
+    const tags = saved.cursor.known_release_tags;
+    assert.equal(tags.length, 200);
+    assert.deepEqual(tags.slice(0, 5), ['v4', 'v3', 'v2', 'v1', 'old-0']);
+  });
+});
