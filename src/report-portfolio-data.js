@@ -16,7 +16,9 @@ import { limitClient } from './limit.js';
 async function fetchSBOM(gh, owner, repo) {
   try {
     const data = await gh.request(`/repos/${owner}/${repo}/dependency-graph/sbom`);
-    const packages = data.sbom?.packages || [];
+    // No package list is an unread SBOM, never a repo without dependencies.
+    const packages = data.sbom?.packages;
+    if (!Array.isArray(packages)) return null;
     // The first package is usually the root repo itself — skip it.
     const deps = packages
       .filter(p => p.SPDXID !== 'SPDXRef-DOCUMENT' && !p.name?.startsWith(`com.github.${owner}`))
@@ -27,6 +29,8 @@ async function fetchSBOM(gh, owner, repo) {
         purl: p.externalRefs?.find(r => r.referenceType === 'purl')?.referenceLocator || null,
         license: parseSBOMLicense(p.licenseConcluded, p.licenseDeclared),
       }));
+    // A row with no name is not a dependency that can be listed or cached.
+    if (deps.some(d => !d.name)) return null;
     return { count: deps.length, packages: deps };
   } catch {
     return null;
@@ -61,7 +65,9 @@ export async function fetchTraffic(gh, owner, repoName) {
 }
 
 export function analyzeDependencyInventory(details) {
-  const depUsage = {};   // id -> { name, repos: Set, licenses: Set }
+  // id -> { name, repos: Set, licenses: Set }. No prototype: the keys are package
+  // ids from outside, and `constructor` must be an ordinary one.
+  const depUsage = Object.create(null);
   const repoSummaries = {};
 
   for (const [repoName, d] of Object.entries(details)) {
@@ -261,6 +267,11 @@ function isCacheHit(cached, r) {
 // next push, which on a quiet repo is indefinitely. That is the same
 // "an unknown must never become permanent" rule as the two flags above,
 // applied only where the unknown actually exists.
+// `sbom` is read only when the entry has none (a failed read, or an entry
+// written before it was cached), which must not count as no dependencies. A
+// cached one is served until the next push or open-issue-count change, like the
+// fields above, though a dependency submission can change it without either.
+//
 // Open issues and actionable bugs from one listing, both tri-state. Issues
 // disabled (410) is a real 0 of each. Any other failure is unknown (null),
 // never the repository's open_issues, which counts pull requests too (#531),
@@ -272,7 +283,7 @@ function readOpenIssues(gh, owner, name) {
 }
 
 async function refreshCachedDetails(gh, owner, r, cached) {
-  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues } = await awaitNamed({
+  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues, sbom } = await awaitNamed({
     autofix: getAutomatedSecurityFixesState(gh, owner, r.name),
     hasCopilotReview: hasActiveCopilotReviewRuleset(gh, owner, r.name),
     checksRequired: requiresStatusChecks(gh, owner, r.name, r.default_branch || 'main'),
@@ -293,6 +304,9 @@ async function refreshCachedDetails(gh, owner, r, cached) {
     openIssues: cached.details?.open_issues == null
       ? readOpenIssues(gh, owner, r.name)
       : Promise.resolve({ total: cached.details.open_issues, bugs: cached.details.open_bugs ?? null }),
+    sbom: cached.details?.sbom
+      ? Promise.resolve(cached.details.sbom)
+      : fetchSBOM(gh, owner, r.name),
   });
   // An unknown live read must not destroy a known cached verdict — it is
   // strictly less information than what is already on hand. Without the
@@ -304,6 +318,9 @@ async function refreshCachedDetails(gh, owner, r, cached) {
   return {
     ...cached.details,
     ci,
+    sbom,
+    // A score belongs to the package list it was computed from.
+    ...(!cached.details?.sbom && sbom ? { libyear: null } : {}),
     open_issues: openIssues.total,
     open_bugs: openIssues.bugs,
     autofix,
@@ -578,7 +595,9 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null, li
 
   await Promise.all(fetches);
 
-  // Compute libyear freshness (skip cached repos — already computed).
+  // Compute libyear freshness. A cached repo is skipped unless it has no score:
+  // its SBOM may have only just been read (a cached one has no versions, so
+  // scoring it asks no registry anything).
   // Run repos in small batches (not fully parallel). Running all 15 at once
   // saturates the package registries (npm/PyPI/crates.io) with 15×5=75 concurrent requests, and the
   // timeout fires en masse — "This operation was aborted" for every package.
@@ -587,7 +606,7 @@ export async function fetchPortfolioDetails(gh, owner, repos, { cache = null, li
   // rejection cannot propagate and abort the whole REPORT phase.
   // libyear: false (the private view) skips this outright: it queries public
   // registries with the repo's package names and logs them on failure.
-  const libyearRepos = libyear ? detailed.filter(r => details[r.name]?.sbom && !cachedRepos.has(r.name)) : [];
+  const libyearRepos = libyear ? detailed.filter(r => details[r.name]?.sbom && (!cachedRepos.has(r.name) || !details[r.name].libyear)) : [];
   const LIBYEAR_BATCH = 3;
   for (let i = 0; i < libyearRepos.length; i += LIBYEAR_BATCH) {
     const batch = libyearRepos.slice(i, i + LIBYEAR_BATCH);

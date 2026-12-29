@@ -67,6 +67,7 @@ describe('trustedDetails', () => {
     requiresStatusChecks: true, autofix: { enabled: true, paused: false }, libyear: null,
     codeScanning: { unreadable: true }, secretScanning: null,
     traffic: { views_14d: { count: 41, uniques: 22 }, clones_14d: null }, contributors: 2,
+    sbom: { count: 1, packages: [{ id: 'SPDXRef-npm-widget', name: 'widget', version: null, purl: null, license: null }] },
   };
 
   it('returns a genuine entry unchanged', () => {
@@ -91,6 +92,29 @@ describe('trustedDetails', () => {
     assert.equal(out.vulns, null);
     assert.deepEqual(out.weekly, [1, 0, 2]);
     assert.ok(!JSON.stringify(out).includes('script'));
+  });
+
+  it('reads a malformed SBOM as unread, never as one with no packages', () => {
+    for (const sbom of [PAYLOAD, {}, { count: 1 }, { count: '1', packages: [] }, { count: 1, packages: PAYLOAD }]) {
+      assert.equal(trustedDetails({ sbom }).sbom, null);
+    }
+  });
+
+  it('reads a partial SBOM as unread, never as the packages that survived', () => {
+    const row = { id: 'a', name: 'a' };
+    for (const sbom of [
+      { count: 2, packages: [row] }, { count: 2, packages: [row, 7] }, { count: 1, packages: [{ name: { a: 1 } }] },
+      { count: 1, packages: [{ id: 'a' }] }, { count: 1, packages: [{ name: 'a' }] },
+      { count: 1, packages: [{ ...row, license: { a: 1 } }] },
+    ]) {
+      assert.equal(trustedDetails({ sbom }).sbom, null);
+    }
+    assert.deepEqual(trustedDetails({ sbom: { count: 0, packages: [] } }).sbom, { count: 0, packages: [] });
+  });
+
+  it('gives a cached package a null version and purl, whatever the branch holds', () => {
+    assert.deepEqual(trustedDetails({ sbom: { count: 1, packages: [{ id: 'a', name: 'a', version: '1.0.0', purl: 'pkg:npm/a@1.0.0', license: 'MIT', extra: PAYLOAD }] } }).sbom,
+      { count: 1, packages: [{ id: 'a', name: 'a', version: null, purl: null, license: 'MIT' }] });
   });
 
   it('keeps an absent key absent, so "never recorded" is not turned into null', () => {

@@ -73,8 +73,23 @@ const DETAIL_FLAGS = [
   'contributorsCapped', 'openPRsCapped',
 ];
 const DETAIL_STRINGS = ['license', 'released_at'];
-const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 'traffic', 'libyear', 'sbom'];
-export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ...DETAIL_FLAGS, ...DETAIL_STRINGS, ...DETAIL_OBJECTS]);
+const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 'traffic', 'libyear'];
+export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ...DETAIL_FLAGS, ...DETAIL_STRINGS, ...DETAIL_OBJECTS, 'sbom']);
+
+// The inventory iterates `packages` and calls string methods on their fields.
+// Anything that is not a whole SBOM is null (unread, so it is fetched again),
+// never an empty or a partial one. `version` and `purl` are never cached, so
+// they read as null whatever the branch holds: the package keeps its public
+// shape (render-api.d.ts), and libyear asks no registry about a cached row.
+function trustedSbom(sbom) {
+  if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || sbom.count !== sbom.packages.length) return null;
+  if (!sbom.packages.every(p => isPlainObject(p) && stringOrNull(p.id) && stringOrNull(p.name)
+    && (p.license == null || typeof p.license === 'string'))) return null;
+  const packages = sbom.packages.map(p => ({
+    id: p.id, name: p.name, version: null, purl: null, license: p.license ?? null,
+  }));
+  return { count: sbom.count, packages };
+}
 
 /**
  * An allow-listed, type-checked copy of a cached `details` entry. A listed key
@@ -93,6 +108,7 @@ export function trustedDetails(details) {
     if (!has(k)) continue;
     out[k] = isPlainObject(details[k]) ? withTrustedNumbers(details[k]) : null;
   }
+  if (has('sbom')) out.sbom = trustedSbom(details.sbom);
   return out;
 }
 

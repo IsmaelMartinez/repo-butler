@@ -56,6 +56,15 @@ export const TEMPLATE_FILES = ['src/report.js', 'src/report-portfolio.js', 'src/
 // entry). Not exported: report.js exports only its entry points (#422).
 const INCOMPLETE_HASH_PREFIX = 'incomplete:';
 
+// The repo cache is committed to the public data branch on every run, so each
+// SBOM package keeps only what the dependency inventory reads. `version` and
+// `purl` only feed libyear, whose result is cached beside it.
+function detailsForCache(details) {
+  if (!details?.sbom) return { ...details };
+  const packages = details.sbom.packages.map(({ id, name, license }) => ({ id, name, license }));
+  return { ...details, sbom: { ...details.sbom, packages } };
+}
+
 // Makes the next run regenerate, for a run whose report turned out unfit to
 // keep only after REPORT had stored its hash.
 export async function forgetReportHash(store) {
@@ -272,15 +281,12 @@ export async function report(context) {
           await writeFile(join(outDir, `${r.name}.html`), html);
 
           // Save chart data to cache for future incremental runs.
-          // Strip large fields (sbom) from the cached details; keep only what reports need.
-          const detailsForCache = { ...details };
-          delete detailsForCache.sbom;
           newRepoCache.repos[r.name] = {
             schemaVersion: REPO_CACHE_SCHEMA_VERSION,
             id: r.id ?? null,
             pushed_at: r.pushed_at,
             open_issues_count: r.open_issues || 0,
-            details: detailsForCache,
+            details: detailsForCache(details),
             chartData: {
               prActivity, issueActivity, openPRs, weeklyCommits, cycleTime,
               releases, openIssues, openIssueCount, closedIssues, meta, communityProfile,
@@ -304,14 +310,12 @@ export async function report(context) {
           await writeFile(join(outDir, `${r.name}.html`), html);
 
           // Cache lightweight repo details too.
-          const detailsForCache = { ...(repoDetails?.[r.name] || {}) };
-          delete detailsForCache.sbom;
           newRepoCache.repos[r.name] = {
             schemaVersion: REPO_CACHE_SCHEMA_VERSION,
             id: r.id ?? null,
             pushed_at: r.pushed_at,
             open_issues_count: r.open_issues || 0,
-            details: detailsForCache,
+            details: detailsForCache(repoDetails?.[r.name]),
           };
         }
       } catch (err) {
