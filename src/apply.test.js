@@ -751,6 +751,14 @@ describe('applyGovernanceFindings', () => {
     assert.equal(writes().length, 0);
   });
 
+  it('fails closed on a listing that is not one, but reads a file named docs as no directory', async () => {
+    const root = '/repos/owner/repo-a/contents';
+    const run = files => applyGovernanceFindings(ghWithFiles(files), 'owner', gap('security-md', 'repo-a'), baseConfig, { dryRun: false });
+    assert.equal((await run({ [root]: () => ({}) })).results[0].reason, 'target file unreadable');
+    assert.equal(writes().length, 0);
+    assert.equal((await run({ [root]: () => [{ name: 'docs' }], [`${root}/docs`]: () => ({ type: 'file', name: 'docs' }) })).results[0].status, 'created');
+  });
+
   it('fails closed when it cannot tell whether the file exists', async () => {
     const gh = ghWithFiles({ '/repos/owner/repo-a/contents/.github/dependabot.yml': () => { throw Object.assign(new Error('boom'), { status: 500 }); } });
     const result = await applyGovernanceFindings(gh, 'owner', gap('dependabot-actions', 'repo-a'), baseConfig, { dryRun: false });
@@ -764,6 +772,14 @@ describe('applyGovernanceFindings', () => {
     const result = await applyGovernanceFindings(mockGh, 'owner', baseFindings, baseConfig, { dryRun: false });
     assert.equal(result.results[0].reason, 'governance-declined');
     assert.equal(writes().length, 0);
+  });
+
+  it('finds a governance-declined PR behind many later ones', async () => {
+    const history = Array.from({ length: 40 }, (_, i) => ({ number: 50 - i, state: 'closed', merged_at: '2026-01-01T00:00:00Z', labels: [] }));
+    history.push({ number: 3, state: 'closed', merged_at: null, closed_at: '2020-01-01T00:00:00Z', labels: [{ name: 'governance-declined' }] });
+    mockGh.paginate = async (_path, { max }) => history.slice(0, max);
+    const result = await applyGovernanceFindings(mockGh, 'owner', baseFindings, baseConfig, { dryRun: false });
+    assert.equal(result.results[0].reason, 'governance-declined');
   });
 
   it('skips repos with invalid names', async () => {

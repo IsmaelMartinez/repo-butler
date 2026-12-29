@@ -99,9 +99,12 @@ describe('fetchPortfolioDetails incremental cache', () => {
       getFileContent: async () => null,
     };
     for (const known of [{ hasCodeowners: true, hasSecurityPolicy: null }, { hasCodeowners: null, hasSecurityPolicy: false }]) {
-      const cache = { repos: { r: { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: repos[0].pushed_at, open_issues_count: 0, details: known } } };
-      const { r } = await fetchPortfolioDetails(gh, 'o', repos, { cache, libyear: false });
-      assert.deepEqual({ hasCodeowners: r.hasCodeowners, hasSecurityPolicy: r.hasSecurityPolicy }, known);
+      // Unchanged since the cache entry, then pushed since.
+      for (const pushed_at of [repos[0].pushed_at, '2026-03-01T00:00:00Z']) {
+        const cache = { repos: { r: { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at, open_issues_count: 0, details: known } } };
+        const { r } = await fetchPortfolioDetails(gh, 'o', repos, { cache, libyear: false });
+        assert.deepEqual({ hasCodeowners: r.hasCodeowners, hasSecurityPolicy: r.hasSecurityPolicy }, known);
+      }
     }
   });
 

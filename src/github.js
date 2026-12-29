@@ -635,11 +635,17 @@ export async function paginateIssues(gh, owner, repo, { params = {}, max = 200 }
 // working. Drives the codeowners + security-md governance standards, and the
 // apply screen for the same two templates, so both match the same spellings.
 // Tri-state: a file not found while any listing was unreadable is `null`,
-// because only a 404 proves a directory empty.
+// because only a 404, or a path that is no directory, proves there is nothing.
 export async function fetchGovernanceFiles(gh, owner, repo) {
   let unread = false;
   const listNames = (path) => gh.request(`/repos/${owner}/${repo}/contents${path ? '/' + path : ''}`)
-    .then(d => Array.isArray(d) ? d.map(f => String(f.name).toLowerCase()) : [])
+    .then(d => {
+      if (Array.isArray(d)) return d.map(f => String(f.name).toLowerCase());
+      // A path that is a file or a link answers with one typed entry, so there
+      // is no such directory. Any other shape says nothing.
+      if (typeof d?.type !== 'string') unread = true;
+      return [];
+    })
     .catch(err => {
       if (err?.status !== 404) unread = true;
       return [];

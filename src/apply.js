@@ -81,8 +81,8 @@ export async function screenApplyTarget(gh, owner, repo, tool) {
   let branchPRs;
   try {
     branchPRs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
-      params: { state: 'all', head: `${owner}:${branchName}`, per_page: 10 },
-      max: 10,
+      params: { state: 'all', head: `${owner}:${branchName}`, per_page: 100 },
+      max: 100,
     });
   } catch (err) {
     // Fail CLOSED: this read is the only thing carrying the decline signal, so
