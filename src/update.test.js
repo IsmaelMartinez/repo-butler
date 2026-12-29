@@ -2196,4 +2196,38 @@ describe('update() does not consume work it could not record', () => {
     assert.equal(h.puts.length, 0);
     assert.equal(h.written.length, 1);
   });
+
+  it('advances past a documentation-only entry when there is no Implemented section', async () => {
+    const h = harness({
+      roadmap: MAIN.replace('## Implemented', '## Done'),
+      diff: { hasChanges: true, new_merged_prs: [DOCS] },
+      ops: [entry('Guidance shipped 2026-09-07 (PR #395).')],
+    });
+    await runUpdate(h.context);
+    assert.equal(h.written.length, 1);
+  });
+
+  it('refuses a documentation PR the roadmap already mentions', async () => {
+    const h = harness({
+      roadmap: `${MAIN}\n## Next Up\n\nWrite the guide (#395).\n`,
+      diff: { hasChanges: true, new_merged_prs: [DOCS] },
+      ops: [entry('Guidance shipped 2026-09-07 (PR #395).')],
+    });
+    await runUpdate(h.context);
+    assert.equal(h.puts.length, 0);
+    assert.equal(h.written.length, 1);
+  });
+
+  for (const [name, roadmap] of [['', MAIN], [', even one the roadmap mentions', `${MAIN}\n## Next Up\n\nWrite the guide (#395).\n`]]) {
+    it(`holds on an entry citing an issue beside a documentation PR${name}`, async () => {
+      const h = harness({
+        roadmap,
+        diff: { hasChanges: true, new_merged_prs: [FIX, DOCS], resolved_issues: [{ number: 12 }] },
+        ops: [entry('Thing fixed 2026-09-07 (issue #12, PR #395).')],
+      });
+      await runUpdate(h.context);
+      assert.equal(h.puts.length, 0);
+      assert.deepEqual(h.written, []);
+    });
+  }
 });

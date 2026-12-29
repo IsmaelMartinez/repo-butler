@@ -788,6 +788,14 @@ export function applyEditOps(roadmap, ops, today, {
         skipped.push(`append: missing section or text`);
         continue;
       }
+      const refs = [...extractIssueRefs(text)];
+      // Documentation is deliberately not logged: an entry whose every ref is
+      // a documentation PR is dropped before it is placed or proven, so it
+      // holds nothing, whether or not the section or the roadmap carries it.
+      if (section === SHIPPED_SECTION && refs.length > 0 && refs.every(r => docsRefs.has(r)) && !namesTag(text, newReleases)) {
+        skipped.push(`append: "${section}" entry cites only documentation PRs (${refs.slice(0, 10).join(', ')}) — not shipped work, not written`);
+        continue;
+      }
       const insertAt = findSectionInsertPoint(result, section);
       if (insertAt === -1) {
         skipped.push(`append: section "${section}" not found`);
@@ -820,7 +828,6 @@ export function applyEditOps(roadmap, ops, today, {
       // new ref (a follow-up citing old work plus a new PR) still applies;
       // ref-less entries can't be judged deterministically and pass through.
       // Ref-list logging is capped at ten, with an overflow count.
-      const refs = [...extractIssueRefs(text)];
       // Provenance: every ref must be one this run has evidence for, or one
       // the roadmap already carries (a follow-up citing old work). PR #395
       // (2026-09-08) appended an entry citing #394 from a tick whose ASSESS
@@ -846,13 +853,8 @@ export function applyEditOps(roadmap, ops, today, {
         // source of entries, and one with no PR would otherwise be refused on
         // every tick it appears.
         if (section === SHIPPED_SECTION) {
-          const proven = refs.some(r => mergedRefs.has(r) || roadmapRefs.has(r)) || namesTag(text, newReleases);
-          // Documentation is deliberately not logged, so refusing it loses
-          // nothing: counting it as unverifiable would hold the baseline.
-          if (!proven && refs.some(r => docsRefs.has(r))) {
-            skipped.push(`append: "${section}" entry cites only documentation PRs (${refs.slice(0, 10).join(', ')}) — not shipped work, not written`);
-            continue;
-          }
+          // A documentation PR is no proof, even once the roadmap mentions it.
+          const proven = refs.some(r => mergedRefs.has(r) || (roadmapRefs.has(r) && !docsRefs.has(r))) || namesTag(text, newReleases);
           if (!proven) {
             skipped.push(`append: "${section}" entry cites no merged PR${refs.length ? ` (only ${refs.slice(0, 10).join(', ')})` : ''} — issue refs are not proof of shipping, not written`);
             unverifiable.push(...(refs.length ? refs : ['(no ref)']));
