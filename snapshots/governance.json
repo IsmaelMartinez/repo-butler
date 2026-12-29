@@ -119,9 +119,21 @@
         "kind": "pr",
         "number": 3335,
         "reason": "ci-approval-needed",
-        "waitingDays": 12,
+        "waitingDays": 13,
         "labels": [
           "awaiting user feedback"
+        ]
+      },
+      {
+        "kind": "issue",
+        "number": 3427,
+        "reason": "reporter-replied",
+        "waitingDays": 3,
+        "labels": [
+          "enhancement",
+          "good first issue",
+          "release ready",
+          "mqtt"
         ]
       },
       {
@@ -156,18 +168,6 @@
           "help wanted",
           "authentication",
           "platform:linux"
-        ]
-      },
-      {
-        "kind": "issue",
-        "number": 3427,
-        "reason": "reporter-replied",
-        "waitingDays": 2,
-        "labels": [
-          "enhancement",
-          "good first issue",
-          "release ready",
-          "mqtt"
         ]
       },
       {
