@@ -49,7 +49,7 @@ If the reading says the skill is current with `origin/main`, carry on silently. 
 
 2. If the call fails, or returns an empty list without `warnings`, output a single panel with Reginald saying "The governance ledger is bare, sir. I shall fetch it once the pipeline has run." Then, if step 1b found local findings, go straight to Section D. Otherwise stop.
 
-   When the answer carries `warnings`, the governance audits could not read every repo and the ledger is partial, even if it is empty. Quote the warning beside whatever follows, and never call the ledger bare or the portfolio in good order.
+   When the answer carries `warnings`, the governance audits could not read every repo, or did not record which they read, and the ledger is partial, even if it is empty. Quote the warning beside whatever follows, and never call the ledger bare or the portfolio in good order.
 
 3. Sort findings into three trays by `remediation.executor`. A finding whose `remediation` is absent (older snapshot) is treated as `manual`. The template tray additionally requires the finding to be a `standards-gap` with at least one `nonCompliant` repo, since only those can be dispatched to the cloud workflow.
    - **Template tray** — `remediation.executor === 'template'`. Handled by the cloud Governance Apply workflow.

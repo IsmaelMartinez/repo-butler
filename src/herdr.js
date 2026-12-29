@@ -387,10 +387,12 @@ export function alertState(portfolio, findings, previous = null) {
     // Governance proposes neither for a provisional tier.
     if (r.tier_provisional) held.add(`tier-uplift:${r.name}`).add(`tier-regression:${r.name}`);
   }
+  // null: nobody recorded what was read, so no absence proves anything.
+  const coverageUnknown = findings.summary?.unreadRepos === null;
   const unreadRepos = new Set(findings.summary?.unreadRepos || []);
   for (const [key, value] of Object.entries(known)) {
     const [kind, ...rest] = key.split(':');
-    if (kind === 'finding' && (held.has(rest.join(':')) || unreadRepos.has(rest.slice(1).join(':')))) state[key] = value;
+    if (kind === 'finding' && (coverageUnknown || held.has(rest.join(':')) || unreadRepos.has(rest.slice(1).join(':')))) state[key] = value;
   }
   for (const f of findings.findings) {
     if (f.priority === 'high') state[`finding:${f.type}:${findingTarget(f)}`] = f.remediation?.rationale || f.type;

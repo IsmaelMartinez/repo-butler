@@ -511,11 +511,11 @@ describe('MCP server', async () => {
       assert.equal(complete.warnings, undefined);
 
       // No record (an older snapshot), a value of the wrong type, or a weekly
-      // file from another run: unknown, and never shown as unread.
+      // file from another run: unknown, which is neither unread nor clean.
       const other = { 'snapshots/governance.json': FIXTURE.files['snapshots/governance.json'].slice(1) };
       for (const answer of [await ask(undefined), await ask('alpha'), await ask(['alpha'], other)]) {
         assert.equal(answer.summary.unreadRepos, null);
-        assert.equal(answer.warnings, undefined);
+        assert.deepEqual(answer.warnings.map(w => w.kind), ['governance_coverage_unknown']);
       }
 
       // Only repo names survive the read.
@@ -525,11 +525,27 @@ describe('MCP server', async () => {
     it('list_stale_dependabot_prs warns when the audits could not read a repo', async () => {
       restoreStdout();
       const GW39 = 'snapshots/governance-weekly/2026-W39.json';
-      const files = { ...FIXTURE.files, [GW39]: { ...FIXTURE.files[GW39], unreadRepos: ['alpha'] } };
-      const partial = await withIo({ git: fixtureGit({ files }) }, () => callTool('list_stale_dependabot_prs', {}));
-      assert.deepEqual(partial.warnings.map(w => w.kind), ['governance_unread']);
-      const full = await withIo({ git: fixtureGit() }, () => callTool('list_stale_dependabot_prs', {}));
-      assert.equal(full.warnings, undefined);
+      const kinds = async (unreadRepos) => {
+        const files = { ...FIXTURE.files, [GW39]: { ...FIXTURE.files[GW39], unreadRepos } };
+        const answer = await withIo({ git: fixtureGit({ files }) }, () => callTool('list_stale_dependabot_prs', {}));
+        return answer.warnings?.map(w => w.kind);
+      };
+      assert.deepEqual(await kinds(['alpha']), ['governance_unread']);
+      assert.deepEqual(await kinds(undefined), ['governance_coverage_unknown']);
+      assert.equal(await kinds([]), undefined);
+    });
+
+    it('get_work_orders does not pass an unread audit off as no work', async () => {
+      restoreStdout();
+      const kinds = async (unread_repos) => {
+        const files = { ...FIXTURE.files, 'snapshots/work-orders.json': { schema_version: 'v1', orders: [], unread_repos } };
+        const answer = await withIo({ git: fixtureGit({ files }) }, () => callTool('get_work_orders', {}));
+        assert.equal(answer.total, 0);
+        return answer.warnings?.map(w => w.kind);
+      };
+      assert.deepEqual(await kinds(['alpha']), ['governance_unread']);
+      assert.deepEqual(await kinds(undefined), ['governance_coverage_unknown']);
+      assert.equal(await kinds([]), undefined);
     });
 
     it('get_governance_findings counts autofix as in flight only on evidence', async () => {

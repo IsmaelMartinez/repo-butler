@@ -220,7 +220,7 @@ export async function runGovernance(context) {
     // Written whole every run, even empty, like the findings. A failure is
     // logged and costs only this file: the findings are already written.
     if (store.writeJSON) {
-      await store.writeJSON(WORK_ORDERS_PATH, { schema_version: 'v1', generated_at: new Date().toISOString(), orders: context.workOrders })
+      await store.writeJSON(WORK_ORDERS_PATH, { schema_version: 'v1', generated_at: new Date().toISOString(), orders: context.workOrders, unread_repos: context.governanceUnread })
         .catch(err => console.error(`Work orders not written (${err.status ?? err.name}).`));
     }
 

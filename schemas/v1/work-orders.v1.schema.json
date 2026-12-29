@@ -8,6 +8,11 @@
   "properties": {
     "schema_version": { "const": "v1" },
     "generated_at": { "type": "string", "format": "date-time" },
+    "unread_repos": {
+      "type": "array",
+      "description": "Repos the governance audits could not read this run, so work for them may be missing. Absent in files written before the field existed: unknown, not none.",
+      "items": { "type": "string" }
+    },
     "orders": { "type": "array", "items": { "$ref": "#/$defs/WorkOrder" } }
   },
   "$defs": {

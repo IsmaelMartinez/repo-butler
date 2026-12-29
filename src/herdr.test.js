@@ -332,10 +332,10 @@ describe('repos the governance audits could not read', () => {
     assert.deepEqual(newAlerts(second, poll([finding], second)), []);
   });
 
-  it('clears the findings of a repo that was read, or where nothing was recorded', () => {
+  it('clears the findings only of a repo that is known to have been read', () => {
     const first = poll([finding], null);
-    for (const unread of [['beta'], [], null, undefined]) {
-      assert.equal('finding:dependabot-stale:alpha' in poll([], first, unread), false, String(unread));
+    for (const [unread, held] of [[['beta'], false], [[], false], [null, true]]) {
+      assert.equal('finding:dependabot-stale:alpha' in poll([], first, unread), held, String(unread));
     }
   });
 

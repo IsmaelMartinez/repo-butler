@@ -552,10 +552,12 @@ function weeklyOfSameRun(findings) {
   return Array.isArray(latest?.findings) && JSON.stringify(latest.findings) === JSON.stringify(findings) ? latest : null;
 }
 
-// Top-level `warnings` for a listing taken from governance.json, so that a
-// partial or empty one is not read as complete. Nothing when none were recorded.
+// Top-level `warnings` for a listing that comes from the governance audits, so
+// that a partial or empty one is not read as complete. `null` is unknown, not
+// none: only a recorded empty list is silent.
 function unreadWarnings(unreadRepos) {
-  if (!unreadRepos?.length) return {};
+  if (!unreadRepos) return { warnings: [{ kind: 'governance_coverage_unknown', message: 'No record of which repos the governance audits could read for these findings, so some may be missing.' }] };
+  if (!unreadRepos.length) return {};
   const count = `${unreadRepos.length} repo${unreadRepos.length === 1 ? '' : 's'}`;
   return { warnings: [{ kind: 'governance_unread', message: `Governance could not read everything for ${count} (${unreadRepos.join(', ')}), so findings for them may be missing.` }] };
 }
@@ -571,7 +573,7 @@ function toolGetGovernanceFindings() {
     const prior = loadGovernanceWeekly(2);
     const run = weeklyOfSameRun(findings);
     const unreadSecurity = run ? (run.unreadSecurity ?? 0) : null;
-    // A file written before the field existed records nothing: null, not unread.
+    // A file written before the field existed records nothing: null, unknown.
     const unreadRepos = trustedRepoNames(run?.unreadRepos);
     const autofixNotDrivenTrend = withPreviousWeek(computeAutofixNotDrivenTrend(autofixNotDriven, prior?.data), prior?.week);
     const openVulnerabilitiesTrend = withPreviousWeek(computeOpenVulnerabilitiesTrend(openVulnerabilities, prior?.data, unreadSecurity), prior?.week);
@@ -731,6 +733,7 @@ function toolGetWorkOrders(minPriority) {
     shown: orders.length,
     byCause: all.reduce((acc, o) => ({ ...acc, [o.cause]: (acc[o.cause] ?? 0) + 1 }), {}),
     orders,
+    ...unreadWarnings(trustedRepoNames(parsed?.unread_repos)),
   };
 }
 
