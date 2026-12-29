@@ -309,11 +309,14 @@ describe('cursor across runs', () => {
     };
     const failing = new Set();
     globalThis.fetch = mock.fn(async (url) => {
-      const { pathname } = new URL(url);
+      const { pathname, searchParams } = new URL(url);
       if (pathname.endsWith('/actions/runs')) return json({ workflow_runs: [] });
       const key = Object.keys(data).find(k => pathname.endsWith(k));
       if (failing.has(key)) return { ok: false, status: 404, headers: new Map(), text: async () => 'Not Found' };
-      return json(data[key]);
+      if (!Array.isArray(data[key])) return json(data[key]);
+      const size = Number(searchParams.get('per_page'));
+      const start = (Number(searchParams.get('page') ?? 1) - 1) * size;
+      return json(data[key].slice(start, start + size));
     });
     return { data, failing };
   }
@@ -370,6 +373,30 @@ describe('cursor across runs', () => {
     assert.deepEqual(await run(), [10, 9]);
   });
 
+  it('reports every issue and PR opened since the last read, past one page', async () => {
+    const { data } = fakeGitHub();
+    const { run } = harness({ timestamp: new Date(Date.now() - 60 * 60 * 1000).toISOString() });
+    const created_at = new Date(Date.now() - 60 * 1000).toISOString();
+    const items = (from) => Array.from({ length: 120 }, (_, i) =>
+      ({ number: from + i, title: 'x', labels: [], created_at }));
+    data['/issues'] = items(1000);
+    data['/pulls'] = items(2000);
+    const numbers = (await run()).filter(n => n >= 1000);
+    assert.equal(numbers.length, 240);
+  });
+
+  it('does not forget an alert pushed off a full page', async () => {
+    const { data } = fakeGitHub();
+    const { run } = harness();
+    const full = Array.from({ length: 100 }, (_, i) => alert(200 - i));
+    data['/dependabot/alerts'] = full;
+    await run();
+    data['/dependabot/alerts'] = [alert(201), ...full];
+    assert.deepEqual(await run(), [201]);
+    data['/dependabot/alerts'] = full;
+    assert.deepEqual(await run(), []);
+  });
+
   it('keeps an alert list when the response is not a list', async () => {
     const { data } = fakeGitHub();
     const { saved, run } = harness();
@@ -398,11 +425,11 @@ describe('cursor across runs', () => {
 
   it('bounds the remembered lists, dropping the longest-remembered first', async () => {
     fakeGitHub();
-    const old = Array.from({ length: 500 }, (_, i) => `old-${i}`);
+    const old = Array.from({ length: 1500 }, (_, i) => `old-${i}`);
     const { saved, run } = harness({ timestamp: new Date().toISOString(), known_release_tags: old });
     await run();
     const tags = saved.cursor.known_release_tags;
-    assert.equal(tags.length, 200);
+    assert.equal(tags.length, 1000);
     assert.deepEqual(tags.slice(0, 5), ['v4', 'v3', 'v2', 'v1', 'old-0']);
   });
 });

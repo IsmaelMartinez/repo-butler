@@ -8,8 +8,11 @@ import { isBlocked } from './report-shared.js';
 
 const CURSOR_PATH = 'snapshots/monitor-cursor.json';
 // How many ids each known_* list remembers. It must stay above the largest
-// listing below (100), so that nothing still listed is ever dropped.
-const MAX_KNOWN = 200;
+// listing below (500, paginate's own cap), so that nothing still listed is ever
+// dropped.
+const MAX_KNOWN = 1000;
+// Alerts are read as one page: Dependabot rejects `page`, which paginate uses.
+const ALERT_PAGE = 100;
 
 // Thin orchestration wrapper used by the index dispatcher. Runs the monitor
 // detection phase and, if events were detected and a provider is configured,
@@ -88,7 +91,6 @@ async function detectNewIssues(gh, owner, repo, cursor) {
   try {
     const issues = await gh.paginate(`/repos/${owner}/${repo}/issues`, {
       params: { state: 'open', sort: 'created', direction: 'desc', since },
-      max: 50,
     });
 
     const knownNumbers = new Set(cursor?.known_issue_numbers || []);
@@ -119,7 +121,6 @@ async function detectNewPRs(gh, owner, repo, cursor) {
   try {
     const prs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
       params: { state: 'open', sort: 'created', direction: 'desc' },
-      max: 50,
     });
 
     const knownNumbers = new Set(cursor?.known_pr_numbers || []);
@@ -181,17 +182,20 @@ export const SCANNERS = [
 
 async function detectSecurityAlerts(gh, owner, repo, cursor) {
   const events = [];
-  // Keyed by cursor field. A scanner that could not be read has no entry.
+  // Both keyed by cursor field. A scanner that could not be read has no entry.
   const listed = {};
+  // Set when the page was full, so there may be open alerts beyond it.
+  const partial = {};
 
   for (const scanner of SCANNERS) {
     try {
       const path = scanner.path.replace('{owner}', owner).replace('{repo}', repo);
-      const data = await gh.request(path, { params: { state: 'open', per_page: 100 } });
+      const data = await gh.request(path, { params: { state: 'open', per_page: ALERT_PAGE } });
       if (!Array.isArray(data)) throw new Error('response was not a list');
       const knownAlerts = new Set(cursor?.[scanner.knownField] || []);
 
       listed[scanner.knownField] = data.map(a => a.number);
+      partial[scanner.knownField] = data.length >= ALERT_PAGE;
       for (const alert of data) {
         if (knownAlerts.has(alert.number)) continue;
         events.push({
@@ -218,7 +222,7 @@ async function detectSecurityAlerts(gh, owner, repo, cursor) {
     }
   }
 
-  return { events, listed };
+  return { events, listed, partial };
 }
 
 async function detectCIFailures(gh, owner, repo, since) {
@@ -316,9 +320,12 @@ function buildCursor({ cursor, events, timestamp, owner, repo, issues, prs, secu
   // is added to what is already known. A failed listing adds nothing.
   const remember = (field, listed) =>
     [...new Set([...listed, ...(cursor?.[field] || [])])].slice(0, MAX_KNOWN);
-  // An alert listing is the whole open set, so it replaces the list and a
-  // reopened alert is reported again. An unread scanner keeps its list.
-  const alerts = (field) => security.listed[field] ?? cursor?.[field] ?? [];
+  // An alert listing that is the whole open set replaces the list, so a
+  // reopened alert is reported again. A full page may not be the whole set, so
+  // it only adds. An unread scanner keeps its list.
+  const alerts = (field) => security.partial[field]
+    ? remember(field, security.listed[field])
+    : security.listed[field] ?? cursor?.[field] ?? [];
 
   return {
     timestamp,
