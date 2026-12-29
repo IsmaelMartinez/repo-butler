@@ -20,7 +20,7 @@ const STOP_WORDS = new Set([
 export function jaccardSimilarity(a, b) {
   const wordsOf = (s) => {
     const words = (s || '').toLowerCase().split(/\s+/)
-      .map(w => w.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?[+#]*/u)?.[0]).filter(Boolean);
+      .map(w => w.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?[+#]*/u)?.[0] ?? w).filter(Boolean);
     return new Set(words.filter(w => !STOP_WORDS.has(w)));
   };
 

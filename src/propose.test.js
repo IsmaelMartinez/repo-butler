@@ -58,7 +58,7 @@ describe('jaccardSimilarity', () => {
     assert.equal(jaccardSimilarity('auto-merge', 'auto merge'), 0);
     assert.ok(jaccardSimilarity('Add C++ support', 'Add C# support') < 0.6);
     assert.equal(jaccardSimilarity('bindings (C++)', 'bindings C++'), 1);
-    assert.equal(jaccardSimilarity('— scan', 'scan'), 1);
+    assert.ok(jaccardSimilarity('Support == operator', 'Support != operator') < 0.6);
   });
 
   it('is case-insensitive', () => {
