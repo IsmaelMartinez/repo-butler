@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  alertState, appRow, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
-  renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine, validateHerdrConfig, visibleLength, TOKEN_MAX,
+  alertState, appRow, deliverAlerts, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
+  renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine, validateHerdrConfig, visibleLength, withheld, SHOW_TRIES, TOKEN_MAX,
 } from './herdr.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -189,5 +189,104 @@ describe('governance warnings', () => {
     const out = renderGovernance({ count: 0, prs: [], warnings: [{ kind: 'gh-failed', repo: 'a', message: 'rate limited' }] }, { prs: [] }, painter(false));
     assert.match(out, /! a: rate limited/);
     assert.doesNotMatch(out, /object Object/);
+  });
+});
+
+describe('unread scanners', () => {
+  const unreadable = { unreadable: true };
+  const poll = (over, previous, findings = []) => alertState({ repos: [repo(over)] }, { findings }, previous);
+
+  it('keeps the last known high count, so reading the scanner again raises nothing', () => {
+    const highs = { codeScanning: { high: 2 } };
+    const first = poll(highs);
+    const second = poll({ codeScanning: unreadable }, first);
+    assert.deepEqual(newAlerts(first, second), []);
+    assert.equal(second['high:alpha'], 2);
+    assert.deepEqual(newAlerts(second, poll(highs, second)), []);
+  });
+
+  it('still raises what the scanners that were read add', () => {
+    const first = poll({ codeScanning: { high: 2 } });
+    const second = poll({ codeScanning: unreadable, vulns: { high: 3 } }, first);
+    assert.deepEqual(newAlerts(first, second).map((a) => a.text), ['alpha has 5 critical/high findings (was 2)']);
+  });
+
+  it('holds only the unread scanner\'s share, so a read one can fall and rise again', () => {
+    const first = poll({ vulns: { high: 3 } });
+    const second = poll({ secretScanning: unreadable }, first);
+    assert.equal(second['high:alpha'], undefined);
+    assert.deepEqual(newAlerts(second, poll({ vulns: { high: 3 } }, second)).map((a) => a.key), ['high:alpha']);
+  });
+
+  it('keeps only the findings an unread scanner can make disappear', () => {
+    const of = (type) => [{ type, repo: 'alpha', priority: 'high' }];
+    const after = (type, over) => `finding:${type}:alpha` in poll(over, poll({}, null, of(type)));
+    const secrets = { secretScanning: unreadable };
+    const provisional = { ...secrets, tier_provisional: true };
+    assert.equal(after('open-vulnerability', secrets), true);
+    assert.equal(after('stalled-alert', { vulns: unreadable }), true);
+    assert.equal(after('stalled-alert', secrets), false);
+    assert.equal(after('tier-uplift', provisional), true);
+    assert.equal(after('tier-regression', provisional), true);
+    assert.equal(after('tier-uplift', secrets), false);
+    assert.equal(after('automerge-unguarded', provisional), false);
+  });
+
+  it('raises nothing when a held finding is read again', () => {
+    const findings = [{ type: 'open-vulnerability', repo: 'alpha', priority: 'high' }];
+    const first = poll({}, null, findings);
+    const second = poll({ codeScanning: unreadable }, first);
+    assert.deepEqual(newAlerts(second, poll({}, second, findings)), []);
+    assert.deepEqual(poll({}, first), { 'tier:alpha': 'gold' }); // read and gone: cleared
+  });
+});
+
+describe('notification delivery', () => {
+  const calm = { 'tier:alpha': 'gold' };
+  // One poll as the watcher runs it, with the state round-tripped as the file is.
+  async function poll(previous, { over = {}, shows = false } = {}) {
+    const seen = { composed: 0, shown: 0, warned: [] };
+    const current = alertState({ repos: [repo(over)] }, { findings: [] }, previous);
+    const alerts = newAlerts(previous, current);
+    let file;
+    await deliverAlerts(alerts, {
+      current, saved: withheld(current, previous, alerts), owns: () => true,
+      compose: async () => { seen.composed++; return { title: 't', body: 'b' }; },
+      show: () => { seen.shown++; return shows; },
+      save: (state) => { file = JSON.stringify(state); },
+      log: () => {}, warn: (text) => seen.warned.push(text),
+    });
+    return { ...seen, state: file ? JSON.parse(file) : withheld(current, previous, alerts) };
+  }
+  const high = { over: { codeScanning: { high: 2 } } };
+
+  it('composes once, retries the notification alone and logs each failure', async () => {
+    const first = await poll(calm, high);
+    const second = await poll(first.state, high);
+    assert.deepEqual([first.composed, second.composed, second.shown], [1, 0, 1]);
+    assert.match(second.warned[0], /could not show.*try 2 of.*t — b/);
+    const third = await poll(second.state, { ...high, shows: true });
+    assert.deepEqual([third.composed, third.state['high:alpha'], third.state.pending], [0, 2, {}]);
+  });
+
+  it('keeps the note while the scanner behind it is unread', async () => {
+    const first = await poll(calm, high);
+    const second = await poll(first.state, { over: { codeScanning: { unreadable: true } } });
+    const third = await poll(second.state, high);
+    assert.deepEqual([second.composed, third.composed, third.shown], [0, 0, 1]);
+  });
+
+  it('composes again when the count has changed', async () => {
+    const first = await poll(calm, high);
+    const second = await poll(first.state, { over: { codeScanning: { high: 5 } } });
+    assert.equal(second.composed, 1);
+  });
+
+  it('gives up after SHOW_TRIES failures, logging the note', async () => {
+    const first = await poll(calm, high);
+    first.state.pending['high:alpha'].tries = SHOW_TRIES - 1;
+    const last = await poll(first.state, high);
+    assert.match(last.warned[0], /giving up.*t — b/);
+    assert.deepEqual([last.state['high:alpha'], last.state.pending], [2, {}]);
   });
 });

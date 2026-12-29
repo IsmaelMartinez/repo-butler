@@ -7,6 +7,8 @@
 // Every value reaching a pane comes from the same `callTool` answers the MCP
 // server gives, so the cockpit can never disagree with a briefing.
 
+import { hasUnreadableScanner, isScannerUnreadable } from './report-shared.js';
+
 export const HERDR_CONFIG_VERSION = 1;
 const PLACEHOLDERS = new Set(['${REPO}', '${HOME}', '${PROJECTS_DIR}']);
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -56,10 +58,13 @@ export function sparkline(values) {
 
 const tierPaint = (tier, paint) => (tier === 'gold' ? paint.yellow : tier === 'silver' ? paint.dim : tier === 'bronze' ? paint.magenta : paint.red);
 
-function highFindings(repo) {
+function highByScanner(repo) {
   const sum = (o) => (o ? (o.critical || 0) + (o.high || 0) : 0);
-  return sum(repo.vulns) + sum(repo.codeScanning) + (repo.secretScanning?.count || 0);
+  return { vulns: sum(repo.vulns), codeScanning: sum(repo.codeScanning), secretScanning: repo.secretScanning?.count || 0 };
 }
+
+const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
+const highFindings = (repo) => total(highByScanner(repo));
 
 // --- Config ---------------------------------------------------------------
 
@@ -328,16 +333,36 @@ export function planLayout(config, portfolio, existing, { hasDir, home, projects
 // Returns null when either answer is unavailable, so the caller keeps its last
 // good baseline instead of erasing it (which would re-alert old findings and
 // hide tier drops on recovery). A provisional tier is not an observation: the
-// last confirmed tier is carried forward instead.
+// last confirmed tier is carried forward instead. Nor is what an unread scanner
+// left out: its own share of the high count, and the findings it can make
+// disappear, keep what was last known, which includes an alert still waiting
+// for its notification.
 export function alertState(portfolio, findings, previous = null) {
   if (unavailable(portfolio, 'repos') || unavailable(findings, 'findings')) return null;
+  const known = { ...previous };
+  for (const [key, note] of Object.entries(previous?.pending || {})) known[key] = note.value;
   const state = {};
+  const held = new Set(); // `type:repo` findings whose absence proves nothing
   for (const r of portfolio.repos) {
     const key = `tier:${r.name}`;
     if (!r.tier_provisional) state[key] = r.tier;
-    else if (previous?.[key]) state[key] = previous[key];
-    const high = highFindings(r);
-    if (high) state[`high:${r.name}`] = high;
+    else if (known[key]) state[key] = known[key];
+    const counts = highByScanner(r);
+    for (const scanner of Object.keys(counts)) {
+      if (isScannerUnreadable(r[scanner])) counts[scanner] = known[`scanners:${r.name}`]?.[scanner] || 0;
+    }
+    if (total(counts)) {
+      state[`high:${r.name}`] = total(counts);
+      state[`scanners:${r.name}`] = counts;
+    }
+    if (hasUnreadableScanner(r)) held.add(`open-vulnerability:${r.name}`);
+    if (isScannerUnreadable(r.vulns)) held.add(`stalled-alert:${r.name}`);
+    // Governance proposes neither for a provisional tier.
+    if (r.tier_provisional) held.add(`tier-uplift:${r.name}`).add(`tier-regression:${r.name}`);
+  }
+  for (const [key, value] of Object.entries(known)) {
+    const [kind, ...rest] = key.split(':');
+    if (kind === 'finding' && held.has(rest.join(':'))) state[key] = value;
   }
   for (const f of findings.findings) {
     if (f.priority === 'high') state[`finding:${f.type}:${findingTarget(f)}`] = f.remediation?.rationale || f.type;
@@ -363,6 +388,58 @@ export function newAlerts(previous, current) {
     }
   }
   return alerts;
+}
+
+// The state to save before alerts are delivered: the current one, with each
+// pending alert's key put back to what it was (or left out if it is new). A
+// note already composed for an alert is kept, so it is not analysed again,
+// unless the tier or count it was written about has since changed.
+export function withheld(current, previous, alerts) {
+  const saved = { ...current, pending: {} };
+  for (const { key } of alerts) {
+    if (previous && key in previous) saved[key] = previous[key]; else delete saved[key];
+    const note = previous?.pending?.[key];
+    if (note && (key.startsWith('finding:') || note.value === current[key])) saved.pending[key] = note;
+  }
+  return saved;
+}
+
+export function acknowledge(saved, current, { key }) {
+  saved[key] = current[key];
+  delete saved.pending[key];
+}
+
+// A day of the watcher's default 30-minute polls.
+export const SHOW_TRIES = 48;
+
+// Shows each alert's note, one at a time, composing it only if none was kept.
+// An alert is acknowledged once its notification is shown: until then the saved
+// state keeps its old value and the note, so later polls retry the notification
+// alone. After SHOW_TRIES failures the note is logged and given up on. Returns
+// false as soon as `owns()` says another watcher has taken over.
+export async function deliverAlerts(alerts, { current, saved, owns, compose, show, save, log, warn }) {
+  for (const alert of alerts) {
+    if (!owns()) return false;
+    let note = saved.pending[alert.key];
+    if (!note) {
+      const composed = await compose(alert);
+      if (!owns()) return false;
+      note = saved.pending[alert.key] = { value: current[alert.key], ...composed, tries: 0 };
+      save(saved); // before showing, so a restart does not pay for it again
+    }
+    const text = `${note.title} — ${note.body}`;
+    if (show(note)) {
+      acknowledge(saved, current, alert);
+      log(text);
+    } else if (++note.tries < SHOW_TRIES) {
+      warn(`could not show a notification (try ${note.tries} of ${SHOW_TRIES}): ${text}`);
+    } else {
+      acknowledge(saved, current, alert);
+      warn(`giving up on a notification after ${SHOW_TRIES} tries: ${text}`);
+    }
+    save(saved);
+  }
+  return true;
 }
 
 // The prompt for the read-only analysis that runs before an alert is shown,
