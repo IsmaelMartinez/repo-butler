@@ -38,8 +38,8 @@
           "uniques": 3
         },
         "clones_14d": {
-          "count": 80,
-          "uniques": 36
+          "count": 100,
+          "uniques": 42
         }
       },
       "computed": {
@@ -109,7 +109,7 @@
       "id": 36797154,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 44,
+      "commits_6mo": 43,
       "stars": 5,
       "license": "MIT",
       "communityHealth": 100,
@@ -142,8 +142,8 @@
           "uniques": 2
         },
         "clones_14d": {
-          "count": 161,
-          "uniques": 64
+          "count": 105,
+          "uniques": 52
         }
       },
       "computed": {
@@ -217,7 +217,7 @@
       "stars": 5329,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 0.9722222222222222,
+      "ciPassRate": 0.972972972972973,
       "vulns": {
         "count": 4,
         "critical": 0,
@@ -421,11 +421,11 @@
       "id": 1004899012,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 268,
+      "commits_6mo": 266,
       "stars": 3,
       "license": "NOASSERTION",
       "communityHealth": 100,
-      "ciPassRate": 0.9195402298850575,
+      "ciPassRate": 0.9080459770114943,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -454,8 +454,8 @@
           "uniques": 13
         },
         "clones_14d": {
-          "count": 1053,
-          "uniques": 291
+          "count": 1015,
+          "uniques": 288
         }
       },
       "computed": {
@@ -554,12 +554,12 @@
       "pushed_at": "2026-12-28T22:22:09Z",
       "traffic": {
         "views_14d": {
-          "count": 6,
-          "uniques": 5
+          "count": 7,
+          "uniques": 6
         },
         "clones_14d": {
-          "count": 1186,
-          "uniques": 323
+          "count": 1476,
+          "uniques": 368
         }
       },
       "computed": {
@@ -658,12 +658,12 @@
       "pushed_at": "2026-12-28T10:58:59Z",
       "traffic": {
         "views_14d": {
-          "count": 9,
-          "uniques": 9
+          "count": 12,
+          "uniques": 12
         },
         "clones_14d": {
-          "count": 192,
-          "uniques": 72
+          "count": 216,
+          "uniques": 76
         }
       },
       "computed": {
@@ -733,7 +733,7 @@
       "id": 1185787142,
       "open_issues": 11,
       "open_bugs": 0,
-      "commits_6mo": 199,
+      "commits_6mo": 200,
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-29T19:19:23Z",
+      "pushed_at": "2026-12-29T19:24:19Z",
       "traffic": {
         "views_14d": {
           "count": 28,
@@ -837,7 +837,7 @@
       "id": 1196601911,
       "open_issues": 0,
       "open_bugs": 0,
-      "commits_6mo": 137,
+      "commits_6mo": 136,
       "stars": 4,
       "license": "MIT",
       "communityHealth": 100,
@@ -870,8 +870,8 @@
           "uniques": 19
         },
         "clones_14d": {
-          "count": 328,
-          "uniques": 100
+          "count": 386,
+          "uniques": 107
         }
       },
       "computed": {
@@ -945,7 +945,7 @@
       "stars": 3,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.8877551020408163,
+      "ciPassRate": 0.8775510204081632,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -970,12 +970,12 @@
       "pushed_at": "2026-12-26T17:02:13Z",
       "traffic": {
         "views_14d": {
-          "count": 49,
-          "uniques": 24
+          "count": 38,
+          "uniques": 20
         },
         "clones_14d": {
-          "count": 60,
-          "uniques": 30
+          "count": 69,
+          "uniques": 40
         }
       },
       "computed": {
