@@ -265,6 +265,8 @@ describe('governance warnings', () => {
   it('renders object warnings by repo and message', () => {
     const out = renderGovernance({ count: 0, prs: [], warnings: [{ kind: 'gh-failed', repo: 'a', message: 'rate limited' }] }, { prs: [] }, painter(false));
     assert.match(out, /! a: rate limited/);
+    assert.match(out, /Open governance PRs \(\?\)/, 'an empty partial listing is no zero');
+    assert.match(out, /Stale Dependabot PRs, 30\+ days \(0\)/, 'a complete empty listing still is');
     assert.doesNotMatch(out, /object Object/);
   });
 });

@@ -255,13 +255,15 @@ export function renderGovernance(prs, stale, paint) {
   const text = (w) => (typeof w === 'string' ? w : `${w?.repo ? `${w.repo}: ` : ''}${w?.message || w?.kind || JSON.stringify(w)}`);
   const warn = (answer) => (answer?.warnings || []).map((w) => paint.yellow(`  ! ${text(w)}`));
   const pdown = unavailable(prs, 'prs');
-  const lines = [paint.bold(`Open governance PRs (${pdown ? '?' : prs.count ?? prs.prs.length})`)];
+  // An empty list that came with warnings was not read in full, so it is no zero.
+  const count = (answer, down) => (down || (!answer.prs.length && answer.warnings?.length) ? '?' : answer.count ?? answer.prs.length);
+  const lines = [paint.bold(`Open governance PRs (${count(prs, pdown)})`)];
   for (const p of pdown ? [] : prs.prs) lines.push(`  ${paint.green('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.tool || p.title || ''}`);
   if (pdown) lines.push(paint.red(`  unavailable: ${pdown}`));
   else if (!prs.prs.length) lines.push(paint.dim(prs.warnings?.length ? '  none found, but the listing was incomplete:' : '  none open'));
   lines.push(...warn(prs));
   const sdown = unavailable(stale, 'prs');
-  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${sdown ? '?' : stale.count ?? stale.prs.length})`));
+  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${count(stale, sdown)})`));
   for (const p of sdown ? [] : stale.prs) lines.push(`  ${paint.yellow('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.title || ''} ${paint.dim(`${p.age_days ?? '?'}d`)}`);
   if (sdown) lines.push(paint.red(`  unavailable: ${sdown}`));
   else if (!stale.prs.length) lines.push(stale.warnings?.length ? paint.dim('  none found, but the listing was incomplete:') : paint.green('  none ✓'));
