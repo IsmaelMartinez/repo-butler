@@ -56,6 +56,8 @@ describe('jaccardSimilarity', () => {
       'decision: delete unused discovery surfaces (AsyncAPI spec, A2A agent card)',
     ) > 0.6);
     assert.equal(jaccardSimilarity('auto-merge', 'auto merge'), 0);
+    assert.ok(jaccardSimilarity('Add C++ support', 'Add C# support') < 0.6);
+    assert.equal(jaccardSimilarity('bindings (C++)', 'bindings C++'), 1);
     assert.equal(jaccardSimilarity('— scan', 'scan'), 1);
   });
 

@@ -14,13 +14,13 @@ const STOP_WORDS = new Set([
 
 /**
  * Jaccard similarity between two strings based on word overlap.
- * Words are lowercased, lose the punctuation around them, and common stop words are stripped.
+ * Words are lowercased, lose the punctuation around them (but not the end of C++ or C#), and common stop words are stripped.
  * Returns a value between 0 (no overlap) and 1 (identical word sets).
  */
 export function jaccardSimilarity(a, b) {
   const wordsOf = (s) => {
     const words = (s || '').toLowerCase().split(/\s+/)
-      .map(w => w.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/u)?.[0]).filter(Boolean);
+      .map(w => w.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?[+#]*/u)?.[0]).filter(Boolean);
     return new Set(words.filter(w => !STOP_WORDS.has(w)));
   };
 
