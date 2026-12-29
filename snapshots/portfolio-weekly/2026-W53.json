@@ -213,11 +213,11 @@
       "id": 151476958,
       "open_issues": 25,
       "open_bugs": 7,
-      "commits_6mo": 468,
+      "commits_6mo": 470,
       "stars": 5329,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.92,
       "vulns": {
         "count": 4,
         "critical": 0,
@@ -239,7 +239,7 @@
       },
       "ci": 19,
       "released_at": "2026-12-24T15:52:18Z",
-      "pushed_at": "2026-12-29T17:38:46Z",
+      "pushed_at": "2026-12-29T23:21:42Z",
       "traffic": {
         "views_14d": {
           "count": 9105,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-29T14:37:42Z",
+      "pushed_at": "2026-12-29T23:10:25Z",
       "traffic": {
         "views_14d": {
           "count": 14,
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-29T19:46:48Z",
+      "pushed_at": "2026-12-29T23:48:33Z",
       "traffic": {
         "views_14d": {
           "count": 28,
