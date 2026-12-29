@@ -210,7 +210,7 @@ export async function runGovernance(context) {
     // and the MCP trend reads this figure to tell the two apart.
     const unreadSecurity = eligibleRepos(portfolio.repos)
       .filter(r => hasUnreadableScanner(context.repoDetails[r.name])).length;
-    await store.writeGovernanceWeekly(context.governanceFindings, { unreadSecurity });
+    await store.writeGovernanceWeekly(context.governanceFindings, { unreadSecurity, unreadRepos: context.governanceUnread });
 
     // Always persist — even an empty array — so the data branch reflects
     // the current portfolio state. Otherwise stale findings linger after

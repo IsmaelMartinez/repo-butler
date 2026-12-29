@@ -347,16 +347,20 @@ describe('generateTemplate', () => {
     assert.match(c, /actions\/checkout@[0-9a-f]{40}/);
   });
 
-  it('generates an OSV-Scanner workflow pinned to the v2.5.0 tag SHA', () => {
+  it('generates an OSV-Scanner workflow pinned as this repository pins its own', () => {
     const result = generateTemplate('osv-scanner', 'JavaScript', 'IsmaelMartinez');
     assert.equal(result.path, '.github/workflows/osv-scanner.yml');
-    // The reusable workflows are pinned to the commit the v2.5.0 TAG points at.
+    // Dependabot bumps the workflow but not this template's string, so hold the two together.
+    const pins = (text) => text.match(/osv-scanner-reusable(-pr)?\.yml@[0-9a-f]{40} # v\S+/g);
+    const own = readFileSync(new URL('../.github/workflows/osv-scanner.yml', import.meta.url), 'utf8');
+    assert.deepEqual(pins(result.content), pins(own));
+    // The reusable workflows are pinned to the commit the v2.7.1 TAG points at.
     // Lifting a SHA out of the reusable workflow's own `uses:` lines yields the
-    // inner composite-action pin, which is three commits behind and still calls
-    // the scanner at v2.3.8 — green either way, so only this assertion catches it.
+    // inner composite-action pin, which is three commits behind the tag — green
+    // either way, so only this assertion catches it.
     assert.equal(
-      (result.content.match(/@8deb546fdb875b9996d27d4950be7312dac076a1/g) || []).length, 2,
-      'both reusable workflows must carry the v2.5.0 tag SHA');
+      (result.content.match(/@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2\.7\.1/g) || []).length, 2,
+      'both reusable workflows must carry the v2.7.1 tag SHA');
     assert.ok(result.content.includes('osv-scanner-reusable-pr.yml@'));
     assert.ok(result.content.includes('osv-scanner-reusable.yml@'));
     assert.ok(result.content.includes("cron: '0 4 * * 1'"));

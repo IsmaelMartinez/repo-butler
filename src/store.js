@@ -342,11 +342,13 @@ export function createStore(context) {
   // `unreadSecurity` (#477) is how many eligible repos had a scanner unread
   // this run: such a repo drops out of the open-vulnerability count without
   // anything being fixed, so a trend must know the figure to stay honest.
-  async function writeGovernanceWeekly(findings, { unreadSecurity } = {}) {
+  // `unreadRepos` names the repos the governance audits could not read this run:
+  // their findings may be missing, which is not the same as resolved.
+  async function writeGovernanceWeekly(findings, { unreadSecurity, unreadRepos } = {}) {
     if (!Array.isArray(findings)) return;
     await ensureDataBranch();
     const weekKey = isoWeekKey(new Date());
-    await writeFile(`${GOVERNANCE_WEEKLY_DIR}/${weekKey}.json`, JSON.stringify({ findings, unreadSecurity }, null, 2));
+    await writeFile(`${GOVERNANCE_WEEKLY_DIR}/${weekKey}.json`, JSON.stringify({ findings, unreadSecurity, unreadRepos }, null, 2));
     console.log(`Governance weekly snapshot saved as ${weekKey} (${findings.length} findings).`);
     await pruneDir(GOVERNANCE_WEEKLY_DIR, MAX_WEEKLY_SNAPSHOTS, 'prune old governance snapshot');
   }

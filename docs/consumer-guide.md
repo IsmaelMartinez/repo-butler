@@ -43,11 +43,11 @@ Available tools:
 
 `get_weekly_trend` — Up to twelve weeks of health metrics (open issues, CI pass rate, community health, tier) for one repo, or portfolio-wide when no repo is given.
 
-`get_governance_findings` — The latest governance findings of every type (see [Governance Findings](#governance-findings) below), with summary counts and week-over-week trends.
+`get_governance_findings` — The latest governance findings of every type (see [Governance Findings](#governance-findings) below), with summary counts and week-over-week trends. `summary.unreadRepos` names the repos the audits could not read. When it names any, findings for them may be missing and the answer also carries `warnings`. It is `null` when nothing was recorded for these findings.
 
 `get_open_governance_prs` — The butler's outstanding `repo-butler/apply-*` remediation PRs across the portfolio.
 
-`list_stale_dependabot_prs` — Dependabot PRs that have been open longer than a minimum age.
+`list_stale_dependabot_prs` — Dependabot PRs that have been open longer than a minimum age. It carries the same `warnings` when the governance audits could not read every repo.
 
 `trigger_refresh` — Trigger a fresh report regeneration. Runs the GitHub Actions workflow asynchronously (~7 minutes). Use after making health improvements to see updated results. Pass `phase: "report"` for dashboards only or `phase: "all"` for the full pipeline. The run is a dry run unless you also pass `live: true`: the dashboards are regenerated either way, but only a live run opens the roadmap or onboarding pull requests.
 
