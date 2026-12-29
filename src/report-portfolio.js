@@ -435,9 +435,11 @@ export function buildGovernanceSection(findings) {
           .join('<br>');
         const more = items.length > 8 ? `<br><span class="muted">and ${items.length - 8} more</span>` : '';
         const stale = Array.isArray(f.authorStale) && f.authorStale.length ? `${f.authorStale.length}` : '';
+        const unreadNote = f.unread ? '<strong>not read, so not known</strong>'
+          : f.unreadItems ? `<br><span class="muted">${escHtml(String(f.unreadItems))} item(s) not read</span>` : '';
         return `<tr>
   <td><a href="${escHtml(f.repo)}.html">${escHtml(f.repo)}</a>${f.soak !== false ? ' <span class="muted">(soak)</span>' : ''}</td>
-  <td>${list || '<span class="muted">none</span>'}${more}</td>
+  <td>${f.unread ? '' : list || '<span class="muted">none</span>'}${more}${unreadNote}</td>
   <td>${escHtml(stale)}</td>
   <td>${escHtml(String(f.worker ?? ''))}</td>
 </tr>`;

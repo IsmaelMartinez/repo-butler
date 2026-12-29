@@ -5,10 +5,14 @@
 // Accuracy beats coverage. The factory design's anti-goal is "a queue that
 // cries wolf": if items that are really the author's move show up here, the
 // owner stops reading it. So every uncertain read leaves an item OUT:
-//   - a listing that may be truncated makes the whole repo unread;
+//   - a listing that may be truncated makes the whole repo unread (bar the
+//     comment window, a shortcut: an item it does not hold in full is read
+//     on its own);
 //   - an item whose comment history cannot be read is left out, not guessed;
 //   - a push since the owner's review is timed by the PR's updated_at, which
 //     can only understate how long it has waited.
+// A repo with nothing to list because something went unread still gets a
+// finding, marked `unread`, so it never looks like an empty queue.
 //
 // It ships in soak (ADR-016): findings carry `soak: true` until the owner sets
 // `owner-move: dispatch: true`, and factory.js stationFor keeps a soaking
@@ -17,15 +21,16 @@
 
 import { eligibleRepos, listOpenPRs } from './governance-repos.js';
 import { REPO_NAME_PATTERN } from './safety.js';
-import { actionsStateOn } from './release-pending.js';
+import { latestRunsOn } from './release-pending.js';
 
 const DAY_MS = 86_400_000;
-// Above this, a listing may be truncated, and a truncated listing could hide
+// Above these, a listing may be truncated, and a truncated listing could hide
 // the very comment that decides whose move it is.
 const MAX_OPEN_ITEMS = 300;
-const MAX_WINDOW_COMMENTS = 1000;
 const MAX_ITEM_COMMENTS = 300;
-// Full-history reads for long-quiet items, per repo per run.
+// How much of the repo-wide comment window is read; it may be cut short.
+const MAX_WINDOW_COMMENTS = 1000;
+// Full-history reads for items the window does not hold, per repo per run.
 const MAX_QUIET_READS = 60;
 const SAFE_LABEL = /^[A-Za-z0-9 _.:/()-]{1,50}$/;
 
@@ -183,34 +188,15 @@ async function listCapped(gh, path, params, cap) {
   return rows;
 }
 
-// Every page of a wrapped runs listing, checked against its total_count: a
-// head on an unread page would never be nominated, and its PR would read as
-// waiting on its author. A missing count, a short page or too many pages
-// throws, and the repo is reported unread.
-const MAX_RUN_PAGES = 5;
-async function readAllRuns(gh, path, params) {
-  const runs = [];
-  for (let page = 1; page <= MAX_RUN_PAGES; page++) {
-    const res = await gh.request(path, { params: { ...params, per_page: 100, page } });
-    const batch = res?.workflow_runs;
-    const total = res?.total_count;
-    if (!Array.isArray(batch) || !Number.isInteger(total) || total < 0) throw Object.assign(new Error('malformed runs page'), { code: 'NON_ARRAY_PAGE' });
-    runs.push(...batch);
-    if (runs.length >= total) return runs;
-    if (batch.length === 0) break;
-  }
-  throw Object.assign(new Error('runs listing incomplete'), { code: 'TRUNCATED' });
-}
-
 async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
   const sinceIso = new Date(now - cfg.windowDays * DAY_MS).toISOString();
-  const [open, windowComments, prs, runs] = await Promise.all([
+  const [open, windowComments, prs] = await Promise.all([
     listCapped(gh, `/repos/${owner}/${repo}/issues`, { state: 'open' }, MAX_OPEN_ITEMS),
-    listCapped(gh, `/repos/${owner}/${repo}/issues/comments`, { since: sinceIso, sort: 'created', direction: 'asc' }, MAX_WINDOW_COMMENTS),
+    // Not listCapped: a busy repo always overflows this, and an item the cut
+    // window does not hold in full is read on its own below.
+    gh.paginate(`/repos/${owner}/${repo}/issues/comments`, { params: { since: sinceIso, sort: 'created', direction: 'asc' }, max: MAX_WINDOW_COMMENTS }),
     listOpenPRs(gh, owner, repo, openPRs),
-    readAllRuns(gh, `/repos/${owner}/${repo}/actions/runs`, { status: 'action_required', event: 'pull_request' }),
   ]);
-  const approvalShas = new Set(runs.map(r => r?.head_sha).filter(Boolean));
   const prByNumber = new Map((Array.isArray(prs) ? prs : []).map(p => [p.number, p]));
 
   const byIssue = new Map();
@@ -233,7 +219,7 @@ async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
     // The window is a shortcut. An item with comments but none in the window
     // could still hold an old question from the owner, so read its history;
     // and an item whose window holds fewer comments than it has might have
-    // its decisive comment just outside it.
+    // its decisive comment outside it.
     const count = Number.isInteger(item.comments) ? item.comments : 0;
     if (count > comments.length) {
       if (quietReads >= MAX_QUIET_READS) { unreadItems += 1; continue; }
@@ -246,7 +232,7 @@ async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
       }
     }
     let reviews = [];
-    let confirmedShas = new Set();
+    const approvalShas = new Set();
     if (isPR) {
       try {
         reviews = await listCapped(gh, `/repos/${owner}/${repo}/pulls/${item.number}/reviews`, {}, MAX_ITEM_COMMENTS);
@@ -258,16 +244,18 @@ async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
         unreadItems += 1;
         continue;
       }
-      // The action_required listing keeps runs a later close-and-reopen or
-      // approval superseded, so a candidate is confirmed on the latest run of
-      // each workflow on that head, the rule release-pending uses.
-      if (pr.head?.sha && approvalShas.has(pr.head.sha)) {
-        const actions = await actionsStateOn(gh, owner, repo, pr.head.sha);
-        if (!actions) { unreadItems += 1; continue; }
-        if (actions.state === 'awaiting-approval') confirmedShas = new Set([pr.head.sha]);
+      // Runs are read per head, never as the repo's whole action_required
+      // history, which only grows. The latest run of each workflow counts,
+      // the rule release-pending uses, and one awaiting approval is the owner's
+      // move whatever else is still queued. Only someone else's PR can wait on
+      // that approval.
+      if (pr.head?.sha && lower(item.user.login) !== lower(owner)) {
+        const runs = await latestRunsOn(gh, owner, repo, pr.head.sha);
+        if (!runs) { unreadItems += 1; continue; }
+        if (runs.some(r => r?.conclusion === 'action_required')) approvalShas.add(pr.head.sha);
       }
     }
-    const verdict = classifyItem({ item, pr, comments, reviews, owner, approvalShas: confirmedShas, cfg, now });
+    const verdict = classifyItem({ item, pr, comments, reviews, owner, approvalShas, cfg, now });
     const labels = labelNames(item).filter(n => SAFE_LABEL.test(n)).slice(0, 10);
     if (verdict?.ownerMove) {
       items.push({ kind: isPR ? 'pr' : 'issue', number: item.number, reason: verdict.ownerMove.reason, waitingDays: days(verdict.ownerMove.since, now), labels });
@@ -284,14 +272,19 @@ async function scanRepo(gh, owner, repo, { openPRs, cfg, now }) {
 
 /**
  * Detect owner-move findings across the eligible (public, active) repos.
- * Never throws: a repo that cannot be read in full is reported in `unread`
- * and yields no finding, never a partial one.
+ * Never throws: a repo that cannot be read, or that has unread items and
+ * nothing to list, is named in `unread` and yields a finding marked `unread`
+ * with no items, never a partial one.
  * @returns {Promise<{ findings: object[], unread: string[] }>}
  */
 export async function detectOwnerMoves(gh, owner, repos, { openPRs = null, config = null, now = Date.now() } = {}) {
   const cfg = ownerMoveConfig(config);
   const findings = [];
   const unread = [];
+  const markUnread = (repo, unreadItems) => {
+    unread.push(repo);
+    findings.push({ type: 'owner-move', repo, items: [], authorStale: [], unread: true, ...(unreadItems ? { unreadItems } : {}), worker: workerFor(repo, cfg.workers), soak: !cfg.dispatch, priority: 'low' });
+  };
   // portfolio.repos only, never privateRepos (see AGENTS.md's private-repo section).
   for (const r of eligibleRepos(Array.isArray(repos) ? repos : [])) {
     const repo = r.name;
@@ -304,7 +297,7 @@ export async function detectOwnerMoves(gh, owner, repos, { openPRs = null, confi
         // would look the same as a clean, empty queue.
         if (unreadItems > 0) {
           console.warn(`Owner-move: ${repo} has ${unreadItems} unread item(s) and nothing listed.`);
-          unread.push(repo);
+          markUnread(repo, unreadItems);
         }
         continue;
       }
@@ -324,7 +317,7 @@ export async function detectOwnerMoves(gh, owner, repos, { openPRs = null, confi
       });
     } catch (err) {
       console.warn(`Owner-move: ${repo} unread (${err.status ?? err.code ?? 'no status'}).`);
-      unread.push(repo);
+      markUnread(repo);
     }
   }
   return { findings, unread };
