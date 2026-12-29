@@ -12,7 +12,7 @@ Amended: 2026-09-30 — the third gate's config key is now `limits.apply_enabled
 Amended: 2026-12-29 — the gates have changed since the text below was written.
 
 - Gate 4 is a cap per tool, not per run: 5 by default, or the tool's `apply-cap` entry. The run-wide total on templated PRs went when `capPerTool` ([ADR-007](007-agents-and-execution.md)) replaced it, so one run can open up to the cap for every tool.
-- The cap is allocated after each target has been screened, and settings writes count it after the live read, so a repo that needs nothing holds no slot.
+- The cap is allocated after each target has been screened, and the writes that enable a setting count it after the live read, so a repo that needs nothing holds no slot. The rollback, `dependabot-security-off`, is different: it caps its target list first and never reads the setting, so repos where it is already off use up slots, and one run may not undo everything.
 - An apply PR closed without merging is a decline for 30 days, and one labelled `governance-declined` never ages out.
 - Templates only add. A file already at the template's path, or at an equivalent one, means no PR, and so does a PR history or target file that cannot be read.
 - Every action a template installs is pinned to a commit SHA. The pins are strings in `src/apply-templates.js`, which Dependabot does not bump.
