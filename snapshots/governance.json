@@ -220,27 +220,5 @@
       "worker": "teams-for-linux-issue-review",
       "station": "report-only"
     }
-  },
-  {
-    "type": "owner-move",
-    "repo": "repo-butler",
-    "items": [],
-    "authorStale": [],
-    "unread": true,
-    "unreadItems": 1,
-    "worker": "pr-maintainer",
-    "soak": true,
-    "priority": "low",
-    "remediation": {
-      "executor": "manual",
-      "targetFiles": [],
-      "intent": "Check repo-butler by hand: owner moves could not be read",
-      "rationale": "Not read in full this run, so nothing is listed; this is not an empty queue. 1 item(s) could not be read and are not listed. Soaking: report-only until owner-move.dispatch is true.",
-      "acceptanceCriteria": [
-        "A later run reads the repo"
-      ],
-      "worker": "pr-maintainer",
-      "station": "report-only"
-    }
   }
 ]
