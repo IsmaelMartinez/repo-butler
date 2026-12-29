@@ -64,9 +64,10 @@ export async function runGovernance(context) {
 
   // Repos a detector said it could not read, and every eligible repo when a
   // detector failed outright: without this an empty findings list reads as an
-  // all-clear (#477). The Dependabot, butler-PR and release audits do not report
-  // their per-repo skips, so this can under-count.
+  // all-clear (#477). Release advice still given on partial evidence (its alert
+  // or issue read failed) is logged there and not counted here.
   const unread = new Set();
+  const onUnread = name => unread.add(name);
   const markAllUnread = () => eligibleRepos(portfolio.repos).forEach(r => unread.add(r.name));
 
   // One open-PR sweep, shared by every PR-reading detector. They all read the
@@ -145,14 +146,14 @@ export async function runGovernance(context) {
   // runGovernance before writeGovernanceFindings, leaving the data branch
   // serving the PREVIOUS run's findings while the phase reports failure. The
   // phase must degrade to "this detector found nothing", never to stale output.
-  const stale = await auditDependabot(gh, owner, portfolio.repos, { openPRs })
+  const stale = await auditDependabot(gh, owner, portfolio.repos, { openPRs, onUnread })
     .catch(err => { console.error(`Dependabot audit failed: ${err.message}`); markAllUnread(); return []; });
   if (stale.length > 0) {
     context.governanceFindings.push(...stale);
     console.log(`Dependabot audit: ${stale.length} repos with stale PRs.`);
   }
 
-  const butlerPRs = await auditButlerPRs(gh, owner, portfolio.repos, { openPRs })
+  const butlerPRs = await auditButlerPRs(gh, owner, portfolio.repos, { openPRs, onUnread })
     .catch(err => { console.error(`Butler PR audit failed: ${err.message}`); markAllUnread(); return []; });
   if (butlerPRs.length > 0) {
     context.governanceFindings.push(...butlerPRs);
@@ -163,7 +164,7 @@ export async function runGovernance(context) {
   // shipping yet? The previous run's findings let an unchanged verdict keep
   // its `since` date. Wrapped like the audits above, for the same reason.
   const priorFindings = store?.readGovernanceFindings ? await store.readGovernanceFindings() : null;
-  const releases = await detectReleaseAdvice(gh, owner, portfolio.repos, { openPRs, prior: priorFindings })
+  const releases = await detectReleaseAdvice(gh, owner, portfolio.repos, { openPRs, prior: priorFindings, onUnread })
     .catch(err => { console.error(`Release advice failed: ${err.message}`); markAllUnread(); return []; });
   if (releases.length > 0) {
     context.governanceFindings.push(...releases);

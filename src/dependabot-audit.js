@@ -12,14 +12,16 @@ const HIGH_PRIORITY_DAYS = 60;
  * @param {object} gh — GitHub API client (createClient return)
  * @param {string} owner — repo owner
  * @param {Array} repos — portfolio repos from observePortfolio()
- * @param {{ openPRs?: Object }} [options] — pre-fetched `{ repoName: prs[] }` map
+ * @param {{ openPRs?: Object, onUnread?: Function }} [options] — pre-fetched `{ repoName: prs[] }` map
  *   (governance.js fetchOpenPRs). Optional and backwards compatible: omit it and
  *   each repo is listed on demand exactly as before. It exists so this audit and
  *   the butler-PR audit, which read the identical open-PR list, do not sweep it
  *   twice on every pipeline run.
+ *   `onUnread(repoName)` is called for a repo that could not be read, so the
+ *   caller can tell "nothing stale" from "not looked at".
  * @returns {Array} findings of type 'dependabot-stale'
  */
-export async function auditDependabot(gh, owner, repos, { openPRs = null } = {}) {
+export async function auditDependabot(gh, owner, repos, { openPRs = null, onUnread = () => {} } = {}) {
   const eligible = eligibleRepos(repos);
 
   const now = Date.now();
@@ -47,9 +49,8 @@ export async function auditDependabot(gh, owner, repos, { openPRs = null } = {})
         priority: maxAge > HIGH_PRIORITY_DAYS ? 'high' : 'medium',
       };
     } catch (err) {
-      if (err.status === 403 || err.status === 404) {
-        console.log(`dependabot-audit: skipping ${repo.name} (${err.message.slice(0, 80)})`);
-      }
+      console.log(`dependabot-audit: skipping ${repo.name} (${err.status ?? 'error'})`);
+      onUnread(repo.name);
       return null;
     }
   }));

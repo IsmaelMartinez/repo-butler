@@ -491,9 +491,10 @@ const PRIORITY = { 'release-now': 'high', breaking: 'medium', 'good-moment': 'me
  * One `release-advice` finding per open release PR. `prior` is the previous
  * run's findings: a finding whose verdict has not changed keeps its `since`
  * date, so a briefing can tell a new verdict from a repeated one.
+ * `onUnread(repoName)` is called for a repo that was skipped unread.
  * @returns {Promise<Array>}
  */
-export async function detectReleaseAdvice(gh, owner, repos, { openPRs = null, prior = null, now = Date.now() } = {}) {
+export async function detectReleaseAdvice(gh, owner, repos, { openPRs = null, prior = null, now = Date.now(), onUnread = () => {} } = {}) {
   if (!Array.isArray(repos)) return [];
   const today = new Date(now).toISOString().slice(0, 10);
   const before = new Map((Array.isArray(prior) ? prior : [])
@@ -503,7 +504,7 @@ export async function detectReleaseAdvice(gh, owner, repos, { openPRs = null, pr
   const perRepo = await Promise.all(eligibleRepos(repos).map(async (repo) => {
     try {
       const prs = await listOpenPRs(gh, owner, repo.name, openPRs);
-      if (!Array.isArray(prs)) return [];
+      if (!Array.isArray(prs)) throw new Error('open PRs are not a list');
       const findings = [];
       for (const pr of prs) {
         if (!isReleasePR(pr)) continue;
@@ -525,6 +526,7 @@ export async function detectReleaseAdvice(gh, owner, repos, { openPRs = null, pr
       return findings;
     } catch (err) {
       console.log(`release-advice: skipping ${repo.name} (${err.status ?? 'error'})`);
+      onUnread(repo.name);
       return [];
     }
   }));
