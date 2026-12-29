@@ -290,6 +290,47 @@ describe('report — unreadable chart data (#501)', () => {
     });
   }
 
+  // 10 commits is where the full page, with its own cache write, takes over.
+  for (const commits of [0, 10]) {
+    it(`keeps the dependency inventory on a second run where nothing changed (${commits} commits)`, async () => {
+      const { trustedRepoCache } = await import('./data-trust.js');
+      let sbomReads = 0;
+      globalThis.fetch = async (url) => {
+        const u = new URL(url);
+        if (u.pathname.endsWith('/dependency-graph/sbom')) {
+          sbomReads++;
+          return ok({ sbom: { packages: [{ SPDXID: 'SPDXRef-npm-widget', name: 'widget', versionInfo: '1.0.0', licenseConcluded: 'AGPL-3.0' }] } });
+        }
+        if (u.pathname === '/search/commits') return ok({ total_count: commits });
+        if (/\/(pulls|issues|releases)$/.test(u.pathname)) return ok([]);
+        // A permissively licensed repo, so the AGPL dependency is a concern.
+        return ok(u.pathname === '/repos/o/repo-a' ? { license: { spdx_id: 'MIT' } } : {});
+      };
+      const { context, cacheWrites } = makeContext(['repo-a']);
+      delete context.repoDetails;
+      // Through JSON and the type check, as store.readRepoCache reads it.
+      context.store.readRepoCache = async () => trustedRepoCache(JSON.parse(JSON.stringify(cacheWrites.at(-1) ?? null)));
+      const inventory = async () => {
+        const { err } = await run({ ...context });
+        assert.equal(err, undefined);
+        return readFile(join(outDir, 'index.html'), 'utf8');
+      };
+
+      assert.match(await inventory(), /across 1 repos with SBOM/);
+      const second = await inventory();
+      assert.match(second, /across 1 repos with SBOM/);
+      assert.match(second, /<td>repo-a<\/td><td>widget<\/td>/, 'the licence concern survives the cache hit');
+      assert.equal(sbomReads, 1, 'served from the cache');
+      assert.equal('chartData' in cacheWrites[0].repos['repo-a'], commits >= 10, 'the intended cache write ran');
+      // The first write is the one made from the fetched SBOM; a later one is
+      // already slimmed by the type check on the way in.
+      for (const write of [cacheWrites[0], cacheWrites.at(-1)]) {
+        assert.deepEqual(write.repos['repo-a'].details.sbom,
+          { count: 1, packages: [{ id: 'SPDXRef-npm-widget', name: 'widget', license: 'AGPL-3.0' }] });
+      }
+    });
+  }
+
   // #558: the portfolio page renders governance, so a same-day, same-snapshot
   // run whose governance differs must not leave the earlier page standing.
   it('regenerates a non-forced repeat run only when the governance results differ', async () => {
