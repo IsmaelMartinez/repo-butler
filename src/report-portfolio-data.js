@@ -334,6 +334,8 @@ async function refreshCachedDetails(gh, owner, r, cached) {
 // computing (202, empty body) participation reads 0, the same value a failed
 // search has always produced, so a renderer sees no new shape.
 const PARTICIPATION_WEEKS = 26;
+// Most open PRs one repo counts (100 to a call); past it the column prints 'N+'.
+const OPEN_PR_CAP = 500;
 function commitsFromParticipation(participation) {
   const all = participation?.all;
   return Array.isArray(all) ? all.slice(-PARTICIPATION_WEEKS).reduce((sum, n) => sum + (Number(n) || 0), 0) : 0;
@@ -464,7 +466,7 @@ async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = tru
       .catch(() => null),
     codeScanning: fetchCodeScanningSummary(gh, owner, r.name),
     secretScanning: fetchSecretScanningSummary(gh, owner, r.name),
-    openPRCount: gh.paginate(`/repos/${owner}/${r.name}/pulls`, { params: { state: 'open' }, max: 100 })
+    openPRCount: gh.paginate(`/repos/${owner}/${r.name}/pulls`, { params: { state: 'open' }, max: OPEN_PR_CAP })
       .then(prs => prs.length)
       .catch(() => null),
     traffic: fetchTraffic(gh, owner, r.name),
@@ -527,7 +529,7 @@ async function fetchFreshDetails(gh, owner, r, cached, { commitsFromSearch = tru
   const { ci, hasReleaseWorkflow } = workflowsMeta;
   const hasOsvScanner = workflowPresence(workflowFiles, OSV_WORKFLOW_FILE);
   const hasAutoMergeWorkflow = workflowPresence(workflowFiles, AUTOMERGE_WORKFLOW_FILE);
-  return { commits, weekly, license, ci, communityHealth, vulns, ciPassRate, open_issues: openIssues.total, open_bugs: openIssues.bugs, open_prs: openPRCount, sbom, released_at: releasedAt, hasIssueTemplate, hasAutoMergeWorkflow, hasReleaseWorkflow, hasOsvScanner, allowAutoMerge, hasCodeowners: governanceFiles.hasCodeowners, hasSecurityPolicy: governanceFiles.hasSecurityPolicy, hasCopilotReview: copilotReview.hasCopilotReview, requiresStatusChecks: checksRequired, autofix, libyear: null, codeScanning, secretScanning, traffic };
+  return { commits, weekly, license, ci, communityHealth, vulns, ciPassRate, open_issues: openIssues.total, open_bugs: openIssues.bugs, open_prs: openPRCount, openPRsCapped: openPRCount >= OPEN_PR_CAP, sbom, released_at: releasedAt, hasIssueTemplate, hasAutoMergeWorkflow, hasReleaseWorkflow, hasOsvScanner, allowAutoMerge, hasCodeowners: governanceFiles.hasCodeowners, hasSecurityPolicy: governanceFiles.hasSecurityPolicy, hasCopilotReview: copilotReview.hasCopilotReview, requiresStatusChecks: checksRequired, autofix, libyear: null, codeScanning, secretScanning, traffic };
 }
 
 /**

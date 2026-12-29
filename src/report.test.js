@@ -137,6 +137,51 @@ describe('report — unreadable chart data (#501)', () => {
     assert.match(await readFile(join(outDir, 'repo-a.html'), 'utf8'), /<h3>Open Issues<\/h3><div class="stat">7<\/div>/);
   });
 
+  // The contributor column of one repo's row on the portfolio page.
+  const contributorCell = async (name) => {
+    const html = await readFile(join(outDir, 'index.html'), 'utf8');
+    const row = html.split('<tr').find(part => part.includes(`href="${name}.html"`) && part.includes('class="badge'));
+    return [...row.matchAll(/<td>([^<]*)<\/td>/g)].at(-1)[1];
+  };
+
+  it('still prints capped figures as lower bounds when served from the cache', async () => {
+    const { REPO_CACHE_SCHEMA_VERSION } = await import('./report-shared.js');
+    const { trustedRepoCache } = await import('./data-trust.js');
+    serve({});
+    const { context } = makeContext(['repo-a']);
+    context.repoDetails = { 'repo-a': { commits: 20, open_prs: 500, openPRsCapped: true }, _cachedRepos: ['repo-a'] };
+    const chartData = { openIssueCount: 3, prAuthors: [{ author: 'dev', count: 3 }], releases: [{ tag_name: 'v1', published_at: new Date().toISOString() }], contributors: 1, prAuthorsCapped: true, releasesCapped: true, openIssuesCapped: true };
+    context.store.readRepoCache = async () => trustedRepoCache({ repos: { 'repo-a': { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: context.portfolio.repos[0].pushed_at, open_issues_count: 0, details: { commits: 20 }, chartData } } });
+
+    assert.equal((await run(context)).err, undefined);
+    const page = await readFile(join(outDir, 'repo-a.html'), 'utf8');
+    assert.match(page, /<h3>PRs Merged \(90d\)<\/h3><div class="stat">3\+</);
+    assert.match(page, /<h3>Releases<\/h3><div class="stat">1\+</);
+    assert.match(page, /0\+ blocked, 0\+ awaiting feedback/);
+    assert.equal(await contributorCell('repo-a'), '1+');
+    assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), />500\+<\/span>/);
+  });
+
+  it('marks a fresh read that hit its cap on the full page, the light card\'s row and in the cache', async () => {
+    // Every page of every listing is full, so each read stops at its cap.
+    const at = new Date().toISOString();
+    const full = Array.from({ length: 100 }, () => ({ created_at: at, updated_at: at, merged_at: at, closed_at: at, published_at: at, tag_name: 'v1', title: 't', labels: [], user: { login: 'dev' } }));
+    globalThis.fetch = async url => ok(/\/(pulls|issues|releases)$/.test(new URL(url).pathname) ? full : {});
+    const { context, cacheWrites } = makeContext(['repo-a', 'repo-b']);
+    context.repoDetails['repo-b'] = { commits: 3 };
+
+    const { err } = await run(context);
+    assert.equal(err, undefined, err?.stack);
+    const page = await readFile(join(outDir, 'repo-a.html'), 'utf8');
+    assert.match(page, /<h3>PRs Merged \(90d\)<\/h3><div class="stat">2000\+</);
+    assert.match(page, /<h3>Releases<\/h3><div class="stat">1000\+</);
+    assert.match(page, /0\+ blocked, 0\+ awaiting feedback/);
+    assert.equal(await contributorCell('repo-a'), '1+');
+    assert.equal(await contributorCell('repo-b'), '1+');
+    const { chartData } = cacheWrites[0].repos['repo-a'];
+    assert.deepEqual([chartData.prAuthorsCapped, chartData.releasesCapped, chartData.openIssuesCapped], [true, true, true]);
+  });
+
   // #558: a label change moves neither repo-cache key.
   it('reads the open PRs again on a cache hit, keeping the cached listing when unreadable', async () => {
     const { REPO_CACHE_SCHEMA_VERSION } = await import('./report-shared.js');
@@ -408,5 +453,32 @@ describe('full repo page open-issue count (#531)', () => {
     const { fetchRepoChartData } = await import('./report.js');
     const chart = await fetchRepoChartData(fakeGh(), 'o', 'busy');
     assert.deepEqual(chart.weeklyCommits, Array(26).fill(2));
+  });
+});
+
+describe('full repo page release count', () => {
+  const releases = n => Array.from({ length: n }, (_, i) => ({
+    tag_name: `v${n - i}`, published_at: new Date().toISOString(), prerelease: false, body: 'notes', assets: [],
+  }));
+  const fakeGh = count => ({
+    paginate: async (path, { max }) => (path.endsWith('/releases') ? releases(count).slice(0, max) : []),
+    request: async () => ({}),
+  });
+  const page = async (count) => {
+    const { fetchRepoChartData, renderFullRepoPage } = await import('./report.js');
+    const chart = await fetchRepoChartData(fakeGh(count), 'acme', 'widget');
+    const html = renderFullRepoPage({ owner: 'acme', repo: { name: 'widget', stars: 1, forks: 0 }, details: { commits: 20 }, chart });
+    return { chart, html };
+  };
+
+  it('counts every release, keeping only the fields the page uses', async () => {
+    const { chart, html } = await page(355);
+    assert.match(html, /<h3>Releases<\/h3><div class="stat">355<\/div>/);
+    assert.deepEqual(Object.keys(chart.releases[0]), ['tag_name', 'published_at', 'prerelease']);
+  });
+
+  it('marks the count as a lower bound past the cap', async () => {
+    const { html } = await page(1200);
+    assert.match(html, /<h3>Releases<\/h3><div class="stat">1000\+<\/div>/);
   });
 });

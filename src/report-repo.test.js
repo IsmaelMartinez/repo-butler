@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildActionItems, computeContributorStats } from './report-repo.js';
+import { buildActionItems, computeContributorStats, fetchMonthlyPRActivity, fetchMonthlyIssueActivity, fetchPRAuthors, generateRepoReport as render } from './report-repo.js';
+import { last12Months, daysAgoISO } from './report-shared.js';
 
 describe('buildActionItems', () => {
   const baseSnapshot = {
@@ -199,40 +200,18 @@ describe('buildActionItems', () => {
 describe('computeContributorStats', () => {
   it('computes total unique human contributors', () => {
     const prAuthors = [
-      { author: 'alice', count: 5, firstTime: false },
-      { author: 'bob', count: 2, firstTime: true },
-      { author: 'dependabot[bot]', count: 10, firstTime: false },
+      { author: 'alice', count: 5 },
+      { author: 'bob', count: 2 },
+      { author: 'dependabot[bot]', count: 10 },
     ];
     const stats = computeContributorStats(prAuthors, 100);
     assert.equal(stats.total, 2, 'should count only human authors');
   });
 
-  it('identifies first-time contributors', () => {
-    const prAuthors = [
-      { author: 'alice', count: 5, firstTime: false },
-      { author: 'bob', count: 1, firstTime: true },
-      { author: 'carol', count: 1, firstTime: true },
-    ];
-    const stats = computeContributorStats(prAuthors, 50);
-    assert.equal(stats.firstTimers.length, 2);
-    assert.equal(stats.firstTimers[0].author, 'bob');
-    assert.equal(stats.firstTimers[1].author, 'carol');
-  });
-
-  it('excludes bots from first-time contributors', () => {
-    const prAuthors = [
-      { author: 'renovate[bot]', count: 3, firstTime: true },
-      { author: 'alice', count: 1, firstTime: true },
-    ];
-    const stats = computeContributorStats(prAuthors, 10);
-    assert.equal(stats.firstTimers.length, 1);
-    assert.equal(stats.firstTimers[0].author, 'alice');
-  });
-
   it('computes contributor confidence ratio as percentage', () => {
     const prAuthors = [
-      { author: 'alice', count: 3, firstTime: false },
-      { author: 'bob', count: 1, firstTime: false },
+      { author: 'alice', count: 3 },
+      { author: 'bob', count: 1 },
     ];
     const stats = computeContributorStats(prAuthors, 40);
     assert.equal(stats.ratio, 5.0, '2/40 = 5%');
@@ -240,7 +219,7 @@ describe('computeContributorStats', () => {
 
   it('returns 0 ratio when stargazers is 0', () => {
     const prAuthors = [
-      { author: 'alice', count: 3, firstTime: false },
+      { author: 'alice', count: 3 },
     ];
     const stats = computeContributorStats(prAuthors, 0);
     assert.equal(stats.ratio, 0);
@@ -249,15 +228,14 @@ describe('computeContributorStats', () => {
   it('handles empty prAuthors array', () => {
     const stats = computeContributorStats([], 100);
     assert.equal(stats.total, 0);
-    assert.equal(stats.firstTimers.length, 0);
     assert.equal(stats.ratio, 0);
   });
 
   it('rounds ratio to one decimal place', () => {
     const prAuthors = [
-      { author: 'alice', count: 1, firstTime: false },
-      { author: 'bob', count: 1, firstTime: false },
-      { author: 'carol', count: 1, firstTime: false },
+      { author: 'alice', count: 1 },
+      { author: 'bob', count: 1 },
+      { author: 'carol', count: 1 },
     ];
     const stats = computeContributorStats(prAuthors, 7);
     assert.equal(stats.ratio, 42.9, '3/7 ≈ 42.857 rounds to 42.9');
@@ -277,7 +255,7 @@ describe('ci_workflows rendering is tri-state', () => {
   });
   const render = async (snapshot) => {
     const { generateRepoReport } = await import('./report-repo.js');
-    return generateRepoReport(snapshot, [{ month: 'Jan', count: 5 }], [{ month: 'Jan', opened: 2, closed: 3 }], [{ author: 'dev', count: 8, firstTime: false }], { direction: 'stable', weeks: [] }, [], null, [], null, null, {});
+    return generateRepoReport(snapshot, [{ month: 'Jan', count: 5 }], [{ month: 'Jan', opened: 2, closed: 3 }], [{ author: 'dev', count: 8 }], { direction: 'stable', weeks: [] }, [], null, [], null, null, {});
   };
 
   it('never states "0 workflows" for a repo whose workflow listing was not read', async () => {
@@ -329,7 +307,7 @@ describe('generateRepoReport restructure', () => {
     };
     const prActivity = [{ month: 'Jan', count: 5 }];
     const issueActivity = [{ month: 'Jan', opened: 2, closed: 3 }];
-    const prAuthors = [{ author: 'dev', count: 8, firstTime: false }];
+    const prAuthors = [{ author: 'dev', count: 8 }];
     const trends = { direction: 'stable', weeks: [{ week: 'W1', open_issues: 3, merged_prs: 2 }, { week: 'W2', open_issues: 2, merged_prs: 3 }] };
 
     const html = generateRepoReport(snapshot, prActivity, issueActivity, prAuthors, trends, [], null, [], null, null, {});
@@ -612,5 +590,85 @@ describe('generateRepoReport with values that are not what the pipeline wrote', 
     assert.ok(html.includes('pull/12">#12</a>'));
     assert.ok(html.includes('>5d</td>'));
     assert.ok(html.includes('labels:["Jan 26"]'));
+  });
+});
+
+describe('chart listings read back to their window', () => {
+  // `count` closed, merged PRs, newest update first, spread evenly over `days`.
+  const listing = (count, days) => Array.from({ length: count }, (_, i) => {
+    const at = new Date(Date.now() - (i / count) * days * 86400000).toISOString();
+    return { created_at: at, updated_at: at, merged_at: at, closed_at: at, user: { login: 'dev' } };
+  });
+  function fakeGh(items) {
+    const calls = [];
+    return {
+      calls,
+      paginate: async (path, opts) => { calls.push({ path, ...opts }); return items.slice(0, opts.max); },
+    };
+  }
+
+  it('plots every month and every merge when the listing covers the window', async () => {
+    const gh = fakeGh(listing(900, 360));
+    const { monthly, listing: read } = await fetchMonthlyPRActivity(gh, 'acme', 'widget');
+    assert.equal(monthly.length, 12);
+    const { authors, capped } = await fetchPRAuthors(gh, 'acme', 'widget', read);
+    assert.equal(gh.calls.length, 1, 'the year listing serves the 90-day count');
+    assert.equal(capped, false);
+    assert.ok(authors[0].count >= 225 && authors[0].count <= 228, `a quarter of 900 over 360 days, got ${authors[0].count}`);
+  });
+
+  it('stops paging once a page reaches back past the window', async () => {
+    const gh = fakeGh([]);
+    await fetchPRAuthors(gh, 'acme', 'widget');
+    const { until } = gh.calls[0];
+    assert.equal(until([{ updated_at: daysAgoISO(10) }]), false);
+    assert.equal(until([{ updated_at: daysAgoISO(100) }]), true);
+  });
+
+  it('leaves out the months a capped listing did not reach, never plotting them as zero', async () => {
+    const gh = fakeGh(listing(2500, 200));
+    const { monthly } = await fetchMonthlyPRActivity(gh, 'acme', 'widget');
+    const oldestRead = listing(2500, 200)[1999].updated_at;
+    assert.deepEqual(monthly.map(m => m.month), last12Months().filter(m => m.start > oldestRead).map(m => m.label));
+    assert.ok(monthly.length > 0 && monthly.length < 12);
+    assert.ok(monthly.every(m => m.count > 0));
+
+    const issues = await fetchMonthlyIssueActivity(fakeGh(listing(2500, 200)), 'acme', 'widget');
+    assert.deepEqual(issues.map(m => m.month), monthly.map(m => m.month));
+  });
+
+  it('keeps pull requests out of the issues chart', async () => {
+    const at = new Date().toISOString();
+    const issue = { created_at: at, updated_at: at, closed_at: at };
+    const months = await fetchMonthlyIssueActivity(fakeGh([issue, { ...issue, pull_request: {} }]), 'acme', 'widget');
+    assert.equal(months.reduce((s, m) => s + m.opened, 0), 1);
+    assert.equal(months.reduce((s, m) => s + m.closed, 0), 1);
+  });
+
+  it('judges a passed-in listing against the 90-day window, not its own cap', async () => {
+    const read = days => ({ items: [], readFrom: daysAgoISO(days) });
+    assert.equal((await fetchPRAuthors(fakeGh([]), 'acme', 'widget', read(200))).capped, false);
+    assert.equal((await fetchPRAuthors(fakeGh([]), 'acme', 'widget', read(30))).capped, true);
+  });
+
+  it('counts a listing that hit the cap after passing its window as read in full', async () => {
+    const { listing: read } = await fetchMonthlyPRActivity(fakeGh(listing(2500, 500)), 'acme', 'widget');
+    assert.equal(read.readFrom, '');
+  });
+
+  it('marks the 90-day authors as capped when the listing stops inside the window', async () => {
+    const { authors, capped } = await fetchPRAuthors(fakeGh(listing(2500, 60)), 'acme', 'widget');
+    assert.equal(authors[0].count, 2000);
+    assert.equal(capped, true);
+  });
+
+  it('prints capped figures as lower bounds, and no first-time contributor card', () => {
+    const summary = { open_issues: 0, recently_merged_prs: 2000, human_prs: 1990, bot_prs: 10, merged_capped: true, releases: 1000, releases_capped: true, latest_release: 'v1', ci_workflows: 1 };
+    const snapshot = { repository: 'acme/widget', issues: { open: [] }, releases: [], summary };
+    const html = render(snapshot, [], [], [{ author: 'dev', count: 2000 }], null);
+    assert.match(html, /<h3>PRs Merged \(90d\)<\/h3><div class="stat">2000\+<\/div><div class="stat-label">1990\+ human, 10\+ bot</);
+    assert.match(html, /<h3>Releases<\/h3><div class="stat">1000\+<\/div>/);
+    assert.match(html, /<h3>Unique Contributors \(90d\)<\/h3><div class="stat">1\+<\/div><div class="stat-label">0\+ bots excluded</);
+    assert.ok(!html.includes('First-Time'));
   });
 });
