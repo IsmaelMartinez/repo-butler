@@ -224,6 +224,28 @@ describe('report — unreadable chart data (#501)', () => {
     });
   }
 
+  // #558: the portfolio page renders governance, so a same-day, same-snapshot
+  // run whose governance differs must not leave the earlier page standing.
+  it('regenerates a non-forced repeat run only when the governance results differ', async () => {
+    serve({});
+    let hash = null;
+    const runWith = async (governance) => {
+      const { context } = makeContext(['repo-a']);
+      Object.assign(context.store, { readLastHash: async () => hash, writeHash: async (h) => { hash = h; } });
+      const { err, lines } = await run({ ...context, ...governance, forceReport: false });
+      assert.equal(err, undefined);
+      return !lines.some(l => l.includes('No changes since last report'));
+    };
+    const finding = { type: 'standards-gap', tool: 'license', priority: 'low', adoptionRate: 0, compliant: [], nonCompliant: ['repo-a'] };
+    const clear = { governanceFindings: [], governanceUnread: [] };
+
+    assert.equal(await runWith({}), true, 'first run');
+    assert.equal(await runWith(clear), true, 'an empty result is not an absent one');
+    assert.equal(await runWith(clear), false, 'unchanged');
+    assert.equal(await runWith({ ...clear, governanceUnread: ['repo-a'] }), true, 'newly unread repo');
+    assert.equal(await runWith({ ...clear, governanceFindings: [finding] }), true, 'new finding');
+  });
+
   // Copilot on #502: leaving the degraded repo out of the repo cache is not a
   // retry if the global hash still short-circuits the next run before any
   // per-repo entry is looked at. A stateful store across runs, same snapshot,

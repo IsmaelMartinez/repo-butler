@@ -75,7 +75,9 @@ export async function report(context) {
   // Include today's date so the cache expires daily (libyear and other
   // dynamic data like npm registry lookups need periodic refresh).
   const dateBucket = new Date().toISOString().slice(0, 10);
-  const currentHash = store ? computeSnapshotHash({ ...context.snapshot, _dateBucket: dateBucket, _templateVersion: templateVersion }) : null;
+  // The portfolio page also renders what governance found and could not read.
+  const governance = context.governanceFindings && { findings: context.governanceFindings, unread: context.governanceUnread };
+  const currentHash = store ? computeSnapshotHash({ ...context.snapshot, _dateBucket: dateBucket, _templateVersion: templateVersion, _governance: governance }) : null;
   if (store && !context.forceReport) {
     const lastHash = await store.readLastHash();
     if (currentHash === lastHash) {

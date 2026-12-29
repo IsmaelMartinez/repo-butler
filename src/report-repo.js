@@ -270,13 +270,14 @@ export function buildActionItems(snapshot, openPRs) {
   const repo = snapshot.repository;
   const now = Date.now();
 
-  // 1. PRs to look at: not draft, not bot, no review request pending, no waiting
-  // label. Never "merge": the open-PR listing carries no review decision, no
+  // A PR with a waiting label is parked: none of the PR lines below names it.
+  const activePRs = (openPRs || []).filter(pr => !pr.labels.some(l => WAITING_LABEL.test(l)));
+
+  // 1. PRs to look at: not draft, not bot, no review request pending. Never "merge": the open-PR listing carries no review decision, no
   // mergeability and no CI state, so changes requested or a conflict would not
   // show, and the line says so.
-  const toCheck = (openPRs || []).filter(pr =>
+  const toCheck = activePRs.filter(pr =>
     !pr.draft && !pr.bot && !pr.review_requested && pr.age_days >= 1
-    && !pr.labels.some(l => WAITING_LABEL.test(l))
   );
   if (toCheck.length > 0) {
     const refs = toCheck.map(pr => `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`).join(', ');
@@ -328,7 +329,7 @@ export function buildActionItems(snapshot, openPRs) {
   }
 
   // 5. PRs awaiting review for > 7 days.
-  const needsReview = (openPRs || []).filter(pr =>
+  const needsReview = activePRs.filter(pr =>
     pr.review_requested && !pr.draft && !pr.bot && pr.age_days > 7
   );
   if (needsReview.length > 0) {
@@ -372,7 +373,7 @@ export function buildActionItems(snapshot, openPRs) {
   }
 
   // 8. PRs needing author rework (draft PRs that are not bot).
-  const needsRework = (openPRs || []).filter(pr => pr.draft && !pr.bot);
+  const needsRework = activePRs.filter(pr => pr.draft && !pr.bot);
   if (needsRework.length > 0) {
     const refs = needsRework.map(pr =>
       `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`

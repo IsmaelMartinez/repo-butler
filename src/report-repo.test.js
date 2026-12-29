@@ -41,6 +41,14 @@ describe('buildActionItems', () => {
     }
   });
 
+  it('names a waiting PR in neither the review nor the draft line', () => {
+    const openPRs = [
+      { number: 10, title: 'Parked', author: 'alice', age_days: 14, draft: false, bot: false, labels: ['status: blocked'], review_requested: true },
+      { number: 11, title: 'Parked draft', author: 'bob', age_days: 14, draft: true, bot: false, labels: ['on-hold'], review_requested: false },
+    ];
+    assert.deepEqual(buildActionItems(baseSnapshot, openPRs), []);
+  });
+
   it('keeps a PR whose label says it is waiting on the owner, or no longer blocked', () => {
     for (const label of ['awaiting review', 'awaiting maintainer review', 'waiting for review', 'status: awaiting merge', 'ready - awaiting owner', 'unblocked']) {
       const openPRs = [

@@ -122,6 +122,8 @@ export interface PortfolioReportInput {
   depInventory?: DependencyInventory | null;
   config?: object | null;
   governanceFindings?: object[] | null;
+  /** Repos governance could not read; any entry withholds the all-clear. */
+  governanceUnread?: string[];
   priorPortfolio?: object | null;
   priorAutofixNotDrivenCount?: number | null;
 }
