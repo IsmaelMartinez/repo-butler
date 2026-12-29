@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-29T19:20:46.725Z",
+  "generated_at": "2026-12-29T19:25:52.696Z",
   "orders": [
     {
       "id": "wo-b2a0dad01f57",
@@ -61,24 +61,6 @@
         }
       ],
       "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 17 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
-    },
-    {
-      "id": "wo-9ef5d05a9005",
-      "key": "single:owner-move:repo-butler",
-      "cause": "single",
-      "title": "Check repo-butler by hand: owner moves could not be read",
-      "priority": "low",
-      "station": "report-only",
-      "repos": [
-        "repo-butler"
-      ],
-      "members": [
-        {
-          "type": "owner-move",
-          "repo": "repo-butler"
-        }
-      ],
-      "nextAction": "Not read in full this run, so nothing is listed; this is not an empty queue. 1 item(s) could not be read and are not listed. Soaking: report-only until owner-move.dispatch is true."
     }
   ]
 }
