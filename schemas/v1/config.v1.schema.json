@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/IsmaelMartinez/repo-butler/schemas/v1/config.v1.schema.json",
   "title": "Config",
-  "description": "Repo Butler runtime configuration. Read from .github/roadmap.yml in the target repository and deep-merged with defaults from src/config.js. The YAML parser is hand-rolled and supports flat and one-level-nested keys only.",
+  "description": "Repo Butler runtime configuration. Read from .github/roadmap.yml in the target repository and deep-merged with defaults from src/config.js. The YAML parser is hand-rolled and supports scalar keys, nested maps and block scalars, but not lists.",
   "type": "object",
   "properties": {
     "repository": {

@@ -211,7 +211,7 @@ Source: `src/store.js`. `createStore(context)` returns:
 
 ## Config Format
 
-File: `.github/roadmap.yml`. Loaded by `src/config.js:loadConfig()`. YAML parser is hand-rolled — supports flat keys, one level of nesting, and block scalars (`|` / `>`). Defaults in `src/config.js` `DEFAULTS` object. Key fields:
+File: `.github/roadmap.yml`. Loaded by `src/config.js:loadConfig()`. YAML parser is hand-rolled — supports scalar keys, nested maps, ` #` comments and block scalars (`|` / `>`), but not lists. Defaults in `src/config.js` `DEFAULTS` object. Key fields:
 
 ```yaml
 providers:

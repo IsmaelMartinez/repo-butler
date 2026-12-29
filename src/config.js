@@ -114,11 +114,20 @@ function deepFreeze(obj) {
 // So any presence closes BOTH lanes (apply refused, PROPOSE dry-run) until the
 // file is migrated, and doing it here logs one line rather than one per gate.
 function parseConfig(raw, warn) {
-  const parsed = parseSimpleYaml(raw);
+  let unplaced;
+  const parsed = parseSimpleYaml(raw, (line) => { unplaced ??= line; });
   const merged = deepMerge(DEFAULTS, parsed);
   if (parsed.limits && typeof parsed.limits === 'object' && Object.hasOwn(parsed.limits, 'require_approval')) {
     warn?.('config: limits.require_approval was renamed to apply_enabled / propose_live (#423) — refusing apply and holding PROPOSE in dry-run until the config is migrated');
     merged.limits = { ...merged.limits, apply_enabled: false, propose_live: false };
+  }
+  // An unread line may have been either switch, so both lanes close here too.
+  // So does a `limits` that is not a map: the switches are somewhere inside it.
+  const flat = typeof merged.limits !== 'object';
+  if (unplaced || flat) {
+    const what = unplaced ? `line ${unplaced} could not be placed and was not read` : 'limits is not a map';
+    warn?.(`config: ${what} — refusing apply and holding PROPOSE in dry-run until it is fixed`);
+    merged.limits = { ...(flat ? DEFAULTS.limits : merged.limits), apply_enabled: false, propose_live: false };
   }
   return merged;
 }
@@ -165,12 +174,16 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 // structurally always empty, so the omission cost nothing.
 const MAX_BLOCK_SCALAR_CHARS = 2000;
 
-// Minimal YAML parser — handles flat and one-level-nested keys.
+// Minimal YAML parser — handles scalar keys, nested maps and block scalars.
 // Avoids adding a dependency for a config file that's mostly flat.
-function parseSimpleYaml(text) {
+// Anything it cannot place with certainty is reported to `onUnplaced` by line
+// number and not read.
+function parseSimpleYaml(text, onUnplaced) {
   const result = {};
-  let currentSection = null;
-  const lines = text.split('\n');
+  // Keys written with no value that are still open, outermost first. Each takes
+  // the deeper-indented keys that follow it, all at the indent of the first one.
+  const open = [];
+  const lines = text.replace(/^\uFEFF/, '').split('\n');
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -179,11 +192,33 @@ function parseSimpleYaml(text) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
 
-    const match = trimmed.match(/^(\w[\w.-]*):\s*(.*)/);
-    if (!match) continue;
+    const match = trimmed.match(/^(\w[\w.-]*):(.*)/);
+    if (!match) {
+      // Lists, quoted keys, flow syntax and continuation lines all land here.
+      // Only the marker opening a document carries nothing to lose.
+      if (!(/^---(\s+#|$)/.test(trimmed) && Object.keys(result).length === 0)) onUnplaced(i + 1);
+      continue;
+    }
 
-    const [, key, value] = match;
-    if (FORBIDDEN_KEYS.has(key)) continue;
+    while (open.length && open.at(-1).indent >= indent) open.pop();
+    let parent = indent === 0 ? result : null;
+    const section = open.at(-1);
+    if (section) {
+      // A nested key with no value reads as '' until a child makes it a map.
+      if (typeof section.parent[section.key] !== 'object') section.parent[section.key] = {};
+      parent = section.parent[section.key];
+      section.childIndent ??= indent;
+    }
+
+    let [, key, rest] = match;
+    // YAML indents with spaces only, lines up siblings and names each once.
+    const placed = parent && !/[^ ]/.test(line.slice(0, indent))
+      && (!section || indent === section.childIndent) && !Object.hasOwn(parent, key);
+    if (!placed) onUnplaced(i + 1);
+    // An unplaced or forbidden key still consumes its body and children, into a
+    // throwaway.
+    if (!placed || FORBIDDEN_KEYS.has(key)) [parent, key] = [{}, 'ignored'];
+    const value = stripComment(rest);
 
     // Block scalar (`key: |` or `key: >`). The value is the indented body that
     // follows, not the marker. Reading the marker as the value mapped
@@ -234,29 +269,36 @@ function parseSimpleYaml(text) {
       else if (chomp === '+') content = core + trailing;        // keep
       else content = core ? `${core}\n` : '';                   // clip
 
-      const scalar = content.slice(0, MAX_BLOCK_SCALAR_CHARS);
-      if (indent === 0) result[key] = scalar;
-      else if (currentSection) result[currentSection][key] = scalar;
+      parent[key] = content.slice(0, MAX_BLOCK_SCALAR_CHARS);
       continue;
     }
 
-    if (indent === 0) {
-      if (value) {
-        result[key] = parseValue(value);
-      } else {
-        result[key] = {};
-        currentSection = key;
-      }
-    } else if (currentSection) {
-      result[currentSection][key] = parseValue(value);
+    if (value) {
+      parent[key] = parseValue(value);
+    } else {
+      parent[key] = indent === 0 ? {} : '';
+      open.push({ indent, parent, key });
     }
   }
 
   return result;
 }
 
-function parseValue(v) {
-  const trimmed = v.trim();
+// A quoted value followed by nothing or a comment. Both quote styles may hold
+// their own quote (\" and ''), which must not end the value early.
+const QUOTED_VALUE = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:\s+#|$)/;
+
+// What follows a key's colon, without its comment. As in YAML, a `#` starts one
+// only after whitespace and outside quotes.
+function stripComment(rest) {
+  const value = rest.trim();
+  const quoted = value.match(QUOTED_VALUE);
+  if (quoted) return quoted[1];
+  const at = rest.search(/\s#/);
+  return at === -1 ? value : rest.slice(0, at).trim();
+}
+
+function parseValue(trimmed) {
   if (trimmed === 'true') return true;
   if (trimmed === 'false') return false;
   if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
