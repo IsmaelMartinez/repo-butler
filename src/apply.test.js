@@ -128,8 +128,8 @@ describe('generateTemplate', () => {
     const result = generateTemplate('code-scanning', 'JavaScript');
     assert.equal(result.path, '.github/workflows/codeql-analysis.yml');
     assert.ok(result.content.includes('languages: javascript-typescript'));
-    assert.ok(result.content.includes('github/codeql-action/init@v3'));
-    assert.ok(result.content.includes('github/codeql-action/analyze@v3'));
+    assert.match(result.content, /github\/codeql-action\/init@[0-9a-f]{40} # v4\./);
+    assert.match(result.content, /github\/codeql-action\/analyze@[0-9a-f]{40} # v4\./);
   });
 
   it('generates code-scanning template for Go ecosystem', () => {
@@ -229,7 +229,7 @@ describe('generateTemplate', () => {
   it('generates a dependabot-auto-merge workflow (ecosystem-agnostic, explicit --squash)', () => {
     const result = generateTemplate('dependabot-auto-merge', 'JavaScript');
     assert.equal(result.path, '.github/workflows/dependabot-auto-merge.yml');
-    assert.ok(result.content.includes('dependabot/fetch-metadata@v3'));
+    assert.match(result.content, /dependabot\/fetch-metadata@[0-9a-f]{40} # v3\./);
     assert.ok(result.content.includes("version-update:semver-major"));
     // gh pr merge --auto needs an explicit method: it errors ("you must specify a
     // merge method") on repos with more than one merge method enabled (the default).
