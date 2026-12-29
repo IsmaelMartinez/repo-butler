@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T19:39:53.899Z",
+  "timestamp": "2026-12-29T19:43:59.483Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 15,
+    "open_issues_count": 14,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-29T19:39:36Z",
+    "pushed_at": "2026-12-29T19:43:41Z",
     "archived": false
   },
   "issues": {
@@ -353,6 +353,13 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 570,
+        "title": "fix(apply): skip a target file that already exists, and keep declined PRs declined",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:43:40Z"
+      },
       {
         "number": 559,
         "title": "fix(report): keep the dependency inventory for cached repositories",
@@ -1288,9 +1295,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 17,
-    "recently_merged_prs": 96,
+    "recently_merged_prs": 97,
     "bot_prs": 11,
-    "human_prs": 85,
+    "human_prs": 86,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
