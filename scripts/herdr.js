@@ -22,8 +22,9 @@ import { fileURLToPath } from 'node:url';
 import { callTool } from '../src/mcp.js';
 import { isExcludedRepo } from '../src/report-shared.js';
 import {
-  alertState, analysisPrompt, appRow, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout,
-  findingTarget, renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine, validateHerdrConfig,
+  acknowledge, alertState, analysisPrompt, appRow, deliverAlerts, findingTarget, healthToken, newAlerts, notificationFor,
+  painter, parseAnalysis, planLayout, renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine,
+  validateHerdrConfig, withheld,
 } from '../src/herdr.js';
 
 const REPO_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -195,6 +196,13 @@ function analyse(alert, timeoutMs = ANALYSIS_TIMEOUT_MS) {
   });
 }
 
+// Written whole or not at all: a half-written state file would read as a first
+// run, which drops every pending alert.
+function saveState(path, state) {
+  writeFileSync(`${path}.tmp`, JSON.stringify(state, null, 1));
+  renameSync(`${path}.tmp`, path);
+}
+
 function watchOnce() {
   return locked(watchOnceUnlocked, () => console.error('watch: another watcher is running; skipping this poll'));
 }
@@ -208,22 +216,24 @@ async function watchOnceUnlocked(owns = () => true) {
   pushTokens();
   if (!current) { console.error('watch: portfolio or findings unavailable; keeping the last baseline'); return; }
   const alerts = newAlerts(previous, current);
-  // Each alert is acknowledged only once its notification is shown: until then
-  // the saved state keeps its old value, so a restart or a failed show retries it.
   const saved = withheld(current, previous, alerts);
-  if (!owns()) return console.error('watch: lost the lock to another watcher; stopping');
+  const lost = () => console.error('watch: lost the lock to another watcher; stopping');
+  if (!owns()) return lost();
   mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(statePath, JSON.stringify(saved, null, 1));
-  for (const alert of alerts) { // one at a time: never more than one agent running
-    if (!owns()) return console.error('watch: lost the lock to another watcher; stopping');
-    const analysis = flag('--no-analyse') ? null : await analyse(alert);
-    const note = flag('--no-analyse') ? { title: alert.text.slice(0, 80), body: 'Open the portfolio space for details.' } : notificationFor(alert, analysis);
-    if (!owns()) return console.error('watch: lost the lock to another watcher; stopping');
-    if (!herdr(['notification', 'show', note.title, '--body', note.body, '--sound', 'request'])) continue;
-    saved[alert.key] = current[alert.key];
-    writeFileSync(statePath, JSON.stringify(saved, null, 1));
-    console.log(`${new Date().toISOString()} ${note.title} — ${note.body}`);
-  }
+  saveState(statePath, saved);
+  const delivered = await deliverAlerts(alerts, { // one at a time: never more than one agent running
+    current, saved, owns,
+    compose: async (alert) => {
+      if (flag('--no-analyse')) return { title: alert.text.slice(0, 80), body: 'Open the portfolio space for details.', analysed: false };
+      const analysis = await analyse(alert);
+      return { ...notificationFor(alert, analysis), analysed: Boolean(analysis) };
+    },
+    show: (note) => herdr(['notification', 'show', note.title, '--body', note.body, '--sound', 'request']),
+    save: (state) => saveState(statePath, state),
+    log: (text) => console.log(`${new Date().toISOString()} ${text}`),
+    warn: (text) => console.error(`watch: ${text}`),
+  });
+  if (!delivered) lost();
 }
 
 // One watcher at a time per state directory: the panel, a second panel and a
@@ -273,14 +283,6 @@ async function locked(run, busy) {
   const lock = takeLock();
   if (!lock) return busy();
   try { return await run(lock.owns); } finally { lock.release(); }
-}
-
-// The state to save before alerts are delivered: the current one, with each
-// pending alert's key put back to what it was (or left out if it is new).
-function withheld(current, previous, alerts) {
-  const saved = { ...current };
-  for (const a of alerts) { if (previous && a.key in previous) saved[a.key] = previous[a.key]; else delete saved[a.key]; }
-  return saved;
 }
 
 async function watch() {
@@ -368,14 +370,19 @@ async function watchJsonUnlocked(owns = () => true) {
   const lost = () => process.stdout.write(JSON.stringify({ notes: [], pending: 0, busy: true }) + '\n');
   if (!owns()) return lost();
   mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(statePath, JSON.stringify(saved, null, 1));
+  saveState(statePath, saved);
   const notes = [];
   for (const alert of now) {
-    const analysis = flag('--no-analyse') ? null : await analyse(alert, APP_ANALYSIS_TIMEOUT_MS);
-    if (!owns()) return lost(); // another watcher now owns this alert
-    notes.push({ ...notificationFor(alert, analysis), repo: alert.repo, analysed: Boolean(analysis) });
-    saved[alert.key] = current[alert.key];
-    writeFileSync(statePath, JSON.stringify(saved, null, 1));
+    // A terminal watcher that could not show this alert has already paid for it.
+    let note = saved.pending[alert.key];
+    if (!note) {
+      const analysis = flag('--no-analyse') ? null : await analyse(alert, APP_ANALYSIS_TIMEOUT_MS);
+      if (!owns()) return lost(); // another watcher now owns this alert
+      note = { ...notificationFor(alert, analysis), analysed: Boolean(analysis) };
+    }
+    notes.push({ title: note.title, body: note.body, repo: alert.repo, analysed: note.analysed });
+    acknowledge(saved, current, alert);
+    saveState(statePath, saved);
   }
   process.stdout.write(JSON.stringify({ notes, pending: later.length }) + '\n');
 }

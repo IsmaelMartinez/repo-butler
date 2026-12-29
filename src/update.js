@@ -1,6 +1,6 @@
 // UPDATE phase: generate an updated roadmap document and open a PR.
 
-import { createClient } from './github.js';
+import { createClient, getLargeFileContent } from './github.js';
 import { validateIssueBody, validateRoadmap, sanitizeForPrompt, wrapPrompt, redactErrorForLog, ISSUE_REF_PATTERN_SOURCE } from './safety.js';
 
 // Canonical home is safety.js (the security boundary); re-exported here for
@@ -43,22 +43,29 @@ export function isRoadmapUpdatePr(pr) {
   return pr?.title === ROADMAP_PR_TITLE;
 }
 
+// A documentation-only PR, by the author's own title prefix. It changes what the
+// project says, not what it can do, so it is neither offered as shipped work nor
+// accepted as proof of it: two were logged under Implemented in roadmap PR #521.
+const DOCS_TITLE = /^docs(?:\([^)]{0,100}\))?!?:/i;
+const isDocsPr = (pr) => DOCS_TITLE.test(pr?.title || '');
+
 // What this run has evidence for, as applyEditOps' provenance options.
 // `knownRefs` is every #NN ASSESS put in the diff: an append citing anything
 // outside it that the roadmap does not already carry is refused. `mergedRefs`
 // is the subset that proves work shipped — merged PRs only, because an issue
 // number says work was asked for, not that it landed (#399 recorded a release
-// on the strength of an open issue). `newReleases` are tags first seen this
+// on the strength of an open issue). `docsRefs` are the merged PRs left out of
+// that subset for being documentation only. `newReleases` are tags first seen this
 // run; `releases` adds every tag the snapshot holds, so a claim about the
 // project's own version can be checked against releases that exist. A missing
 // diff yields empty sets, so every guard fails closed rather than off.
 function assessmentEvidence(assessment, snapshot, project) {
   const diff = assessment?.diff || {};
-  const collect = (keys) => {
+  const collect = (keys, wanted = () => true) => {
     const refs = new Set();
     for (const key of keys) {
       for (const item of diff[key] || []) {
-        if (Number.isInteger(item?.number)) refs.add(`#${item.number}`);
+        if (Number.isInteger(item?.number) && wanted(item)) refs.add(`#${item.number}`);
       }
     }
     return refs;
@@ -67,7 +74,8 @@ function assessmentEvidence(assessment, snapshot, project) {
   const newReleases = tags(diff.new_releases);
   return {
     knownRefs: collect(['new_merged_prs', 'merged_prs', 'new_issues', 'resolved_issues', 'closed_issues']),
-    mergedRefs: collect(['new_merged_prs', 'merged_prs']),
+    mergedRefs: collect(['new_merged_prs', 'merged_prs'], pr => !isDocsPr(pr)),
+    docsRefs: collect(['new_merged_prs', 'merged_prs'], isDocsPr),
     newReleases,
     releases: new Set([...newReleases, ...tags(snapshot?.releases)]),
     project,
@@ -317,8 +325,11 @@ export async function runUpdate(context) {
 
 function snapshotMayAdvance(result, dryRun) {
   if (dryRun || !result) return false;
-  // The open PR's copy could not be read, so nothing was considered.
+  // The roadmap could not be read, so nothing was considered.
   if (result.held) return false;
+  // Shipped work had no section to go into. It is offered again until the
+  // roadmap has one.
+  if (result.unplaced) return false;
   if (result.safety?.valid === false) return false;
   // A run whose every entry was rejected for want of evidence recorded
   // nothing, so its diff must stay available — otherwise the model citing a
@@ -356,7 +367,7 @@ export async function update(context) {
   // still open, refresh its branch with the latest output rather than open a
   // duplicate. PR #202 stayed open from 2026-05-08 → 2026-05-11 and silenced
   // 12 cron ticks of soak data because the old skip path returned early
-  // before the LLM call. The LLM still runs every tick; a tick whose ops
+  // before the LLM call. An open PR no longer stops that call; a tick whose ops
   // produce no content change (or only a date delta vs the PR branch) skips
   // the push without touching the open PR.
   const existing = await findOpenRoadmapPr(gh, owner, repo);
@@ -384,6 +395,10 @@ export async function update(context) {
   // few hours; the same diff is offered again next tick.
   let currentRoadmap = snapshot.roadmap?.content || '';
   let branchFileSha;
+  const hold = () => ({
+    roadmap: currentRoadmap, pr: existing?.html_url || null, safety: { valid: true, errors: [] },
+    held: true, applied: [], skipped: [], unverifiable: [],
+  });
   if (isRefresh) {
     const onBranch = await readRoadmapFromRef(gh, owner, repo, roadmapPath, existing.head.ref);
     if (onBranch) {
@@ -391,11 +406,24 @@ export async function update(context) {
       branchFileSha = onBranch.sha;
     } else {
       console.warn(`SECTION-EDIT: could not read ${roadmapPath} from ${existing.head.ref}; leaving the open PR alone and holding the baseline until the next run.`);
-      return {
-        roadmap: currentRoadmap, pr: existing.html_url, safety: { valid: true, errors: [] },
-        held: true, applied: [], skipped: [], unverifiable: [],
-      };
+      return hold();
     }
+  } else if (!snapshot.roadmap) {
+    // OBSERVE's null covers an absent file and a failed read alike, and only a
+    // 404 says there is no roadmap. With none there is nothing to append to, so
+    // the baseline may advance; an unreadable one holds it.
+    let content;
+    try {
+      content = await getLargeFileContent(gh, owner, repo, roadmapPath);
+    } catch (err) {
+      console.warn(`SECTION-EDIT: could not read ${roadmapPath} (${err?.status ? `HTTP ${err.status}` : err?.name || 'no status'}); holding the baseline until the next run.`);
+      return hold();
+    }
+    if (content === null) {
+      console.log(`SECTION-EDIT: no ${roadmapPath} in this repository — nothing to update.`);
+      return { roadmap: '', pr: null, safety: { valid: true, errors: [] }, applied: [], skipped: [], unverifiable: [] };
+    }
+    currentRoadmap = content;
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -440,8 +468,14 @@ export async function update(context) {
     console.log(`SECTION-EDIT: re-offering ${unrecorded.length} merged feature(s) the roadmap does not record: ${unrecorded.map(p => `#${p.number}`).join(', ')}`);
   }
 
-  const prompt = buildSectionEditPrompt(baseRoadmap, snapshot, assessment, config.context, new Date(), unrecorded);
-  const rawResponse = await provider.generate(prompt);
+  // Only a diff that says nothing changed skips the call: a missing one does not.
+  const nothingToOffer = assessment?.diff?.hasChanges === false && unrecorded.length === 0;
+  if (nothingToOffer) {
+    console.log('SECTION-EDIT: nothing changed since the last run and no feature is unrecorded — skipping the model call.');
+  }
+  const rawResponse = nothingToOffer
+    ? '[]'
+    : await provider.generate(buildSectionEditPrompt(baseRoadmap, snapshot, assessment, config.context, new Date(), unrecorded));
 
   const parsed = parseEditOps(rawResponse);
   if (!parsed.valid) {
@@ -466,13 +500,13 @@ export async function update(context) {
     const refs = typeof op?.text === 'string' ? [...extractIssueRefs(op.text)] : [];
     return refs.some(r => offered.has(r)) && !refs.some(r => diffRefs.has(r)) && !namesTag(op.text, evidence.newReleases);
   };
-  const { result: diffRoadmap, applied, skipped, unverifiable } = applyEditOps(baseRoadmap, parsed.ops.filter(op => !isReconcileOp(op)), today, evidence);
+  const { result: diffRoadmap, applied, skipped, unverifiable, unplaced } = applyEditOps(baseRoadmap, parsed.ops.filter(op => !isReconcileOp(op)), today, evidence);
   console.log(`SECTION-EDIT: ${applied.length} ops applied, ${skipped.length} skipped.`);
   for (const op of applied) console.log(`  applied: ${op}`);
   for (const op of skipped) console.warn(`  skipped: ${op}`);
   // Carried out so runUpdate can tell a run that recorded the diff from one
-  // whose every entry was rejected for want of evidence.
-  const opStats = { applied, skipped, unverifiable };
+  // whose every entry was rejected for want of evidence or of a section.
+  const opStats = { applied, skipped, unverifiable, unplaced };
 
   const reconciled = applyEditOps(diffRoadmap, parsed.ops.filter(isReconcileOp), today, evidence);
   for (const op of reconciled.applied) console.log(`  re-offered, applied: ${op}`);
@@ -689,7 +723,7 @@ export function normalizeEditOp(op) {
 // operations are supported — the LLM cannot delete or rewrite content.
 // Exported for testing.
 export function applyEditOps(roadmap, ops, today, {
-  knownRefs = null, mergedRefs = new Set(), newReleases = [], releases = new Set(), project = null,
+  knownRefs = null, mergedRefs = new Set(), docsRefs = new Set(), newReleases = [], releases = new Set(), project = null,
 } = {}) {
   let result = roadmap;
   const applied = [];
@@ -709,6 +743,9 @@ export function applyEditOps(roadmap, ops, today, {
   // unverifiable one means this run recorded nothing and its diff must stay
   // available.
   const unverifiable = [];
+  // True when a shipped entry was refused because the document has no section
+  // for it, so that work is recorded nowhere.
+  let unplaced = false;
   // Refs the roadmap already records as completed work: only refs on lines
   // carrying the shipped convention (~~strikethrough~~ or a "shipped" marker)
   // count. A ref in a live entry (e.g. "Fix X (issue #211)" under Next Up)
@@ -751,9 +788,18 @@ export function applyEditOps(roadmap, ops, today, {
         skipped.push(`append: missing section or text`);
         continue;
       }
+      const refs = [...extractIssueRefs(text)];
+      // Documentation is deliberately not logged: an entry whose every ref is
+      // a documentation PR is dropped before it is placed or proven, so it
+      // holds nothing, whether or not the section or the roadmap carries it.
+      if (section === SHIPPED_SECTION && refs.length > 0 && refs.every(r => docsRefs.has(r)) && !namesTag(text, newReleases)) {
+        skipped.push(`append: "${section}" entry cites only documentation PRs (${refs.slice(0, 10).join(', ')}) — not shipped work, not written`);
+        continue;
+      }
       const insertAt = findSectionInsertPoint(result, section);
       if (insertAt === -1) {
         skipped.push(`append: section "${section}" not found`);
+        if (section === SHIPPED_SECTION) unplaced = true;
         continue;
       }
       // Reject an entry the section already carries verbatim. This is the
@@ -782,7 +828,6 @@ export function applyEditOps(roadmap, ops, today, {
       // new ref (a follow-up citing old work plus a new PR) still applies;
       // ref-less entries can't be judged deterministically and pass through.
       // Ref-list logging is capped at ten, with an overflow count.
-      const refs = [...extractIssueRefs(text)];
       // Provenance: every ref must be one this run has evidence for, or one
       // the roadmap already carries (a follow-up citing old work). PR #395
       // (2026-09-08) appended an entry citing #394 from a tick whose ASSESS
@@ -808,7 +853,8 @@ export function applyEditOps(roadmap, ops, today, {
         // source of entries, and one with no PR would otherwise be refused on
         // every tick it appears.
         if (section === SHIPPED_SECTION) {
-          const proven = refs.some(r => mergedRefs.has(r) || roadmapRefs.has(r)) || namesTag(text, newReleases);
+          // A documentation PR is no proof, even once the roadmap mentions it.
+          const proven = refs.some(r => mergedRefs.has(r) || (roadmapRefs.has(r) && !docsRefs.has(r))) || namesTag(text, newReleases);
           if (!proven) {
             skipped.push(`append: "${section}" entry cites no merged PR${refs.length ? ` (only ${refs.slice(0, 10).join(', ')})` : ''} — issue refs are not proof of shipping, not written`);
             unverifiable.push(...(refs.length ? refs : ['(no ref)']));
@@ -863,7 +909,7 @@ export function applyEditOps(roadmap, ops, today, {
     }
   }
 
-  return { result, applied, skipped, unverifiable };
+  return { result, applied, skipped, unverifiable, unplaced };
 }
 
 // Replace the date on the "**Last Updated:**" line with `today`. No-op when the
@@ -1133,9 +1179,10 @@ export function buildSectionEditPrompt(currentRoadmap, snapshot, assessment, pro
   // per tick (#354, then #355, then #356, then #357/#358), each replacing the
   // last. This change removes a different fragility: an instruction that asked
   // the model to reason about merged PRs it was never shown.
-  if (assessment?.diff?.new_merged_prs?.length > 0) {
+  const shipped = (assessment?.diff?.new_merged_prs || []).filter(p => !isDocsPr(p));
+  if (shipped.length > 0) {
     items.push('PRs merged since last update:');
-    for (const p of assessment.diff.new_merged_prs.slice(0, 15)) {
+    for (const p of shipped.slice(0, 15)) {
       // The merge date travels with the PR. Without it the only date in the
       // prompt was Today, and entries were dated by run day: #393 dated #392
       // a day early, #395 dated #394 a day late.

@@ -182,6 +182,27 @@ describe('report — unreadable chart data (#501)', () => {
     assert.deepEqual([chartData.prAuthorsCapped, chartData.releasesCapped, chartData.openIssuesCapped], [true, true, true]);
   });
 
+  // #558: a label change moves neither repo-cache key.
+  it('reads the open PRs again on a cache hit, keeping the cached listing when unreadable', async () => {
+    const { REPO_CACHE_SCHEMA_VERSION } = await import('./report-shared.js');
+    const { context, cacheWrites } = makeContext(['repo-a']);
+    context.repoDetails._cachedRepos = ['repo-a'];
+    const parked = { number: 10, title: 'x', author: 'u', age_days: 3, draft: false, bot: false, labels: [], review_requested: false };
+    const chartData = { openPRs: [parked], openIssueCount: 0 };
+    context.store.readRepoCache = async () => ({ repos: { 'repo-a': { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: context.portfolio.repos[0].pushed_at, open_issues_count: 0, details: { commits: 20 }, chartData } } });
+    const page = () => readFile(join(outDir, 'repo-a.html'), 'utf8');
+
+    serve({ 'repo-a': () => ok([{ number: 10, title: 'x', user: { login: 'u' }, created_at: '2026-01-01T00:00:00Z', labels: [{ name: 'blocked' }] }]) });
+    assert.equal((await run(context)).err, undefined);
+    assert.doesNotMatch(await page(), /no review request pending/, 'the newly blocked PR is not recommended');
+    assert.deepEqual(cacheWrites.at(-1).repos['repo-a'].chartData.openPRs[0].labels, ['blocked'], 'and the answer is cached');
+
+    serve({ 'repo-a': () => fail(500) });
+    assert.equal((await run(context)).err, undefined);
+    assert.match(await page(), /no review request pending/, 'the cached listing still renders');
+    assert.equal(cacheWrites.at(-1).repos['repo-a'].chartData.openPRs.length, 1, 'and is not replaced by an empty one');
+  });
+
   it('degrades only the unreadable repo: light card written, portfolio still written, only the good repo cached', async () => {
     serve({ 'repo-a': () => ok({ message: 'ZZBODYZZ' }) });
     const { context, cacheWrites } = makeContext(['repo-a', 'repo-b']);
@@ -196,6 +217,15 @@ describe('report — unreadable chart data (#501)', () => {
     assert.ok(lines.some(l => l.includes('chart data unreadable for repo-a') && l.includes('status 200')), lines.join('\n'));
     assert.ok(lines.some(l => l.includes('1 of 2 fresh repo(s) degraded')), lines.join('\n'));
     assert.ok(!lines.some(l => l.includes('ZZBODYZZ')), 'the response body never reaches the log');
+  });
+
+  it('passes the repos governance could not read to the dashboard', async () => {
+    serve({});
+    const { context } = makeContext(['repo-a']);
+    context.governanceFindings = [];
+    context.governanceUnread = ['repo-a'];
+    assert.equal((await run(context)).err, undefined);
+    assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), /governance could not read everything for 1 repo/);
   });
 
   it('says on the degraded card that chart data could not be read, not that the repo is quiet', async () => {
@@ -259,6 +289,28 @@ describe('report — unreadable chart data (#501)', () => {
       assert.deepEqual(Object.keys(cacheWrites[0].repos).sort(), ['repo-a', 'repo-b']);
     });
   }
+
+  // #558: the portfolio page renders governance, so a same-day, same-snapshot
+  // run whose governance differs must not leave the earlier page standing.
+  it('regenerates a non-forced repeat run only when the governance results differ', async () => {
+    serve({});
+    let hash = null;
+    const runWith = async (governance) => {
+      const { context } = makeContext(['repo-a']);
+      Object.assign(context.store, { readLastHash: async () => hash, writeHash: async (h) => { hash = h; } });
+      const { err, lines } = await run({ ...context, ...governance, forceReport: false });
+      assert.equal(err, undefined);
+      return !lines.some(l => l.includes('No changes since last report'));
+    };
+    const finding = { type: 'standards-gap', tool: 'license', priority: 'low', adoptionRate: 0, compliant: [], nonCompliant: ['repo-a'] };
+    const clear = { governanceFindings: [], governanceUnread: [] };
+
+    assert.equal(await runWith({}), true, 'first run');
+    assert.equal(await runWith(clear), true, 'an empty result is not an absent one');
+    assert.equal(await runWith(clear), false, 'unchanged');
+    assert.equal(await runWith({ ...clear, governanceUnread: ['repo-a'] }), true, 'newly unread repo');
+    assert.equal(await runWith({ ...clear, governanceFindings: [finding] }), true, 'new finding');
+  });
 
   // Copilot on #502: leaving the degraded repo out of the repo cache is not a
   // retry if the global hash still short-circuits the next run before any

@@ -76,9 +76,10 @@ jobs:
           #                          (update.js) and the auto-onboard branch
           #                          (onboard.js)
           #   pull-requests: write   roadmap PR, auto-onboard PR
-          #   issues: write          the private watch's tracking issue
-          #                          (private-notify.js); PROPOSE's label
-          #                          ensure and host issue (propose.js)
+          #   issues: read           all the App holds (#428). The private watch's
+          #                          tracking issue (private-notify.js) and PROPOSE's
+          #                          issues (propose.js) need write, so GitHub
+          #                          refuses them until the App is granted it.
           #   administration: read   traffic views/clones and the
           #                          automated-security-fixes state, both GETs
           #   the three alert reads  Dependabot, code scanning, secret scanning
