@@ -74,7 +74,7 @@ If `$ALMANAC` says the skill is current with `origin/main`, say nothing — a ca
 
 ## Continuity — the state file
 
-A small state file gives Reginald memory between briefings. It lives beside the existing burns-stamp at `~/.cache/repo-butler/state.json` (no new convention) and does three jobs: it lets him open with a real personal delta since the last time you looked, it stops calm mornings repeating the same backdrop two runs running, and it stops the comedy repeating itself. It is read and written ONLY in briefing mode — the debrief never touches it, so evening runs cannot disturb morning continuity. Long-running campaigns (>30d / >60d) and the CI streak are NOT stored here — they come live from finding ages and `get_weekly_trend`.
+A small state file gives Reginald memory between briefings. It lives beside the existing burns-stamp at `~/.cache/repo-butler/state.json` (no new convention) and does three jobs: it lets him open with a real personal delta since the last time you looked, it stops calm mornings repeating the same backdrop two runs running, and it stops the comedy repeating itself. It is read and written ONLY in briefing mode — the debrief never touches it, so evening runs cannot disturb morning continuity. The CI streak is NOT stored here — it comes live from `get_weekly_trend`.
 
 Read the prior state at the start of a briefing run:
 
@@ -224,12 +224,12 @@ Title: `The Daily Butler Briefing`. Run when `MODE=briefing`.
 Fetch the data:
 
 1. Call MCP tool `query_portfolio` (no arguments) for all portfolio repos with current tier and health data. Each repo carries `tier` ∈ `gold|silver|bronze|none` and `tier_provisional`, plus `vulns`/`codeScanning` (each with `critical`/`high`/`count`), `secretScanning.count`, `ciPassRate` (0–1), `open_issues`, and `license`. Any of the three scanner summaries may instead be `{ "unreadable": true }`: its alerts could not be read this run. This drives the stat line, the headline scene, and the continuity delta.
-2. Call MCP tool `get_governance_findings` (no arguments) for the governance ledger — standards gaps and policy drift drive the `belowstairs` scene; findings open >60d are given-up campaigns, >30d earn the below-stairs word.
+2. Call MCP tool `get_governance_findings` (no arguments) for the governance ledger — standards gaps and policy drift drive the `belowstairs` scene. Most findings carry no age, so say how long one has been open only when its own record does (such as `since` on release advice).
 3. Call MCP tool `get_weekly_trend` with `weeks: 4` and no `repo` argument for the portfolio-wide CI streak (see below).
 4. Call MCP tool `get_campaign_status` (no arguments) only if surfacing campaign progress in the sign-off.
 5. Run the local-state bash block below to capture working-tree state across `REPO_BUTLER_PROJECTS_DIRS`, used for a single working-state observation when the day is calm.
 
-If any MCP call fails or returns empty, give the no-data line and stop. If the most recent weekly aggregate's `timestamp` (or the MCP `staleness.data_age_hours`) is 3+ days stale, put the dumbwaiter line in the `footnote`.
+If any MCP call fails or returns empty, give the no-data line and stop. If the MCP `staleness.data_age_hours` is 72 or more, put the dumbwaiter line in the `footnote`.
 
 ```bash
 export REPO_BUTLER_PROJECTS_DIRS
@@ -240,7 +240,7 @@ This is the same audit `/repo-butler-apply` acts on (its Section D), read-only h
 
 Only a parsed empty array, `[]`, means every checkout is tidy. Empty output, an error, or anything that does not parse as a JSON array means the audit could not be read. In that case make no working-state observation at all, and never the "impeccable order" line, because "could not check" must not read as "checked, it is fine".
 
-The portfolio CI streak comes from `get_weekly_trend`'s portfolio-wide series — count consecutive recent weeks where every repo was clean (success streak) or ≥1 was red (failure streak). With weekly granularity, a 1-week green run satisfies "seven days of impeccable CI" and a 2-week red run satisfies "third morning of red CI"; if only one weekly point is available, omit the streak line.
+The portfolio CI streak comes from `get_weekly_trend`'s portfolio-wide series — count consecutive recent weeks whose `avg_ci_pass_rate` is exactly 1 (success streak) or below 0.7 (failure streak). It is an average over the repos, so never say which repo was red, or that none was in a week in between, and skip a week where it is null. With weekly granularity, a 1-week green run satisfies "seven days of impeccable CI" and a 2-week red run satisfies "third morning of red CI"; if only one weekly point is available, omit the streak line.
 
 Write the script:
 
