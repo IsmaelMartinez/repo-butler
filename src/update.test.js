@@ -1981,6 +1981,7 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
 
   function harness({ dryRun = false, response = OPS, provider = true, pending = { repository: 'o/r' }, throwOnPut = false } = {}) {
     const written = [];
+    const weekly = [];
     const gh = {
       paginate: async () => [{ head: { ref: 'repo-butler/roadmap-update-1' }, html_url: 'https://x/1', number: 1 }],
       request: async (path, opts = {}) => {
@@ -1996,7 +1997,10 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
     const context = {
       owner: 'o', repo: 'r', token: 't', gh, dryRun,
       config: { roadmap: { path: 'ROADMAP.md', compact_after_days: 60 } },
-      store: { writeSnapshot: async (s) => { written.push(s); } },
+      store: {
+        writeSnapshot: async (s) => { written.push(s); },
+        writeWeeklySnapshot: async (s) => { weekly.push(s); },
+      },
       snapshot: {
         repository: 'o/r', roadmap: { path: 'ROADMAP.md', content: MAIN },
         meta: { default_branch: 'main' },
@@ -2008,7 +2012,7 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
     // Set only when there is one: runObserve leaves the key absent on a run
     // it did not hand over, and a default parameter would mask that.
     if (pending) context.pendingSnapshot = pending;
-    return { context, written };
+    return { context, written, weekly };
   }
 
   it('writes the pending snapshot after the roadmap PR is updated', async () => {
@@ -2031,10 +2035,12 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
     assert.deepEqual(h.written, []);
   });
 
-  it('does not write the pending snapshot when there is no provider', async () => {
+  it('keeps only the weekly history when there is no provider', async () => {
+    // The baseline waits for a run with a model; trends do not have to.
     const h = harness({ provider: false });
     await runUpdate(h.context);
     assert.deepEqual(h.written, []);
+    assert.deepEqual(h.weekly, [{ repository: 'o/r' }]);
   });
 
   it('does not write the pending snapshot when the push throws', async () => {

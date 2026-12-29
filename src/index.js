@@ -130,6 +130,13 @@ export async function runPhases(phasesToRun, context, defaultProvider, deepProvi
   return pipelineResults.slice();
 }
 
+// REPORT finished and no phase failed. A failed phase can leave REPORT with
+// less than it reads (no governance findings looks like a clean portfolio), or
+// with a half-written reports/ directory.
+export function reportDeployable(results) {
+  return results.some(r => r.phase === 'report') && results.every(r => r.status === 'ok');
+}
+
 // Fail the pipeline loudly on silent crashes. Without these handlers an
 // unhandled rejection in a fire-and-forget code path (e.g. an aborted libyear
 // fetch) can terminate Node mid-pipeline with exit 0 — causing later phases
@@ -221,27 +228,38 @@ async function main() {
   if (geminiKey) providers.gemini = new GeminiProvider(geminiKey);
   if (claudeKey) providers.claude = new ClaudeProvider(claudeKey);
 
-  const defaultProvider = providers[config.providers?.default] || providers.gemini || null;
-  const deepProvider = providers[config.providers?.deep] || providers.claude || defaultProvider;
+  let defaultProvider = providers[config.providers?.default] || providers.gemini || null;
+  let deepProvider = providers[config.providers?.deep] || providers.claude || defaultProvider;
 
   // Validate LLM provider early if any LLM phase will run.
   const llmPhases = ['assess', 'update', 'ideate', 'monitor'];
-  const phasesToRun = parsePhases(phase);
+  let phasesToRun = parsePhases(phase);
   const needsLLM = phasesToRun.some(p => llmPhases.includes(p));
 
   if (needsLLM && defaultProvider) {
     console.log(`Validating ${defaultProvider.name} provider...`);
     const check = await validateProvider(defaultProvider);
     if (!check.valid) {
+      // A broken key costs only the work that needs it: OBSERVE, GOVERNANCE and
+      // REPORT need no model, so the pipeline runs on without this provider and
+      // the exit code keeps the run red.
       console.error(`Provider validation failed: ${check.error}`);
-      process.exit(1);
+      process.exitCode = 1;
+      if (deepProvider === defaultProvider) deepProvider = null;
+      defaultProvider = null;
+      const skipped = phasesToRun.filter(p => llmPhases.includes(p) && !providerForPhase(p, defaultProvider, deepProvider));
+      console.warn(`WARNING: running without that provider. Model work is skipped in: ${skipped.join(', ') || 'no phase'}.`);
+      // MONITOR saves its cursor whether or not the events were triaged, so it
+      // does not run: the next run with a working model is offered them again.
+      if (skipped.includes('monitor')) phasesToRun = phasesToRun.filter(p => p !== 'monitor');
+    } else {
+      console.log('Provider OK.');
     }
-    console.log('Provider OK.');
   }
 
   context.store = createStore(context);
 
-  await runPhases(phasesToRun, context, defaultProvider, deepProvider);
+  const results = await runPhases(phasesToRun, context, defaultProvider, deepProvider);
 
   // Auto-onboard new portfolio repos that lack the marker in AGENTS.md and CLAUDE.md.
   if (context.portfolio && !dryRun) {
@@ -300,6 +318,9 @@ async function main() {
     // The self-test "Check reports exist" guard reads this to distinguish a
     // healthy cache-hit from a genuine missing-output failure (#216).
     appendFileSync(process.env.GITHUB_OUTPUT, `report_cached=${reportCacheHit(context)}\n`);
+    // The guard also runs after a red pipeline, so it needs to know whether
+    // what REPORT left behind is fit to deploy.
+    appendFileSync(process.env.GITHUB_OUTPUT, `report_ok=${reportDeployable(results)}\n`);
   }
 }
 

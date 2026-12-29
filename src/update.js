@@ -311,6 +311,11 @@ export async function runUpdate(context) {
   if (context.pendingSnapshot && snapshotMayAdvance(result, context.dryRun)) {
     await context.store.writeSnapshot(context.pendingSnapshot);
     context.pendingSnapshot = null;
+  } else if (context.pendingSnapshot && !context.provider) {
+    // With no usable model nothing can record the diff, so the baseline stays
+    // put for a run that has one. The weekly history is not a baseline, and
+    // without this write trends would never accumulate.
+    await context.store.writeWeeklySnapshot(context.pendingSnapshot);
   }
   return result;
 }

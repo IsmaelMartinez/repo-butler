@@ -1,6 +1,11 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { runPhases, parsePhases, validateRepoFormat, getPipelineState } from './index.js';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runPhases, parsePhases, validateRepoFormat, getPipelineState, reportDeployable } from './index.js';
 
 describe('parsePhases', () => {
   it('splits a comma list and trims whitespace', () => {
@@ -124,5 +129,51 @@ describe('runPhases', () => {
     };
     await runPhases(['observe', 'report'], {}, null, null, runners);
     assert.deepEqual(seen, ['observe', 'report']);
+  });
+});
+
+describe('a provider that fails its start-up probe', () => {
+  // Every request fails, the probe included, and is named on stderr. None of the
+  // phases that run reaches GitHub without a portfolio or snapshot.
+  const stub = 'data:text/javascript,globalThis.fetch = async (url) => { console.error(`FETCH ${url}`); return new Response("no credit", { status: 402 }); };';
+
+  it('runs what it can, leaves the MONITOR events unread and exits 1', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'butler-probe-'));
+    try {
+      const output = join(dir, 'output');
+      const run = spawnSync(process.execPath, ['--import', stub, fileURLToPath(new URL('./index.js', import.meta.url))], {
+        encoding: 'utf8',
+        env: {
+          GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'acme/widget', GEMINI_API_KEY: 'k', GITHUB_OUTPUT: output,
+          INPUT_PHASE: 'assess,update,governance,monitor', INPUT_CONFIG_PATH: 'no-such-config.yml',
+        },
+      });
+      assert.equal(run.status, 1, run.stderr);
+      assert.match(run.stderr, /Provider validation failed: .*402/);
+      assert.match(run.stderr, /Model work is skipped in: assess, update, monitor\./);
+      assert.match(run.stderr, /Phase: GOVERNANCE COMPLETE/);
+      // No request to GitHub, so no detector ran and no cursor was written.
+      assert.doesNotMatch(run.stderr, /FETCH \S*api\.github\.com/);
+      assert.match(readFileSync(output, 'utf8'), /^report_ok=false$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('calls a report deployable only when REPORT ran and no phase failed', () => {
+    const ok = phase => ({ phase, status: 'ok' });
+    assert.equal(reportDeployable([ok('assess'), ok('report')]), true);
+    assert.equal(reportDeployable([ok('governance')]), false);
+    assert.equal(reportDeployable([ok('governance'), { phase: 'report', status: 'failed' }]), false);
+    assert.equal(reportDeployable([{ phase: 'governance', status: 'failed' }, ok('report')]), false);
+  });
+
+  it('does not stop the daily workflow deploying a finished report', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/self-test.yml', import.meta.url), 'utf8');
+    const conditions = workflow.split('\n').filter(l => /^\s+if: .*(has-reports|steps\.butler)/.test(l));
+    assert.equal(conditions.length, 3);
+    for (const line of conditions) assert.match(line, /!cancelled\(\)/);
+    assert.match(workflow, /REPORT_OK: \$\{\{ steps\.butler\.outputs\.report_ok \}\}/);
+    assert.match(workflow, /if \[\[ "\$\{REPORT_OK\}" == "true" \]\] && \[ -f reports\/index\.html \]/);
   });
 });
