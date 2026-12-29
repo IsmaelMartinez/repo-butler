@@ -14,7 +14,7 @@ The butler holds three categories of credential at runtime:
 
 GitHub App credentials (`APP_ID`, `APP_PRIVATE_KEY`). The private key is the highest-value secret the project holds: it mints the installation token below, so compromising it grants write access to every repo the App is installed on, for as long as the key is valid. It is stored as a GitHub Actions secret and is never read by application code — only `actions/create-github-app-token@v3` consumes it.
 
-A GitHub App installation token, generated per-run from those credentials and scoped to the App's installations across the portfolio. This token can read and write repos, open PRs, create issues, and update branches on every repo where the App is installed. It is the most privileged credential in the process and the most attractive runtime target, but it is not stored anywhere and expires with the run.
+A GitHub App installation token, generated per-run from those credentials and scoped to the App's installations across the portfolio. This token can read and write repos, open PRs and update branches on every repo where the App is installed, within the permissions each workflow requests. It is the most privileged credential in the process and the most attractive runtime target, but it is not stored anywhere and expires with the run.
 
 LLM provider keys (`GEMINI_API_KEY`, `CLAUDE_API_KEY`), used to call hosted LLMs for the ASSESS, UPDATE, IDEATE, and MONITOR phases. Compromise leaks API quota and could be used to exfiltrate prompt content but does not grant access to the portfolio.
 
@@ -50,7 +50,9 @@ Auto-onboard runs at the end of the daily pipeline and only acts on repos where 
 
 ## Permissions required
 
-The butler workflow needs these GitHub permissions at minimum: `contents: write` (snapshot persistence to data branch + Pages deploy), `issues: write` (PROPOSE phase), `pull-requests: write` (UPDATE roadmap PR + auto-onboard), `pages: write` and `id-token: write` (Pages deploy), and `security-events: read` (Dependabot/CodeQL/secret-scanning alert counts). The Governance Apply workflow additionally needs an App token with the same scopes on every target repo it might write to.
+The butler workflow needs these GitHub permissions at minimum: `contents: write` (snapshot persistence to data branch + Pages deploy), `issues: write` (PROPOSE phase, and the private watch's tracking issue on each private repo), `pull-requests: write` (UPDATE roadmap PR + auto-onboard), `pages: write` and `id-token: write` (Pages deploy), and `security-events: read` (Dependabot/CodeQL/secret-scanning alert counts). The Governance Apply workflow additionally needs an App token with the same scopes on every target repo it might write to.
+
+This repository's own App holds only `issues: read` ([#428](https://github.com/IsmaelMartinez/repo-butler/issues/428)), so GitHub refuses the private watch's tracking-issue writes. A run with a finding it cannot deliver shows a warning on its summary page, with a count and no repository name.
 
 The default `GITHUB_TOKEN` cannot read Dependabot alerts (lacks `vulnerability_alerts: read`) and cannot list repos across an owner's portfolio. Use a GitHub App token (`actions/create-github-app-token`) for production deployments.
 

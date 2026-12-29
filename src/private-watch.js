@@ -27,6 +27,17 @@ import { notifyPrivateFindings, closeResolvedPrivateIssues } from './private-not
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
+const ALERTS_PER_PAGE = 100;
+
+// The answers that say a scanner is switched off for the repository, so there is
+// nothing of its to read. Each is matched on status and message together: any
+// other 403 or 404 (no permission, "Not Found") leaves the scanner unread.
+// Dependabot has no entry, so it is never treated as not applying.
+const CODE_SCANNING_OFF = { status: 403, message: 'Code scanning is not enabled for this repository.' };
+const SECRET_SCANNING_OFF = { status: 404, message: 'Secret scanning is disabled on this repository.' };
+// What such a scanner reads as: no alerts, and told apart by identity.
+const NOT_ENABLED = Object.freeze(summariseAlerts([]));
+
 /**
  * Reduce raw alert objects to counts by severity plus the affected package
  * names. Pure, so the shaping is testable without a gh fixture.
@@ -110,18 +121,19 @@ export function buildPrivateFindings(repo, summaries) {
   return findings;
 }
 
-// Name-free alert fetch. Returns null when the endpoint is unavailable (403 on a
-// token without the scope, 404 when the feature is off) so a missing scope reads
-// as "unknown" rather than "clean". Deliberately logs nothing at all — the
-// caller reports aggregate counts.
-async function fetchAlerts(gh, owner, repo, endpoint, severityOf, nameOf) {
+// Name-free alert fetch. Returns NOT_ENABLED when GitHub says the scanner is
+// switched off (`off`), and null for any other failure or a body that is not a
+// list, so a missing scope reads as "unknown" rather than "clean". Deliberately
+// logs nothing at all — the caller reports aggregate counts.
+async function fetchAlerts(gh, owner, repo, { endpoint, off, severityOf, nameOf }) {
   try {
     const data = await gh.request(`/repos/${owner}/${repo}/${endpoint}`, {
-      params: { state: 'open', per_page: 100 },
+      params: { state: 'open', per_page: ALERTS_PER_PAGE },
     });
-    return summariseAlerts(data, severityOf, nameOf);
-  } catch {
-    return null;
+    return Array.isArray(data) ? summariseAlerts(data, severityOf, nameOf) : null;
+  } catch (err) {
+    const switchedOff = off && err.status === off.status && err.apiMessage?.startsWith(off.message);
+    return switchedOff ? NOT_ENABLED : null;
   }
 }
 
@@ -155,31 +167,44 @@ export async function runPrivateWatch(context) {
   const gh = createClient(token, { redactPaths: true });
 
   const allFindings = [];
-  // Repos whose three alert sources all answered. Only these can be called
-  // clean: a null source is unknown, and it may be exactly where the alert that
-  // opened the tracking issue lives, so a partial read keeps the issue open.
+  // Repos where every scanner that applies was read to the end. Only these can
+  // be called clean: an unread source is unknown, and it may be exactly where
+  // the alert that opened the tracking issue lives, so a partial read keeps the
+  // issue open. A full page counts as partial, because more may follow it.
   const fullyRead = [];
+  let partlyRead = 0;
   for (const repo of privateRepos) {
     const name = repo.name;
     const [dependabot, codeScanning, secretScanning] = await Promise.all([
-      fetchAlerts(gh, owner, name, 'dependabot/alerts',
-        a => a.security_vulnerability?.severity || a.security_advisory?.severity,
-        a => a.dependency?.package?.name),
-      fetchAlerts(gh, owner, name, 'code-scanning/alerts',
-        a => a.rule?.security_severity_level,
-        a => a.rule?.id),
-      fetchAlerts(gh, owner, name, 'secret-scanning/alerts', () => 'critical'),
+      fetchAlerts(gh, owner, name, {
+        endpoint: 'dependabot/alerts',
+        severityOf: a => a.security_vulnerability?.severity || a.security_advisory?.severity,
+        nameOf: a => a.dependency?.package?.name,
+      }),
+      fetchAlerts(gh, owner, name, {
+        endpoint: 'code-scanning/alerts',
+        off: CODE_SCANNING_OFF,
+        severityOf: a => a.rule?.security_severity_level,
+        nameOf: a => a.rule?.id,
+      }),
+      fetchAlerts(gh, owner, name, {
+        endpoint: 'secret-scanning/alerts',
+        off: SECRET_SCANNING_OFF,
+        severityOf: () => 'critical',
+      }),
     ]);
 
-    if (dependabot === null && codeScanning === null && secretScanning === null) result.unreadable++;
-    if (dependabot !== null && codeScanning !== null && secretScanning !== null) fullyRead.push(name);
+    const summaries = [dependabot, codeScanning, secretScanning];
+    if (summaries.every(s => s === null || s === NOT_ENABLED)) result.unreadable++;
+    else if (summaries.every(s => s !== null && s.total < ALERTS_PER_PAGE)) fullyRead.push(name);
+    else partlyRead++;
 
     const findings = buildPrivateFindings(name, { dependabot, codeScanning, secretScanning });
     if (findings.length > 0) result.withFindings++;
     allFindings.push(...findings);
   }
 
-  console.log(`Private watch: ${result.repos} private repo(s) checked, ${result.withFindings} with acute findings${result.unreadable ? `, ${result.unreadable} unreadable` : ''}${skipped ? `, ${skipped} archived or forked skipped` : ''}.`);
+  console.log(`Private watch: ${result.repos} private repo(s) checked, ${result.withFindings} with acute findings${result.unreadable ? `, ${result.unreadable} unreadable` : ''}${partlyRead ? `, ${partlyRead} partly read` : ''}${skipped ? `, ${skipped} archived or forked skipped` : ''}.`);
 
   const notified = await notifyPrivateFindings(gh, owner, allFindings, { dryRun });
   result.notified = notified.notified;

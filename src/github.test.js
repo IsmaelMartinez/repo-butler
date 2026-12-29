@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient, redactRepoPath, hasActiveCopilotReviewRuleset, requiresStatusChecks, getAutomatedSecurityFixesState, getLargeFileContent, checkRunsPage } from './github.js';
+import { inspect } from 'node:util';
 
 // Helper: build a fetch response object compatible with the github.js client.
 function jsonResponse(body, { status = 200, headers = new Map() } = {}) {
@@ -919,6 +920,18 @@ describe('createClient — err.status', () => {
     globalThis.fetch = mock.fn(async () => errorResponse(403, 'Resource not accessible'));
     await assert.rejects(() => createClient('tok').request('/repos/o/r/pulls'), (err) => {
       assert.equal(err.status, 403);
+      return true;
+    });
+  });
+
+  it('carries GitHub\'s message as a hidden property, even when redacting', async () => {
+    const body = { message: 'Not enabled for alice/secret-thing' };
+    globalThis.fetch = mock.fn(async () => ({
+      ok: false, status: 404, headers: new Map(), text: async () => JSON.stringify(body),
+    }));
+    await assert.rejects(() => createClient('tok', { redactPaths: true }).request('/repos/alice/secret-thing'), (err) => {
+      assert.equal(err.apiMessage, body.message);
+      assert.ok(!inspect(err).includes('secret-thing'), 'printing the error must not show it');
       return true;
     });
   });
