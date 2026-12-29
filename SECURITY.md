@@ -36,7 +36,7 @@ Repo names are interpolated into generated YAML files by the `Governance Apply` 
 
 ## The `repo-butler-data` branch
 
-All persistent state — snapshots, governance findings, monitor events, report cache keys — lives on a `repo-butler-data` orphan branch in this repository. It is not protected and not backed up; treat it as a cache that can be regenerated. The MCP server (`src/mcp.js`) reads it via `git show`, never via the GitHub API, so MCP clients have local read access only.
+All persistent state — snapshots, governance findings, monitor events, report cache keys — lives on a `repo-butler-data` orphan branch in this repository. It is not protected and not backed up; treat it as a cache that can be regenerated. Because it is unprotected, anything read back from it is untrusted input: check its type (`src/data-trust.js`) or escape it before it is rendered. The MCP server (`src/mcp.js`) reads it via `git show`, never via the GitHub API, so MCP clients have local read access only.
 
 The dashboard is published to GitHub Pages from the `reports/` tree on the data branch. Pages is public — anyone on the internet can read your portfolio's repo names, languages, vulnerability counts, and commit activity. For this reason, `observe.js` deliberately filters out private repos returned by privileged endpoints before classification. If you need to dashboard a private portfolio, deploy a private fork rather than relying on the public Pages output.
 
@@ -50,7 +50,18 @@ Auto-onboard runs at the end of the daily pipeline and only acts on repos where 
 
 ## Permissions required
 
-The butler workflow needs these GitHub permissions at minimum: `contents: write` (snapshot persistence to data branch + Pages deploy), `issues: write` (PROPOSE phase, and the private watch's tracking issue on each private repo), `pull-requests: write` (UPDATE roadmap PR + auto-onboard), `pages: write` and `id-token: write` (Pages deploy), and `security-events: read` (Dependabot/CodeQL/secret-scanning alert counts). The Governance Apply workflow additionally needs an App token with the same scopes on every target repo it might write to.
+In this repository each workflow mints its own GitHub App token with named permissions, so a job carries only what it uses. `src/workflow-permissions.test.js` checks this.
+
+| Workflow | App token permissions |
+|---|---|
+| `self-test.yml`, `weekly-ideate.yml` | `contents: write`, `pull-requests: write`, `issues: read`, `administration: read`, `security-events: read`, `vulnerability-alerts: read`, `secret-scanning-alerts: read` |
+| `apply.yml`, `apply-scheduled.yml` | `contents: write`, `pull-requests: write`, `workflows: write`, `administration: write`, `vulnerability-alerts: read` |
+| `onboard.yml` | `contents: write`, `pull-requests: write` |
+| `monitor.yml` (this repository only) | `contents: write`, `issues: read`, `pull-requests: read`, `security-events: read`, `vulnerability-alerts: read`, `secret-scanning-alerts: read` |
+
+The apply token is the widest: it can push workflow files and change repository settings on every repo the App is installed on. The Pages deploy job uses the workflow's own token with `pages: write` and `id-token: write`.
+
+Filing issues (PROPOSE, and the private watch's tracking issue on each private repo) needs `issues: write`, which the workflows here do not request.
 
 This repository's own App holds only `issues: read` ([#428](https://github.com/IsmaelMartinez/repo-butler/issues/428)), so GitHub refuses the private watch's tracking-issue writes. A run with a finding it cannot deliver shows a warning on its summary page, with a count and no repository name.
 

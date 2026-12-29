@@ -13,6 +13,8 @@ pass the benign-worst-case test, so it is fenced tighter than the ADR-009 class.
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
 
+Amended: 2026-12-29 — the Phase 3 downgrade needs more than the setting. A `high`, Dependabot-only finding becomes `medium` only when `fixInFlight` is `true`: every open critical or high alert has a recent open Dependabot PR that definitely fixes it, no fix is stuck, the repo has no stalled alert, and nothing needed to establish this went unread. Autofix being on says GitHub may open the bump PRs, not that it did. The rule and its reasons are in the comments in `src/governance.js` and `src/security-pr-stuck.js`.
+
 ## Context
 
 Phase 1 (PR #331) added the deterministic `open-vulnerability` governance finding: a

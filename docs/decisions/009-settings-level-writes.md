@@ -11,6 +11,8 @@ Scheduled promotion (2026-07-13): the separately-reviewed config change this ADR
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
 
+Amended: 2026-12-29 — see also [ADR-012](012-dependabot-security-updates-settings-write.md), the second settings-level write, which is fenced more tightly than this one.
+
 ## Context
 
 Every cross-repo write the butler performs today is a pull request. ADR-005's five-gate trust model is built on that assumption: gate 4 caps the number of *PRs* per run, dedup keys off an existing-PR check, and the implicit safety net under all of it is that a PR carries a reviewable diff a human can read before it merges and can revert by closing or reverting the merge. "Open a PR a human reviews" is the unit of change.

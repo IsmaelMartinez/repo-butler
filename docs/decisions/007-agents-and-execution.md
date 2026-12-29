@@ -16,6 +16,16 @@ Status: Accepted
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
 
+Amended: 2026-12-29 — three things below are out of date.
+
+The apply token is wider than the stage 4 design says. `apply.yml` and `apply-scheduled.yml` request `contents: write` (branches and the squash merge), `pull-requests: write` (PRs, labels, the rebase comment), `workflows: write` (most templates are workflow files), `administration: write` (the Copilot review ruleset and Dependabot security updates) and `vulnerability-alerts: read` (the lockfile refresh re-reads each alert). Each workflow's token is minted with named permissions, which `src/workflow-permissions.test.js` checks.
+
+Auto-merge has three further preconditions (#535), and a refactor must keep them: the PR was opened by the App's own bot user; its head branch is in the target repo; and its diff is exactly one added file, at the template's path, with the content the butler generates for that repo at the head SHA being merged. A check that cannot be evaluated skips the merge.
+
+Auto-merge is no longer empty. On 2026-06-16 `apply-automerge` in `.github/roadmap.yml` gained `dependabot-actions`, `security-md`, `codeowners` and `code-scanning`, the last of which adds a workflow that executes. The evidence given for each is in the comments there. Any template tool on the allow-list is eligible, as the stage 5 update says; the list of three in the design paragraph is older.
+
+See also [ADR-016](016-factory-routing-and-track-record.md), which keeps the track record the promotion ladder depends on.
+
 ## Context
 
 The current execution path relies on a butler that detects governance findings and triggers `apply.js` to write static templated config files via the GitHub Contents API. This process is strictly manual and gated by the five gates of [ADR-005](005-cross-repo-write-trust-model.md), while the operator interface is limited to the MCP `trigger_refresh` tool and the read tools and slash commands committed to in [ADR-006](006-mcp-and-slash-commands.md).

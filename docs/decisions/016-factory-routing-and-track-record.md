@@ -12,6 +12,14 @@ graduation lives, and whether the owner reads findings or the causes behind
 them. This ADR makes each of those explicit and checkable. It authorises no new
 write: every station below already exists, with the gates it already has.
 
+Amended: 2026-12-29 — three points.
+
+The owner graduates an unattended class by listing it in `REPO_BUTLER_GRADUATED` in `~/.config/repo-butler/config.sh`; nothing reads `factory.graduated`. Of the two classes in section 2, the apply skill acts only on `prune-merged-worktree`. `release-reopen-for-ci` is in the table with no graduated path in the skill, so it always asks.
+
+The cloud ledger id is `cloud:<repo>#<number>@<closed time in epoch seconds>`: one entry per closure, so a PR closed, reopened and merged is judged twice.
+
+Because a prune may run without a per-item yes, the guarded helper (`pruneWorktree` in `src/local-hygiene.js`) must keep these rules. It never uses `--force`. It refuses the main checkout, a detached HEAD, a branch with an open PR, a moved tip, a failed fetch, an unread status, uncommitted changes, ignored paths outside `node_modules`, `dist`, `build` and `coverage`, a nested checkout, a stash on the branch, a live lock, use in the last 24 hours, and work it cannot show has landed or been pushed. It reads the working tree again immediately before removal, because `git worktree remove` deletes ignored files without refusing, and it deletes the branch only with `update-ref` against the expected tip.
+
 ## Context
 
 By 2026-12 the butler had eleven deterministic finding types, five places that

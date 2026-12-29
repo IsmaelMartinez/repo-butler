@@ -3,6 +3,8 @@
 Date: 2026-05-02
 Status: Accepted
 
+Amended: 2026-12-29 — the tool list is the one in `src/mcp.js`; do not rely on the count below. The skills are `repo-butler`, `repo-butler-apply` and `repo-butler-gold`, with the `repo-butler-comic` mod beside them; the `butler-*` names were never carried forward. Not every read is free of API budget: `get_open_governance_prs` runs `gh pr list` for each repo. `trigger_refresh` is still the one tool that acts, and is now a dry run unless `live: true` is passed.
+
 ## Context
 
 The butler is operated by a single maintainer (Ismael) across 13+ portfolio repos. Two paths existed for user-facing automation: build a TUI or web admin UI, or expose data via MCP and wrap actions as Claude Code slash commands. The latter dogfoods the same AI-agent ecosystem the butler targets and inherits Claude Code's session model — including history, permission prompts, and tool gating — for free.

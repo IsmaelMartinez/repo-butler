@@ -8,11 +8,13 @@ Supersedes the rescan-nudging proposal in
 [the autonomous garden plan](../superpowers/archive/2026-07-25-autonomous-garden-plan.md)
 (lines 47 and 59). Evidence is in the companion spike,
 [2026-07-29-dependabot-rescan-spike.md](../superpowers/archive/2026-07-29-dependabot-rescan-spike.md).
-Unlike [ADR-005](005-cross-repo-pr-gates.md), [ADR-009](009-settings-level-writes.md),
+Unlike [ADR-005](005-cross-repo-write-trust-model.md), [ADR-009](009-settings-level-writes.md),
 [ADR-012](012-dependabot-security-updates-settings-write.md) and
 [ADR-013](013-content-transformation-writes.md), this ADR authorises **no new
 write**. It records a capability the butler will not build, and what it does
 instead.
+
+Amended: 2026-12-29 — [ADR-015](015-lockfile-refresh-write.md) later authorised a lockfile-only PR for alerts classified `reachable-by-update`. The decision here, not to force a Dependabot rescan, is unchanged.
 
 ## Context
 

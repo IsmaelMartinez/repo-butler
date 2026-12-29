@@ -4,7 +4,7 @@ Date: 2026-07-29
 
 Status: Accepted (capability ships inert — see Consequences)
 
-Extends [ADR-005](005-cross-repo-pr-gates.md) (templated file writes) and
+Extends [ADR-005](005-cross-repo-write-trust-model.md) (templated file writes) and
 [ADR-009](009-settings-level-writes.md) (PR-less settings writes). Neither
 covers this class. ADR-005's argument rests on a property this class does not
 have — that every cross-repo write is a fixed string whose target is never read —
@@ -14,6 +14,8 @@ that redoing, including its candour about how its own class fails the inherited
 test.
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
+
+Amended: 2026-12-29 — no write path for the trimmer was built, so there is no `tools=trimmer` dispatch. The only caller of `planOverride` is read-only, in `src/stalled-alert.js` ([ADR-014](014-no-programmatic-dependabot-rescan.md)). The lockfile-only refresh is a separate write, authorised by [ADR-015](015-lockfile-refresh-write.md). `TEMPLATES` has moved to `src/apply-templates.js`, so line references below into `src/apply.js` are stale.
 
 ## Context
 

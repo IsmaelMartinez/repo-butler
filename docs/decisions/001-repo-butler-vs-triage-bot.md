@@ -3,7 +3,9 @@
 Date: 2026-03-20
 Status: Accepted (partially updated by ADR-002; integration half superseded by events, see below)
 
-Superseded in part: 2026-05-31 — the HTTP integration this ADR proposes was removed in PR #252. `src/triage-bot.js` no longer exists, nothing POSTs to `/ingest`, and nothing reads `/report/trends`. The *scope boundary* below still stands and is still load-bearing for [ADR-010](010-cross-repo-proposals.md) and [ADR-011](011-portfolio-informed-generic-proposals.md) — read this ADR for which project owns what, not for a wire protocol. The two systems do still exchange work, but through GitHub: the triage bot's repo is the first enabled cross-repo PROPOSE target. Both projects remain active; only the coupling was retired.
+Superseded in part: 2026-05-31 — the HTTP integration this ADR proposes was removed in PR #252. `src/triage-bot.js` no longer exists, nothing POSTs to `/ingest`, and nothing reads `/report/trends`. The *scope boundary* below still stands and is still load-bearing for [ADR-010](010-cross-repo-proposal-destinations.md) and [ADR-011](011-portfolio-informed-generic-proposals.md) — read this ADR for which project owns what, not for a wire protocol. The two systems do still exchange work, but through GitHub: the triage bot's repo is the first enabled cross-repo PROPOSE target. Both projects remain active; only the coupling was retired.
+
+Amended: 2026-12-29 — the triage bot has been retired: `github-issue-triage-bot` was archived on 2026-11-07. The statements above that both projects remain active, and that its repo is a live PROPOSE target, are history (see [ADR-010](010-cross-repo-proposal-destinations.md)). This amendment leaves the scope boundary as written. Whether it should change, now that the per-repo lane has no service named in these records to own it, is the owner's decision.
 
 ## Context
 

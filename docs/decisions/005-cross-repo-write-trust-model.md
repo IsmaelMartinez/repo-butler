@@ -9,6 +9,16 @@ Amended: 2026-06-15 — [ADR-007](007-agents-and-execution.md) stage 5 adds sele
 
 Amended: 2026-09-30 — the third gate's config key is now `limits.apply_enabled` (superseded `require_approval` by #423, which split the apply and PROPOSE switches); its semantics are unchanged, and the `require_approval` references below are history.
 
+Amended: 2026-12-29 — the gates have changed since the text below was written.
+
+- Gate 4 is a cap per tool, not per run: 5 by default, or the tool's `apply-cap` entry. The run-wide total on templated PRs went when `capPerTool` ([ADR-007](007-agents-and-execution.md)) replaced it, so one run can open up to the cap for every tool.
+- The cap is allocated after each target has been screened, and settings writes count it after the live read, so a repo that needs nothing holds no slot.
+- An apply PR closed without merging is a decline for 30 days, and one labelled `governance-declined` never ages out.
+- Templates only add. A file already at the template's path, or at an equivalent one, means no PR, and so does a PR history or target file that cannot be read.
+- Every action a template installs is pinned to a commit SHA. The pins are strings in `src/apply-templates.js`, which Dependabot does not bump.
+
+The preconditions for auto-merge and the token's permissions are listed in the ADR-007 amendment of the same date. See also [ADR-009](009-settings-level-writes.md), [ADR-012](012-dependabot-security-updates-settings-write.md), [ADR-013](013-content-transformation-writes.md) and [ADR-015](015-lockfile-refresh-write.md), which extend these writes to repository settings and existing files.
+
 ## Context
 
 The Governance Apply workflow opens PRs on every active portfolio repo via a GitHub App token. A bug in the filter logic, a malicious repo name, or an accidental dispatch with the wrong inputs could blast PRs across 13+ repos in seconds. The blast radius is high enough that defense-in-depth was non-negotiable — no single check is sufficient when the worst-case outcome is dozens of unwanted PRs landing across the entire portfolio simultaneously.

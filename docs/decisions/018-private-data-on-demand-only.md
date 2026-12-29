@@ -8,6 +8,17 @@ Tracking issue: #523. This ADR records the boundary before any code lands. The
 `render-api` facade, the CSP-friendly page shell and the hosted app follow as
 separate PRs under the same issue.
 
+Amended: 2026-12-29 — status note and two further readers.
+
+The status stays Proposed: acceptance is the owner's to confirm. Option A (#529) and the `render-api` facade (#527) are merged. The hosted app is tracked in #523 and was not checked for this note. Section 5 has the app pin a release tag, but no tag contains the facade yet (the latest release, v1.1.3, predates it). Section 1 has `private-watch.js` deliver to the private repo, but this repository's App holds only `issues: read`, so GitHub refuses the write until #428 is settled.
+
+Section 2 names two places for private views. There are two more local readers (#544). Both use the owner's token and refuse to run in CI, and unlike Option A they print to standard output, not to a cache directory:
+
+- `scripts/gold.js <repo>` prints a repo's health and critical and high alerts. The `repo-butler-gold` skill runs it inside an agent session, and may then open PRs on that private repo. The skill keeps the repo's name, its alerts and anything read from it to that conversation and that repo, and forbids merging without the owner naming the PR.
+- `scripts/herdr.js private` prints private rows for the desktop panel, which holds them in memory only. They never join `json`, `tokens`, `status` or `watch`.
+
+Through Gold, private alert data therefore enters a model session, and so reaches the model provider. Sections 1 to 4 do not cover that. Whether it is acceptable, and on what terms, is for the owner to decide; this record does not. Unattended model runs are covered by [ADR-021](021-unattended-model-runs-in-herdr.md).
+
 ## Context
 
 repo-butler is a public repo, so it has three world-readable sinks: the GitHub

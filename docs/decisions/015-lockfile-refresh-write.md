@@ -15,6 +15,8 @@ down for a write path that did not yet exist.
 
 Amended: 2026-09-30 — superseded by #423: the apply gate is `limits.apply_enabled`, PROPOSE's is `limits.propose_live`; the `require_approval` references below are history.
 
+Amended: 2026-12-29 — the lockfile refresh shares `screenApplyTarget` with the templated PRs, so a lockfile-update PR closed with the `governance-declined` label is declined permanently for that branch.
+
 ## Context
 
 G13 (`src/stalled-alert.js`, [ADR-014](014-no-programmatic-dependabot-rescan.md))
