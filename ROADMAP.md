@@ -99,6 +99,8 @@ Model-free phase resilience shipped 2026-12-29 (PR #557). Ensures core execution
 
 Unreadable repository governance reporting, unread state TUI styling, and correct report fetch metrics shipped across 2026-12-29 (PRs #563, #568, #569). Improves administrative reliability, enhances the HERDR client experience with native link handling and unread panel styling, and ensures audit transparency for repositories that cannot be read.
 
+Dependency inventory maintenance for cached repositories and guarded pruning for worktrees holding ignored files shipped 2026-12-29 (PRs #559, #567). Ensures the agent operates reliably across varied caching states and protects local workspace conditions during continuous operation.
+
 ---
 
 ## Next Up
