@@ -1024,7 +1024,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
       <td><a href="${r.name}.html"${descTooltip}>${escHtml(r.name)}</a>${siteLink ? ' ' + siteLink : ''} ${generateSparklineSVG(details[r.name]?.weekly)}</td>
       <td>${tierBadge(tier, r._provisional)}</td>
       <td><span style="color:${issuesColor}">${numOr(openIssues, '—')}</span></td>
-      <td>${openPRs == null ? '<span style="color:var(--faint)">—</span>' : `<span style="color:${prsColor}">${numOr(openPRs)}</span>`}</td>
+      <td>${openPRs == null ? '<span style="color:var(--faint)">—</span>' : `<span style="color:${prsColor}">${numOr(openPRs)}${r.openPRsCapped ? '+' : ''}</span>`}</td>
       <td>${ciDisplay}</td>
       <td>${vulnDisplay}</td>
       <td>${nextStep}</td></tr>`;
@@ -1066,7 +1066,7 @@ export function generatePortfolioReport({ owner, portfolio, details, depInventor
       <td><span style="color:${communityColor}">${r.communityHealth != null ? numOr(r.communityHealth) + '%' : '—'}</span></td>
       <td>${vulnDisplay}</td>
       <td>${depDisplay}</td>
-      <td>${numOr(r.contributors, '—')}</td>
+      <td>${numOr(r.contributors, '—')}${r.contributorsCapped ? '+' : ''}</td>
       <td><span class="badge ${badgeClass}">${escHtml(r.status)}</span></td>
       <td>${tierBadge(tier, r._provisional)}</td></tr>`;
   }).join('');

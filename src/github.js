@@ -167,7 +167,9 @@ export function createClient(token, options = {}) {
   // `code: 'NON_ARRAY_PAGE'`, so status-only handlers record it as a read
   // failure. Its message names the path (redacted under `redactPaths`) and the
   // page number, never the body.
-  async function paginate(path, { params = {}, max = 500 } = {}) {
+  // `until(page)` returning true ends the listing after that page, for a caller
+  // that only needs a sorted list back to a given point.
+  async function paginate(path, { params = {}, max = 500, until } = {}) {
     const results = [];
     let page = 1;
     const perPage = 100;
@@ -185,7 +187,7 @@ export function createClient(token, options = {}) {
       }
       if (data.length === 0) break;
       results.push(...data);
-      if (data.length < perPage) break;
+      if (data.length < perPage || until?.(data)) break;
       page++;
     }
 

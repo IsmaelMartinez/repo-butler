@@ -76,7 +76,9 @@ export function isExcludedRepo(name) {
 // to fall back to GitHub's combined issues+PRs count, and a cached v9 entry may
 // hold that mixed number as if it were an issue count. Chart data also gained
 // openIssueCount, a verified issue-only total, which a v9 entry lacks.
-export const REPO_CACHE_SCHEMA_VERSION = 10;
+// v11: chartData's merged-PR, issue and release reads go back far enough for the
+// figures they claim; a v10 entry holds capped counts printed as totals.
+export const REPO_CACHE_SCHEMA_VERSION = 11;
 
 // The open-issue count to show or score for a repo. A details object that read
 // the listing owns the answer, even when that answer is null (unknown): the
@@ -424,6 +426,10 @@ export function last12Months() {
 //   releases               — array of release objects (already filtered)
 //   openIssues             — array of open issue objects
 //   prAuthors              — array of { author, count } (90-day merged PR authors)
+//   mergedCapped           — true when `prAuthors` was read from a capped
+//                            listing, so the merged counts are lower bounds
+//   releasesCapped         — the same for `releases`
+//   openIssuesCapped       — the same for `openIssues`
 //   busFactor              — precomputed bus factor (number)
 //   timeToCloseMedian      — precomputed median time-to-close (number|null)
 //   openIssueCount         — verified issue-only total (number|null; null =
@@ -441,6 +447,9 @@ export function buildRepoSnapshot({
   releases = [],
   openIssues = [],
   prAuthors = [],
+  mergedCapped = false,
+  releasesCapped = false,
+  openIssuesCapped = false,
   busFactor = 0,
   timeToCloseMedian = null,
   openIssueCount,
@@ -489,7 +498,10 @@ export function buildRepoSnapshot({
       recently_merged_prs: prAuthors.reduce((s, a) => s + a.count, 0),
       human_prs: prAuthors.filter(a => !isBotAuthor(a.author)).reduce((s, a) => s + a.count, 0),
       bot_prs: prAuthors.filter(a => isBotAuthor(a.author)).reduce((s, a) => s + a.count, 0),
+      open_issues_sample_capped: openIssuesCapped,
+      merged_capped: mergedCapped,
       releases: releases.length,
+      releases_capped: releasesCapped,
       latest_release: releases[0]?.tag_name || 'none',
       // Tri-state: null means unread, and the render sites distinguish it from
       // a real 0 so the dashboard never asserts "0 workflows" about a repo whose

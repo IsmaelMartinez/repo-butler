@@ -169,6 +169,7 @@ export async function report(context) {
         if (commits >= 10) {
           let prActivity, issueActivity, openPRs, weeklyCommits, cycleTime;
           let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors;
+          let prAuthorsCapped, releasesCapped, openIssuesCapped;
 
           if (isCached) {
             // Use cached chart data — no API calls needed.
@@ -187,9 +188,12 @@ export async function report(context) {
             meta = cd.meta || null;
             communityProfile = cd.communityProfile || null;
             prAuthors = cd.prAuthors || [];
+            prAuthorsCapped = cd.prAuthorsCapped;
+            releasesCapped = cd.releasesCapped;
+            openIssuesCapped = cd.openIssuesCapped;
           } else {
             // Fresh fetch — full API calls for chart data.
-            ({ prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors }
+            ({ prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors, prAuthorsCapped, releasesCapped, openIssuesCapped }
               = await fetchRepoChartData(gh, owner, r.name));
           }
 
@@ -198,12 +202,14 @@ export async function report(context) {
             if (repoDetails?.[r.name]) {
               const humanAuthors = prAuthors.filter(a => !isBotAuthor(a.author));
               repoDetails[r.name].contributors = humanAuthors.length;
+              repoDetails[r.name].contributorsCapped = prAuthorsCapped;
             }
           } else {
             // For cached repos, use cached contributor count.
             prAuthors = repoCache.repos[r.name].chartData.prAuthors || [];
             if (repoDetails?.[r.name]) {
               repoDetails[r.name].contributors = repoCache.repos[r.name].chartData.contributors ?? 0;
+              repoDetails[r.name].contributorsCapped = prAuthorsCapped;
             }
           }
 
@@ -221,6 +227,9 @@ export async function report(context) {
             openIssues,
             openIssueCount,
             prAuthors,
+            mergedCapped: prAuthorsCapped,
+            releasesCapped,
+            openIssuesCapped,
             busFactor: computeBusFactor(mergedPRsForBusFactor),
             timeToCloseMedian: computeTimeToCloseMedian(closedIssues),
             pushedAt: r.pushed_at,
@@ -265,17 +274,18 @@ export async function report(context) {
             chartData: {
               prActivity, issueActivity, openPRs, weeklyCommits, cycleTime,
               releases, openIssues, openIssueCount, closedIssues, meta, communityProfile,
-              prAuthors,
+              prAuthors, prAuthorsCapped, releasesCapped, openIssuesCapped,
               contributors: repoDetails?.[r.name]?.contributors ?? 0,
             },
           };
         } else {
           // Lightweight report — just metadata, no chart API calls.
           if (!isCached) {
-            const prAuthors = await fetchPRAuthors(gh, owner, r.name);
+            const { authors, capped } = await fetchPRAuthors(gh, owner, r.name);
             if (repoDetails?.[r.name]) {
-              const humanAuthors = prAuthors.filter(a => !isBotAuthor(a.author));
+              const humanAuthors = authors.filter(a => !isBotAuthor(a.author));
               repoDetails[r.name].contributors = humanAuthors.length;
+              repoDetails[r.name].contributorsCapped = capped;
             }
           } else if (repoDetails?.[r.name]) {
             repoDetails[r.name].contributors = repoCache.repos[r.name]?.chartData?.contributors ?? 0;
@@ -431,6 +441,11 @@ export async function report(context) {
   return { outDir };
 }
 
+// Most releases one page counts (100 to a call); past it the count prints as 'N+'.
+const RELEASE_CAP = 1000;
+// Most open items the triage sample reads, pull requests included.
+const OPEN_SAMPLE_CAP = 500;
+
 /**
  * Everything the full per-repo dashboard needs beyond fetchPortfolioDetails,
  * fetched live. Shared by the Pages pipeline (fresh, uncached repos) and the
@@ -439,7 +454,7 @@ export async function report(context) {
 export async function fetchRepoChartData(gh, owner, name) {
   const r = { name };
   let prActivity, issueActivity, openPRs, weeklyCommits, cycleTime;
-  let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors;
+  let releases, openIssues, openIssueCount, closedIssues, meta, communityProfile;
   const [prResult, issueActivityRaw, openPRsRaw, weeklyCommitsRaw] = await Promise.all([
     fetchMonthlyPRActivity(gh, owner, r.name),
     fetchMonthlyIssueActivity(gh, owner, r.name),
@@ -456,10 +471,9 @@ export async function fetchRepoChartData(gh, owner, name) {
   // after the cap) kept for the triage lists; openIssueCount is the verified
   // issue-only total the count and the tier check use (#531).
   [releases, openIssues, openIssueCount, closedIssues, meta, communityProfile] = await Promise.all([
-    gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: 20 })
-      .then(rels => rels.filter(isPublishedRelease))
+    gh.paginate(`/repos/${owner}/${r.name}/releases`, { max: RELEASE_CAP })
       .catch(emptyIfAbsent),
-    paginateIssues(gh, owner, r.name, { params: { state: 'open' }, max: 100 })
+    gh.paginate(`/repos/${owner}/${r.name}/issues`, { params: { state: 'open' }, max: OPEN_SAMPLE_CAP })
       .catch(emptyIfAbsent),
     fetchOpenIssueCount(gh, owner, r.name),
     paginateIssues(gh, owner, r.name, { params: { state: 'closed', since: daysAgoISO(90), sort: 'updated', direction: 'desc' }, max: 200 })
@@ -478,8 +492,17 @@ export async function fetchRepoChartData(gh, owner, name) {
       .catch(() => null),
   ]);
 
-  prAuthors = await fetchPRAuthors(gh, owner, r.name);
-  return { prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors };
+  // The raw length decides a cap: pull requests and drafts are dropped after it.
+  const openIssuesCapped = openIssues.length >= OPEN_SAMPLE_CAP;
+  openIssues = openIssues.filter(i => !i.pull_request);
+  // Only the release fields the page uses are kept, so a long history stays small
+  // in the cache.
+  const releasesCapped = releases.length >= RELEASE_CAP;
+  releases = releases.filter(isPublishedRelease)
+    .map(({ tag_name, published_at, prerelease }) => ({ tag_name, published_at, prerelease }));
+
+  const { authors: prAuthors, capped: prAuthorsCapped } = await fetchPRAuthors(gh, owner, r.name, prResult.listing);
+  return { prActivity, cycleTime, issueActivity, openPRs, weeklyCommits, releases, openIssues, openIssueCount, closedIssues, meta, communityProfile, prAuthors, prAuthorsCapped, releasesCapped, openIssuesCapped };
 }
 
 /** The full per-repo dashboard from fetched chart data, as the Pages pipeline renders it. */
@@ -489,6 +512,8 @@ export function renderFullRepoPage({ owner, repo, details, chart, depSummary = n
     owner, repo: repo.name, details,
     meta: chart.meta, communityProfile: chart.communityProfile, releases: chart.releases,
     openIssues: chart.openIssues, openIssueCount: chart.openIssueCount ?? null, prAuthors: chart.prAuthors,
+    mergedCapped: chart.prAuthorsCapped, releasesCapped: chart.releasesCapped,
+    openIssuesCapped: chart.openIssuesCapped,
     busFactor: computeBusFactor(mergedPRsForBusFactor),
     timeToCloseMedian: computeTimeToCloseMedian(chart.closedIssues),
     pushedAt: repo.pushed_at, stars: repo.stars, forks: repo.forks, homepage: repo.homepage || null,

@@ -78,7 +78,11 @@
         "open_prs": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "Open pull request count (paginated, capped at 100); null when the listing failed"
+          "description": "Open pull request count (paginated, capped at 500); null when the listing failed"
+        },
+        "openPRsCapped": {
+          "type": "boolean",
+          "description": "True when the open pull request listing reached its cap, so open_prs is a lower bound"
         },
         "sbom": {
           "oneOf": [
@@ -138,6 +142,10 @@
         "contributors": {
           "type": ["integer", "null"],
           "description": "Count of unique human PR authors; populated later in src/report.js from the contributor funnel analysis, not by fetchPortfolioDetails() itself"
+        },
+        "contributorsCapped": {
+          "type": "boolean",
+          "description": "True when the pull request listing stopped short of its 90-day window, so contributors is a lower bound; populated in src/report.js with contributors"
         },
         "codeScanning": {
           "oneOf": [

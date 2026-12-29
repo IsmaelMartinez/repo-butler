@@ -1282,3 +1282,20 @@ describe('createClient — prCiHistory honours redactPaths', () => {
     assert.match(logs.join('\n'), /o\/r@b/);
   });
 });
+
+describe('paginate until', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  it('ends after the first page the caller says is far enough', async () => {
+    const pages = [];
+    globalThis.fetch = mock.fn(async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      pages.push(page);
+      return jsonResponse(Array(100).fill(page));
+    });
+    const items = await createClient('t').paginate('/repos/acme/widget/pulls', { max: 1000, until: batch => batch[0] === 2 });
+    assert.deepEqual(pages, [1, 2]);
+    assert.equal(items.length, 200);
+  });
+});

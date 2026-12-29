@@ -1237,3 +1237,12 @@ describe('portfolio report colour regressions', () => {
     assert.match(html, /color:var\(--color-success\)">0</, 'healthy repo zero issues/PRs → success');
   });
 });
+
+describe('portfolio contributor count', () => {
+  it('prints a capped count as a lower bound', async () => {
+    const { generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'widget', pushed_at: new Date().toISOString(), stars: 0, archived: false, fork: false }];
+    const html = generatePortfolioReport({ owner: 'acme', portfolio: { repos }, details: { widget: { commits: 20, contributors: 7, contributorsCapped: true } } });
+    assert.match(html, /<td>7\+<\/td>/);
+  });
+});
