@@ -1375,6 +1375,12 @@ describe('featureEntry', () => {
     assert.equal(entry('feat: markup after #526 (#533)'), 'Shipped 2026-12-13: markup after 526 (PR #534).');
   });
 
+  it('stays linear on a long run of spaces or dots', () => {
+    const start = performance.now();
+    for (const run of [' ', '.']) entry(`feat: a${run.repeat(100_000)}b`);
+    assert.ok(performance.now() - start < 1000); // 8 s and more when quadratic
+  });
+
   it('refuses a title the validator blocks', () => {
     assert.equal(entry('feat: thanks @someone-real'), null);
     assert.equal(entry('feat: see https://evil.example/x'), null);

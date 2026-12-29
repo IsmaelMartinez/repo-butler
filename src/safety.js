@@ -676,9 +676,10 @@ const WWW_AUTOLINK = /(?<![\w./:@-])(www\.[^\s<)>\]"']+)/gi;
 
 // Resolve a scheme-less link target the way a browser would and return its
 // hostname, or null when it does not parse or carries userinfo. Trailing
-// sentence punctuation is dropped first, as the autolinker drops it.
+// sentence punctuation is dropped first, as the autolinker drops it. The
+// lookbehind lets a run be tried only from its start, which keeps it linear.
 function schemelessHost(target) {
-  const trimmed = target.replace(/[.,;:!?*_~]+$/, '');
+  const trimmed = target.replace(/(?<![.,;:!?*_~])[.,;:!?*_~]+$/, '');
   try {
     const url = new URL(`https://${trimmed}`);
     if (url.username || url.password) return null;
