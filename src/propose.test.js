@@ -59,6 +59,7 @@ describe('jaccardSimilarity', () => {
     assert.ok(jaccardSimilarity('Add C++ support', 'Add C# support') < 0.6);
     assert.equal(jaccardSimilarity('bindings (C++)', 'bindings C++'), 1);
     assert.ok(jaccardSimilarity('Support == operator', 'Support != operator') < 0.6);
+    assert.ok(jaccardSimilarity('Support Node >=22', 'Support Node <22') < 0.6);
   });
 
   it('is case-insensitive', () => {

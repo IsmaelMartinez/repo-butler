@@ -12,15 +12,18 @@ const STOP_WORDS = new Set([
   'the', 'a', 'an', 'to', 'for', 'in', 'of', 'and', 'or', 'is', 'with',
 ]);
 
+// What a sentence puts around a word, and no more: C++, C# and >=22 keep theirs.
+// The lookbehind tries a trailing run once, from its start, so it stays linear.
+const WRAPPING = /^[([{'"“‘`]+|(?<![)\]}'"”’`:,.;!?])[)\]}'"”’`:,.;!?]+$/g;
+
 /**
  * Jaccard similarity between two strings based on word overlap.
- * Words are lowercased, lose the punctuation around them (but not the end of C++ or C#), and common stop words are stripped.
+ * Words are lowercased, lose the brackets, quotes and sentence punctuation around them, and common stop words are stripped.
  * Returns a value between 0 (no overlap) and 1 (identical word sets).
  */
 export function jaccardSimilarity(a, b) {
   const wordsOf = (s) => {
-    const words = (s || '').toLowerCase().split(/\s+/)
-      .map(w => w.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?[+#]*/u)?.[0] ?? w).filter(Boolean);
+    const words = (s || '').toLowerCase().split(/\s+/).map(w => w.replace(WRAPPING, '')).filter(Boolean);
     return new Set(words.filter(w => !STOP_WORDS.has(w)));
   };
 
