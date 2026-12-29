@@ -16,26 +16,46 @@ describe('buildActionItems', () => {
     assert.deepEqual(items, []);
   });
 
-  it('detects merge-ready PRs (not draft, not bot, no review requested)', () => {
+  it('asks for a look, not a merge, at a PR with no review request pending', () => {
     const openPRs = [
       { number: 10, title: 'Fix typo', author: 'alice', age_days: 3, draft: false, bot: false, labels: [], review_requested: false },
       { number: 11, title: 'Draft PR', author: 'bob', age_days: 5, draft: true, bot: false, labels: [], review_requested: false },
     ];
     const items = buildActionItems(baseSnapshot, openPRs);
-    const mergeItem = items.find(i => i.priority === 1);
-    assert.ok(mergeItem, 'should have a merge-ready action');
-    assert.ok(mergeItem.text.includes('#10'), 'should reference merge-ready PR');
-    assert.ok(!mergeItem.text.includes('#11'), 'should not include draft PR');
-    assert.equal(mergeItem.effort, 'quick win');
-    assert.equal(mergeItem.impact, 'high');
+    const checkItem = items.find(i => i.text.startsWith('Check '));
+    assert.ok(checkItem, 'should have a check action');
+    assert.ok(checkItem.text.includes('#10'), 'should reference the open PR');
+    assert.ok(!checkItem.text.includes('#11'), 'should not include draft PR');
+    assert.ok(checkItem.text.includes('approval, conflicts and CI not read'), 'should say what is unknown');
+    assert.ok(!items.some(i => /merge \S*<a|no review blockers/i.test(i.text)), 'the listing cannot support merge advice');
+    assert.equal(checkItem.effort, 'quick win');
+    assert.equal(checkItem.impact, 'medium');
   });
 
-  it('ignores PRs with age_days 0 for merge-ready', () => {
+  it('says nothing about a PR whose label says it is waiting', () => {
+    for (const label of ['awaiting user feedback', 'Waiting for author', 'waiting-on-response', 'status: blocked', 'on-hold', 'do not merge']) {
+      const openPRs = [
+        { number: 10, title: 'Parked', author: 'alice', age_days: 1, draft: false, bot: false, labels: [label], review_requested: false },
+      ];
+      assert.deepEqual(buildActionItems(baseSnapshot, openPRs), [], label);
+    }
+  });
+
+  it('keeps a PR whose label says it is waiting on the owner, or no longer blocked', () => {
+    for (const label of ['awaiting review', 'awaiting maintainer review', 'waiting for review', 'status: awaiting merge', 'ready - awaiting owner', 'unblocked']) {
+      const openPRs = [
+        { number: 10, title: 'Ready', author: 'alice', age_days: 3, draft: false, bot: false, labels: [label], review_requested: false },
+      ];
+      assert.equal(buildActionItems(baseSnapshot, openPRs).length, 1, label);
+    }
+  });
+
+  it('ignores PRs with age_days 0', () => {
     const openPRs = [
       { number: 10, title: 'Just opened', author: 'alice', age_days: 0, draft: false, bot: false, labels: [], review_requested: false },
     ];
     const items = buildActionItems(baseSnapshot, openPRs);
-    assert.ok(!items.some(i => i.priority === 1), 'brand-new PRs should not be flagged');
+    assert.deepEqual(items, [], 'brand-new PRs should not be flagged');
   });
 
   it('detects critical and high vulnerability alerts', () => {

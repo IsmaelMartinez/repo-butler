@@ -153,6 +153,15 @@ describe('report — unreadable chart data (#501)', () => {
     assert.ok(!lines.some(l => l.includes('ZZBODYZZ')), 'the response body never reaches the log');
   });
 
+  it('passes the repos governance could not read to the dashboard', async () => {
+    serve({});
+    const { context } = makeContext(['repo-a']);
+    context.governanceFindings = [];
+    context.governanceUnread = ['repo-a'];
+    assert.equal((await run(context)).err, undefined);
+    assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), /governance could not read everything for 1 repo/);
+  });
+
   it('says on the degraded card that chart data could not be read, not that the repo is quiet', async () => {
     serve({ 'repo-a': () => ok({ message: 'ZZBODYZZ' }) });
     const { context } = makeContext(['repo-a', 'repo-b']);

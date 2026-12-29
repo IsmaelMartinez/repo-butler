@@ -348,7 +348,7 @@ export async function report(context) {
     const priorPortfolio = await store?.readLatestPortfolioWeekly?.() ?? null;
     const portfolioHtml = generatePortfolioReport({
       owner, portfolio, details: repoDetails, depInventory, config,
-      governanceFindings: context.governanceFindings, priorPortfolio,
+      governanceFindings: context.governanceFindings, governanceUnread: context.governanceUnread, priorPortfolio,
       priorAutofixNotDrivenCount: context.priorAutofixNotDrivenCount,
     });
     await writeFile(join(outDir, 'index.html'), portfolioHtml);

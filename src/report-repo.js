@@ -260,22 +260,31 @@ function buildVelocityAlert(imbalance) {
 
 // --- Action items ---
 
+// A label saying the PR is blocked, held, or waiting on someone other than the
+// owner. 'awaiting review' and 'awaiting merge' wait on the owner, so a bare
+// 'awaiting' is not enough to hide a PR.
+const WAITING_LABEL = /(?<![a-z])blocked|on[ _-]?hold|do[ _-]?not[ _-]?merge|(?:await(?:ing)?|waiting)[ _:-]*(?:(?:on|for)[ _:-]+)?(?:user|author|reporter|contributor|upstream|feedback|response|reply|changes)/i;
+
 export function buildActionItems(snapshot, openPRs) {
   const items = [];
   const repo = snapshot.repository;
   const now = Date.now();
 
-  // 1. Merge-ready PRs: not draft, not bot, no review requested (implies approved or no blockers).
-  const mergeReady = (openPRs || []).filter(pr =>
+  // 1. PRs to look at: not draft, not bot, no review request pending, no waiting
+  // label. Never "merge": the open-PR listing carries no review decision, no
+  // mergeability and no CI state, so changes requested or a conflict would not
+  // show, and the line says so.
+  const toCheck = (openPRs || []).filter(pr =>
     !pr.draft && !pr.bot && !pr.review_requested && pr.age_days >= 1
+    && !pr.labels.some(l => WAITING_LABEL.test(l))
   );
-  if (mergeReady.length > 0) {
-    const refs = mergeReady.map(pr => `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`).join(', ');
+  if (toCheck.length > 0) {
+    const refs = toCheck.map(pr => `<a href="https://github.com/${repo}/pull/${pr.number}">#${pr.number}</a>`).join(', ');
     items.push({
-      text: `Merge ${refs} — no review blockers`,
+      text: `Check ${refs} — no review request pending; approval, conflicts and CI not read`,
       effort: 'quick win',
-      impact: 'high',
-      priority: 1,
+      impact: 'medium',
+      priority: 3,
     });
   }
 

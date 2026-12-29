@@ -570,7 +570,7 @@ ${parts.join('\n')}`;
 
 // --- Portfolio attention section ---
 
-export function buildPortfolioAttentionSection(repos, details, owner, config) {
+export function buildPortfolioAttentionSection(repos, details, owner, config, governanceFindings = null, governanceUnread = []) {
   const allItems = [];
   for (const r of repos) {
     const d = details[r.name];
@@ -586,15 +586,26 @@ export function buildPortfolioAttentionSection(repos, details, owner, config) {
   const top10 = allItems.slice(0, 10);
 
   if (top10.length === 0) {
-    // No action items is not an all-clear while a scanner went unread (#477):
-    // an unread alert produces no item, so the silence proves nothing.
+    // No action items is not an all-clear while the Governance section lists
+    // findings, or governance did not run or could not read a repo, or a scanner
+    // went unread (#477): an unread alert produces no item, so the silence
+    // proves nothing.
+    const unchecked = [];
+    if (!governanceFindings) unchecked.push('I have no governance findings from this run');
+    if (governanceUnread.length > 0) unchecked.push(`governance could not read everything for ${repoCount(governanceUnread.length)}`);
     const unread = repos.filter(r => hasUnreadableScanner(details[r.name])).length;
-    if (unread > 0) {
-      return `<h2>Needs your attention</h2>
-<div class="chart-container"><p class="muted" style="margin:0">Nothing for your hand that I could see, though I could not read the security alerts for ${repoCount(unread)}, so I shan't call it all clear.</p></div>`;
+    if (unread > 0) unchecked.push(`I could not read the security alerts for ${repoCount(unread)}`);
+    const listed = governanceFindings?.length ?? 0;
+    let line = null;
+    if (listed > 0) {
+      line = `The Governance section below lists ${listed} finding${listed === 1 ? '' : 's'} for you to look over${unchecked.map(u => `, and ${u}`).join('')}, so I shan't call it all clear.`;
+    } else if (unchecked.length > 0) {
+      line = `Nothing for your hand that I could see, though ${unchecked.join(' and ')}, so I shan't call it all clear.`;
     }
     return `<h2>Needs your attention</h2>
-<div class="chart-container"><p class="text-success" style="margin:0">All clear across the portfolio — nothing for your hand today. I'll mind the place.</p></div>`;
+<div class="chart-container">${line
+    ? `<p class="muted" style="margin:0">${line}</p>`
+    : `<p class="text-success" style="margin:0">All clear across the portfolio — nothing for your hand today. I'll mind the place.</p>`}</div>`;
   }
 
   const effortColor = { 'quick win': 'var(--color-success)', 'moderate': 'var(--color-warning)', 'significant': 'var(--color-danger)' };
@@ -902,7 +913,7 @@ function buildSinceLastSection(classified, priorPortfolio) {
 
 // --- Portfolio report ---
 
-export function generatePortfolioReport({ owner, portfolio, details, depInventory = null, config = null, governanceFindings = null, priorPortfolio = null, priorAutofixNotDrivenCount = null }) {
+export function generatePortfolioReport({ owner, portfolio, details, depInventory = null, config = null, governanceFindings = null, governanceUnread = [], priorPortfolio = null, priorAutofixNotDrivenCount = null }) {
   const repos = portfolio.repos
     .filter(r => !r.archived && !r.fork)
     .sort((a, b) => new Date(b.pushed_at) - new Date(a.pushed_at));
@@ -1081,7 +1092,7 @@ ${criticalBanner}
 ${autofixNudge}
 ${statusHero}
 ${sinceSection}
-${buildPortfolioAttentionSection(classified, details, owner, config)}
+${buildPortfolioAttentionSection(classified, details, owner, config, governanceFindings, governanceUnread)}
 ${buildGovernanceSection(governanceFindings)}
 ${buildCampaignSection(repos, details)}
 <details${allGold ? '' : ' open'}><summary>All repos · ${classified.length}</summary>
