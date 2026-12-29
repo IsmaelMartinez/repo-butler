@@ -396,6 +396,78 @@ observe:
     });
   });
 
+  it('drops a comment after a value, and keeps a # that is not one', async () => {
+    const yaml = `standards: # section comment
+  license: universal # all repos
+release_exempt: sound3fy # by design
+limits:
+  apply_enabled: true # master switch
+  max_issues_per_run: 5\t# tab before the hash
+owner-move:
+  stale_label: 'stale #1' # quoted, then a comment
+  ignore_actors: "a \\" #b" # escaped quote
+factory-workers:
+  one: '#123'
+  two: "say # this"
+  three: https://example.com/page#part
+  four: it's#fine # gone
+  five: 'it''s # kept'
+  six:#abc
+`;
+    await withTempYaml(yaml, async (path) => {
+      const config = await loadConfig(path);
+      assert.deepEqual(config.standards, { license: 'universal' });
+      assert.equal(config.release_exempt, 'sound3fy');
+      assert.equal(config.limits.apply_enabled, true);
+      assert.equal(config.limits.max_issues_per_run, 5);
+      assert.equal(config['owner-move'].stale_label, 'stale #1');
+      assert.equal(config['owner-move'].ignore_actors, 'a \\" #b');
+      assert.deepEqual(config['factory-workers'], {
+        one: '#123',
+        two: 'say # this',
+        three: 'https://example.com/page#part',
+        four: "it's#fine",
+        five: "it''s # kept",
+        six: '#abc',
+      });
+    });
+  });
+
+  it('parses a map nested inside a section, such as limits.labels', async () => {
+    const yaml = `limits:
+  labels: # names
+    proposal: my-label
+  max_issues_per_run: 2
+owner-move:
+  ignore_actors:
+  grace_days: 4
+`;
+    await withTempYaml(yaml, async (path) => {
+      const config = await loadConfig(path);
+      assert.equal(config.limits.labels.proposal, 'my-label');
+      assert.equal(config.limits.labels.agent, 'agent-generated');
+      assert.equal(config.limits.proposal, undefined);
+      assert.equal(config.limits.max_issues_per_run, 2);
+      assert.equal(config['owner-move'].ignore_actors, '');
+      assert.equal(config['owner-move'].grace_days, 4);
+    });
+  });
+
+  it('keeps the children of a forbidden key out of the enclosing map', async () => {
+    const yaml = `standards:
+  license: universal
+  __proto__:
+    polluted: universal
+constructor:
+  secret-scanning: universal
+`;
+    await withTempYaml(yaml, async (path) => {
+      const config = await loadConfig(path);
+      assert.deepEqual(config.standards, { license: 'universal' });
+      assert.equal({}.polluted, undefined);
+    });
+  });
+
   it('skips comments inside nested blocks', async () => {
     const yaml = `standards:
   # leading comment
@@ -451,6 +523,29 @@ describe('loadConfigSync', () => {
     }
     assert.equal(captured, '', 'a stray log here would corrupt the MCP protocol stream');
   });
+});
+
+describe('an indented key under no section', () => {
+  const cases = {
+    'a line dedented out of its section': 'limits:\nmax_issues_per_run: 3\n  apply_enabled: false\n  propose_live: false\n',
+    'a wholly indented file': '  limits:\n    apply_enabled: false\n',
+  };
+  for (const [name, yaml] of Object.entries(cases)) {
+    it(`closes both lanes and warns once for ${name}`, async () => {
+      await withTempYaml(yaml, async (path) => {
+        const errors = [];
+        const original = console.error;
+        console.error = (...a) => errors.push(a.join(' '));
+        let config;
+        try { config = await loadConfig(path); } finally { console.error = original; }
+        assert.equal(config.limits.apply_enabled, false);
+        assert.equal(config.limits.propose_live, false);
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], /indented under no section/);
+        assert.equal(loadConfigSync(path).limits.apply_enabled, false);
+      });
+    });
+  }
 });
 
 // #423 renamed limits.require_approval to apply_enabled / propose_live. A config
