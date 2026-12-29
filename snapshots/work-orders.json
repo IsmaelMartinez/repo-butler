@@ -1,7 +1,44 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-29T15:34:33.971Z",
+  "generated_at": "2026-12-29T19:02:40.573Z",
   "orders": [
+    {
+      "id": "wo-b2a0dad01f57",
+      "key": "single:owner-move:teams-for-linux",
+      "cause": "single",
+      "title": "Answer 11 item(s) waiting on the owner in teams-for-linux",
+      "priority": "medium",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "owner-move",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "11 open item(s) where the next move is the owner's (7 reporter-replied, 4 ci-approval-needed; oldest 43 days). Soaking: report-only until owner-move.dispatch is true."
+    },
+    {
+      "id": "wo-daa18a63677e",
+      "key": "single:release-advice:teams-for-linux:3418",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.38.0: good moment",
+      "priority": "medium",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3418
+        }
+      ],
+      "nextAction": "6 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5. Release PR #3418: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.37.0 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open."
+    },
     {
       "id": "wo-4184876006af",
       "key": "single:stalled-alert:teams-for-linux",
@@ -26,23 +63,22 @@
       "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 17 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     },
     {
-      "id": "wo-daa18a63677e",
-      "key": "single:release-advice:teams-for-linux:3418",
+      "id": "wo-9ef5d05a9005",
+      "key": "single:owner-move:repo-butler",
       "cause": "single",
-      "title": "Release advice for teams-for-linux 2.38.0: wait",
+      "title": "Check repo-butler by hand: owner moves could not be read",
       "priority": "low",
       "station": "report-only",
       "repos": [
-        "teams-for-linux"
+        "repo-butler"
       ],
       "members": [
         {
-          "type": "release-advice",
-          "repo": "teams-for-linux",
-          "number": 3418
+          "type": "owner-move",
+          "repo": "repo-butler"
         }
       ],
-      "nextAction": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "Not read in full this run, so nothing is listed; this is not an empty queue. 1 item(s) could not be read and are not listed. Soaking: report-only until owner-move.dispatch is true."
     }
   ]
 }
