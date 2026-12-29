@@ -53,25 +53,25 @@
     "number": 3418,
     "version": "2.38.0",
     "verdict": "good-moment",
-    "reason": "6 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5 days.",
+    "reason": "8 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5 days.",
     "goodMomentInDays": 0,
     "daysSinceRelease": 5,
     "gapDays": 5,
     "gapSource": "history",
-    "features": 6,
+    "features": 8,
     "fixes": 9,
     "security": [],
     "regressionIssues": [],
     "breaking": false,
     "state": "ci-awaiting-approval",
-    "headSha": "cf37c5a911cd653e9ac92c20d683d42d8baf66a5",
+    "headSha": "7d3b256ae72feba74c684f706630f07abc9897ea",
     "mergeMethod": "squash",
     "lifecycle": {
       "prerelease": {
         "tag": "v2.37.0",
         "days": 5
       },
-      "releaseReadyOpen": 1
+      "releaseReadyOpen": 3
     },
     "since": "2026-12-29",
     "priority": "medium",
@@ -79,7 +79,7 @@
       "executor": "manual",
       "targetFiles": [],
       "intent": "Release advice for teams-for-linux 2.38.0: good moment",
-      "rationale": "6 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5 days. Release PR #3418: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.37.0 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+      "rationale": "8 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5 days. Release PR #3418: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.37.0 has been a pre-release for 5 day(s); 3 issue(s) labelled \"release ready\" are still open.",
       "acceptanceCriteria": [
         "The owner has decided on release PR #3418"
       ],
@@ -171,13 +171,6 @@
         ]
       },
       {
-        "kind": "pr",
-        "number": 3314,
-        "reason": "ci-approval-needed",
-        "waitingDays": 0,
-        "labels": []
-      },
-      {
         "kind": "issue",
         "number": 3377,
         "reason": "reporter-replied",
@@ -199,8 +192,8 @@
       },
       {
         "kind": "pr",
-        "number": 3439,
-        "reason": "ci-approval-needed",
+        "number": 3449,
+        "reason": "reporter-replied",
         "waitingDays": 0,
         "labels": []
       }
@@ -212,8 +205,8 @@
     "remediation": {
       "executor": "manual",
       "targetFiles": [],
-      "intent": "Answer 11 item(s) waiting on the owner in teams-for-linux",
-      "rationale": "11 open item(s) where the next move is the owner's (7 reporter-replied, 4 ci-approval-needed; oldest 43 days). Soaking: report-only until owner-move.dispatch is true.",
+      "intent": "Answer 10 item(s) waiting on the owner in teams-for-linux",
+      "rationale": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 43 days). Soaking: report-only until owner-move.dispatch is true.",
       "acceptanceCriteria": [
         "Each listed item has a reply, review or decision from the owner"
       ],
