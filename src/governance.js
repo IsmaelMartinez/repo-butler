@@ -62,6 +62,13 @@ export async function runGovernance(context) {
     regressions = detectTierRegressions(currentWeekly, priorPortfolioWeekly);
   }
 
+  // Repos a detector said it could not read, and every eligible repo when a
+  // detector failed outright: without this an empty findings list reads as an
+  // all-clear (#477). The Dependabot, butler-PR and release audits do not report
+  // their per-repo skips, so this can under-count.
+  const unread = new Set();
+  const markAllUnread = () => eligibleRepos(portfolio.repos).forEach(r => unread.add(r.name));
+
   // One open-PR sweep, shared by every PR-reading detector. They all read the
   // identical `/pulls?state=open` list for every eligible repo, so fetching it
   // per detector would multiply that call across the portfolio on every one of
@@ -93,6 +100,7 @@ export async function runGovernance(context) {
   const fixState = await detectSecurityFixState(gh, owner, portfolio.repos, { openPRs, evidenceRepos })
     .catch(err => {
       console.error(`Stuck security-PR detection failed: ${err.message}`);
+      markAllUnread();
       return { findings: [], fixEvidence: {}, unread: [...evidenceRepos] };
     });
   const stuckSecurity = fixState.findings;
@@ -114,6 +122,7 @@ export async function runGovernance(context) {
   const stalledState = await detectStalledAlertsWithStatus(gh, owner, portfolio.repos, { openPRs })
     .catch(err => {
       console.error(`Stalled-alert detection failed: ${err.message}`);
+      markAllUnread();
       return { findings: [], unread: eligibleRepos(portfolio.repos).map(r => r.name) };
     });
   const stalledAlerts = stalledState.findings;
@@ -137,14 +146,14 @@ export async function runGovernance(context) {
   // serving the PREVIOUS run's findings while the phase reports failure. The
   // phase must degrade to "this detector found nothing", never to stale output.
   const stale = await auditDependabot(gh, owner, portfolio.repos, { openPRs })
-    .catch(err => { console.error(`Dependabot audit failed: ${err.message}`); return []; });
+    .catch(err => { console.error(`Dependabot audit failed: ${err.message}`); markAllUnread(); return []; });
   if (stale.length > 0) {
     context.governanceFindings.push(...stale);
     console.log(`Dependabot audit: ${stale.length} repos with stale PRs.`);
   }
 
   const butlerPRs = await auditButlerPRs(gh, owner, portfolio.repos, { openPRs })
-    .catch(err => { console.error(`Butler PR audit failed: ${err.message}`); return []; });
+    .catch(err => { console.error(`Butler PR audit failed: ${err.message}`); markAllUnread(); return []; });
   if (butlerPRs.length > 0) {
     context.governanceFindings.push(...butlerPRs);
     console.log(`Butler PR audit: ${butlerPRs.length} repos with stale butler PRs.`);
@@ -155,7 +164,7 @@ export async function runGovernance(context) {
   // its `since` date. Wrapped like the audits above, for the same reason.
   const priorFindings = store?.readGovernanceFindings ? await store.readGovernanceFindings() : null;
   const releases = await detectReleaseAdvice(gh, owner, portfolio.repos, { openPRs, prior: priorFindings })
-    .catch(err => { console.error(`Release advice failed: ${err.message}`); return []; });
+    .catch(err => { console.error(`Release advice failed: ${err.message}`); markAllUnread(); return []; });
   if (releases.length > 0) {
     context.governanceFindings.push(...releases);
     console.log(`Release advice: ${releases.map(f => `${f.repo} ${f.verdict}`).join(', ')}.`);
@@ -167,11 +176,14 @@ export async function runGovernance(context) {
   // portfolio.repos only, never privateRepos (see the private-repo section of
   // AGENTS.md and the guard in governance.test.js).
   const ownerMoves = await detectOwnerMoves(gh, owner, portfolio.repos, { openPRs, config })
-    .catch(err => { console.error(`Owner-move detection failed: ${err.message}`); return { findings: [], unread: [] }; });
+    .catch(err => { console.error(`Owner-move detection failed: ${err.message}`); markAllUnread(); return { findings: [], unread: [] }; });
   if (ownerMoves.findings.length > 0) {
     context.governanceFindings.push(...ownerMoves.findings);
     console.log(`Owner move: ${ownerMoves.findings.reduce((n, f) => n + f.items.length, 0)} item(s) across ${ownerMoves.findings.filter(f => !f.unread).length} repo(s)${ownerMoves.unread.length ? `; ${ownerMoves.unread.length} repo(s) unread` : ''}.`);
   }
+
+  for (const name of [...fixState.unread, ...stalledState.unread, ...ownerMoves.unread]) unread.add(name);
+  context.governanceUnread = [...unread];
 
   // Attach the portable remediation-plan contract (ADR-007) to every finding
   // before persisting, so the MCP tool, dashboard, and apply phase all read the

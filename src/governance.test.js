@@ -1323,6 +1323,35 @@ describe('runGovernance — governance-weekly trend persistence', () => {
   });
 });
 
+describe('runGovernance — repos it could not read', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  const run = async (status, config = {}) => {
+    globalThis.fetch = async (url) => {
+      const body = String(url).includes('/actions/runs') ? { total_count: 0, workflow_runs: [] } : [];
+      return { ok: status === 200, status, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) };
+    };
+    const repos = [makeRepo('repo-a')];
+    const context = { owner: 'acme', token: 'tok', portfolio: { repos }, config, store: null, repoDetails: makeDetails(repos) };
+    await runGovernance(context);
+    return context.governanceUnread;
+  };
+
+  it('records a repo whose reads fail, so an empty list is not read as clean', async () => {
+    assert.deepEqual(await run(403), ['repo-a']);
+  });
+
+  it('records every repo when a detector fails outright', async () => {
+    const config = { get 'owner-move'() { throw new Error('boom'); } };
+    assert.deepEqual(await run(200, config), ['repo-a']);
+  });
+
+  it('records nothing when every read answers', async () => {
+    assert.deepEqual(await run(200), []);
+  });
+});
+
 // Regression guard for a real mistake, not a hypothetical one.
 //
 // An earlier attempt (PR #347, abandoned) fed `[...portfolio.repos,

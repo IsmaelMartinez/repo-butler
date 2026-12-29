@@ -299,8 +299,37 @@ describe('buildPortfolioAttentionSection', () => {
     const { buildPortfolioAttentionSection } = await import('./report-portfolio.js');
     const repos = [{ name: 'a' }];
     const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
-    const html = buildPortfolioAttentionSection(repos, details, 'owner', {});
+    const html = buildPortfolioAttentionSection(repos, details, 'owner', {}, []);
     assert.ok(html.includes('All clear'), 'should show all-clear message');
+  });
+
+  it('never says all clear over governance findings, or without them', async () => {
+    const { buildPortfolioAttentionSection, generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'a' }];
+    const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
+    const findings = [{ type: 'stalled-alert', repo: 'a', priority: 'medium', alerts: [], remediation: { executor: 'manual' } }];
+    const listed = buildPortfolioAttentionSection(repos, details, 'owner', {}, findings);
+    assert.ok(!listed.includes('All clear'));
+    assert.ok(listed.includes('Governance section below lists 1 finding for you'));
+    const unrun = buildPortfolioAttentionSection(repos, details, 'owner', {});
+    assert.ok(!unrun.includes('All clear'));
+    assert.ok(unrun.includes('no governance findings from this run'));
+    const portfolio = { repos: [{ name: 'a', pushed_at: new Date().toISOString(), archived: false, fork: false }] };
+    const page = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {}, governanceFindings: findings });
+    assert.ok(!page.includes('All clear'), 'the page passes its findings to the section');
+    assert.ok(page.includes('Governance section below lists 1 finding'));
+  });
+
+  it('never says all clear when governance could not read a repo', async () => {
+    const { buildPortfolioAttentionSection, generatePortfolioReport } = await import('./report-portfolio.js');
+    const repos = [{ name: 'a' }];
+    const details = { a: { vulns: { count: 0, max_severity: null }, codeScanning: null, secretScanning: null, ciPassRate: 0.95, open_bugs: 0 } };
+    const html = buildPortfolioAttentionSection(repos, details, 'owner', {}, [], ['a']);
+    assert.ok(!html.includes('All clear'));
+    assert.ok(html.includes('governance could not read everything for 1 repo'));
+    const portfolio = { repos: [{ name: 'a', pushed_at: new Date().toISOString(), archived: false, fork: false }] };
+    const page = generatePortfolioReport({ owner: 'owner', portfolio, details, config: {}, governanceFindings: [], governanceUnread: ['a'] });
+    assert.ok(page.includes('governance could not read everything for 1 repo'), 'the page passes the unread repos on');
   });
 
   it('aggregates action items across repos', async () => {
