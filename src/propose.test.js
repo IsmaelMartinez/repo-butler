@@ -50,6 +50,18 @@ describe('jaccardSimilarity', () => {
     assert.equal(jaccardSimilarity('', 'dependency scanning'), 0.0);
   });
 
+  it('ignores the punctuation around a word, and keeps what is inside it', () => {
+    assert.ok(jaccardSimilarity(
+      'Delete unused discovery surfaces including AsyncAPI spec and A2A agent card',
+      'decision: delete unused discovery surfaces (AsyncAPI spec, A2A agent card)',
+    ) > 0.6);
+    assert.equal(jaccardSimilarity('auto-merge', 'auto merge'), 0);
+    assert.ok(jaccardSimilarity('Add C++ support', 'Add C# support') < 0.6);
+    assert.equal(jaccardSimilarity('bindings (C++)', 'bindings C++'), 1);
+    assert.ok(jaccardSimilarity('Support == operator', 'Support != operator') < 0.6);
+    assert.ok(jaccardSimilarity('Support Node >=22', 'Support Node <22') < 0.6);
+  });
+
   it('is case-insensitive', () => {
     assert.equal(
       jaccardSimilarity('Dependency Scanning', 'dependency scanning'),
