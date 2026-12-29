@@ -103,6 +103,8 @@ Dependency inventory maintenance for cached repositories and guarded pruning for
 
 Target file overwrite protection and declined PR retention shipped 2026-12-29 (PR #570). Enhances defensive programming by preventing the agent from overwriting existing target files and ensuring that declined pull requests remain declined.
 
+Governance refinement for unreadable repositories shipped 2026-12-29 (PR #571). Improves transparency during audits by clearly communicating to every reader which repositories could not be read.
+
 ---
 
 ## Next Up
