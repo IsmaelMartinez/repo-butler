@@ -22,9 +22,9 @@ import { fileURLToPath } from 'node:url';
 import { callTool } from '../src/mcp.js';
 import { isExcludedRepo } from '../src/report-shared.js';
 import {
-  acknowledge, alertState, analysisPrompt, appRow, deliverAlerts, findingTarget, healthToken, newAlerts, notificationFor,
-  painter, parseAnalysis, planLayout, renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, statusLine,
-  validateHerdrConfig, withheld,
+  acknowledge, alertState, analysisPrompt, appRow, deliverAlerts, findingTarget, healthToken, newAlerts,
+  notificationFor, painter, parseAnalysis, planLayout, renderGaps, renderGovernance, renderMatrix, renderMonitor,
+  renderRepo, statusLine, validateHerdrConfig, withheld, appListings,
 } from '../src/herdr.js';
 
 const REPO_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -302,7 +302,15 @@ const SITE_URL = 'https://ismaelmartinez.github.io/repo-butler/';
 async function appSnapshot() {
   const { stepsToGold } = await import('../src/gold.js');
   const portfolio = tool('query_portfolio');
-  const findings = tool('get_governance_findings');
+  const watchlist = tool('get_watchlist');
+  const { lists, unread: notRead } = appListings({
+    repos: portfolio,
+    findings: tool('get_governance_findings'),
+    prs: tool('get_open_governance_prs'),
+    stale: tool('list_stale_dependabot_prs'),
+    campaigns: tool('get_campaign_status'),
+    watchlist,
+  });
   const order = { high: 0, medium: 1, low: 2 };
   const health = healthOf(portfolio);
   return {
@@ -311,16 +319,17 @@ async function appSnapshot() {
     status: statusLine(portfolio),
     data_age_hours: portfolio.staleness?.data_age_hours ?? null,
     warnings: portfolio.staleness?.warnings || [],
-    repos: [...(portfolio.repos || [])].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) => {
+    unread: notRead,
+    repos: lists.repos && [...lists.repos].sort((a, b) => (b.commits_6mo || 0) - (a.commits_6mo || 0)).map((r) => {
       const { steps, unread } = stepsToGold(r, health[r.name]?.checks || []);
       return appRow(r, { url: `${SITE_URL}${r.name}.html`, blockers: steps.map((s) => s.check), unread });
     }),
-    findings: [...(findings.findings || [])].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
+    findings: lists.findings && [...lists.findings].sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
       .map((f) => ({ repo: findingTarget(f), type: f.type, priority: f.priority, why: f.remediation?.rationale || f.remediation?.intent || '' })),
-    prs: tool('get_open_governance_prs').prs || [],
-    stale: tool('list_stale_dependabot_prs').prs || [],
-    campaigns: (tool('get_campaign_status').campaigns || []).map((c) => ({ name: c.name, compliant: c.compliant, total: c.total, missing: c.non_compliant || [] })),
-    watchlist: tool('get_watchlist').total ?? 0,
+    prs: lists.prs,
+    stale: lists.stale,
+    campaigns: lists.campaigns && lists.campaigns.map((c) => ({ name: c.name, compliant: c.compliant, total: c.total, missing: c.non_compliant || [] })),
+    watchlist: lists.watchlist && (watchlist.total ?? lists.watchlist.length),
   };
 }
 
