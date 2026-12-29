@@ -12,6 +12,7 @@
 // check" must not look like "checked, it is fine". The only destructive path,
 // pruneWorktree, re-checks everything at action time and deletes the branch
 // ref with a compare-and-delete, so a commit added after the audit survives.
+// Ignored files are the exception git does not guard: see readStatus.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -25,13 +26,18 @@ const RESCUE_DIRTY_THRESHOLD = 20;
 const RESCUE_STASH_THRESHOLD = 3;
 const MIN_IDLE_HOURS = 24;
 const PR_LIST_LIMIT = 1000;
+// Ignored paths under a folder of one of these names can be rebuilt.
+const REGENERABLE_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage']);
+const IGNORED_SHOWN = 3;
 const GIT_ENV = { ...process.env, ...GIT_NONINTERACTIVE_ENV };
 
-// Output on success (possibly ''), null on any failure. Not staleness.runGit:
+// Output on success (possibly ''), null on any failure. `-z` output is kept as
+// it is: trimming would change a first path that starts with a space. Not staleness.runGit:
 // fetch needs a longer timeout than its 5 s default.
 function git(args, cwd, timeout = 10000) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV }).trim();
+    const out = execFileSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: GIT_ENV });
+    return args.includes('-z') ? out : out.trim();
   } catch {
     return null;
   }
@@ -173,19 +179,53 @@ function readContext(repoDir, { listPRs = defaultListPRs, branches = [] } = {}) 
   };
 }
 
+// A file name can hold a newline or a terminal escape, and `-z` does not quote it.
+const printable = (path) => path.replace(/[\x00-\x1f\x7f-\x9f]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+
+// `status` never lists a `.git` inside a folder that holds tracked files, yet
+// removal deletes that repository and its unpushed commits. Any other nested
+// repository shows up in `status` as untracked or ignored.
+function nestedRepos(root, files) {
+  const dirs = new Set();
+  for (const file of files) {
+    for (let dir = dirname(file); dir !== '.' && !dirs.has(dir); dir = dirname(dir)) dirs.add(dir);
+  }
+  return [...dirs].map(dir => `${dir}/.git`).filter(p => existsSync(join(root, p)));
+}
+
+// Whether the tree holds changes, and which ignored paths are not plainly
+// rebuildable. `worktree remove` deletes ignored files without complaint, so
+// plain `status` is not enough. `matching` names what the ignore rule matched,
+// so a folder holding only a node_modules is not reported whole. The untracked
+// mode is explicit because `status.showUntrackedFiles=no` would hide both.
+function readStatus(worktreePath) {
+  const out = git(['status', '--porcelain', '-z', '--untracked-files=normal', '--ignored=matching'], worktreePath);
+  const tracked = git(['ls-files', '-z'], worktreePath);
+  if (out === null || tracked === null) return { dirty: null, ignored: null };
+  const entries = out.split('\0').filter(Boolean);
+  return {
+    dirty: entries.some(e => !e.startsWith('!! ')),
+    // The last segment is a file's own name, or empty after a folder's slash.
+    ignored: entries.filter(e => e.startsWith('!! ')).map(e => e.slice(3))
+      // A rebuildable folder that is itself a checkout (a `dist` on gh-pages) is not.
+      .filter(p => !p.split('/').slice(0, -1).some(dir => REGENERABLE_DIRS.has(dir)) || existsSync(join(worktreePath, p, '.git')))
+      .concat(nestedRepos(worktreePath, tracked.split('\0'))),
+  };
+}
+
 // Readings for one worktree, ready for classifyWorktree.
 function readWorktree(wt, ctx) {
   const reading = { path: wt.path, branch: wt.detached ? null : wt.branch, head: wt.head, isMain: wt.isMain };
   if (wt.isMain) return reading;
   // Read idleness before `status`, which may refresh the index.
   const idle = idleHours(wt.path);
-  const status = git(['status', '--porcelain'], wt.path);
+  const status = readStatus(wt.path);
   const unpushed = git(['rev-list', '--count', wt.head, '--not', '--remotes'], ctx.repoDir);
   const pid = wt.locked !== undefined ? Number(wt.locked.match(/pid[ =:]?(\d+)/i)?.[1]) || null : undefined;
   return {
     ...reading,
     idleHours: idle,
-    dirty: status === null ? null : status.length > 0,
+    ...status,
     unpushed: unpushed === null ? null : Number(unpushed),
     lockPid: pid,
     // A lock with no parseable PID is assumed live: we cannot prove it is not.
@@ -257,7 +297,8 @@ function unreadFinding(repoDir, unread) {
  * A check made when the command was printed protects nothing: an agent can
  * commit between the audit and the owner's yes. So the worktree is re-read and
  * re-classified here after a fresh fetch, `worktree remove` runs without
- * --force (it refuses a dirty tree), and the branch goes through
+ * --force (it refuses a dirty tree, though not one holding only ignored files,
+ * so those are read for here), and the branch goes through
  * `update-ref -d <ref> <expectTip>`,
  * which git refuses atomically if the ref moved — so new work always survives.
  * @returns {{ ok: boolean, reason?: string }}
@@ -286,7 +327,8 @@ export function pruneWorktree({ repoDir, worktreePath, expectTip, listPRs = defa
   if (wt.head !== expectTip) return { ok: false, reason: `tip moved: expected ${expectTip}, found ${wt.head}` };
 
   const ctx = readContext(repoDir, { listPRs, branches: wt.branch ? [wt.branch] : [] });
-  const { status, reasons } = classifyWorktree(readWorktree(wt, ctx));
+  const reading = readWorktree(wt, ctx);
+  const { status, reasons } = classifyWorktree(reading);
   if (status !== 'prunable') return { ok: false, reason: `not prunable: ${reasons.join('; ') || status}` };
 
   // Git keeps a lock whatever became of the process that took it, and
@@ -296,6 +338,10 @@ export function pruneWorktree({ repoDir, worktreePath, expectTip, listPRs = defa
   if (wt.locked !== undefined && git(['worktree', 'unlock', wt.path], repoDir) === null) {
     return { ok: false, reason: 'could not release the stale worktree lock' };
   }
+  // Read the tree again, last thing: the checks above take time, and git would
+  // not refuse over an ignored file written meanwhile.
+  const last = classifyWorktree({ ...reading, ...readStatus(wt.path) });
+  if (last.status !== 'prunable') return { ok: false, reason: `not prunable: ${last.reasons.join('; ')}` };
   if (git(['worktree', 'remove', wt.path], repoDir) === null) {
     return { ok: false, reason: 'git worktree remove refused' };
   }
@@ -497,8 +543,14 @@ export function classifyWorktree(r) {
 
   const reasons = [];
   if (r.branch === null) reasons.push('detached HEAD');
-  if (r.dirty === null) reasons.push('could not read working-tree status');
-  else if (r.dirty) reasons.push('uncommitted changes');
+  if (r.dirty === null || !r.ignored) reasons.push('could not read working-tree status');
+  else {
+    if (r.dirty) reasons.push('uncommitted changes');
+    if (r.ignored.length) {
+      const more = r.ignored.length - IGNORED_SHOWN;
+      reasons.push(`${r.ignored.length} ignored path(s) that removal would delete: ${r.ignored.slice(0, IGNORED_SHOWN).map(printable).join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
+    }
+  }
   if (r.stashOnBranch) reasons.push('a stash references this branch');
   if (r.lockPid !== undefined && r.lockLive) reasons.push('locked by a live process');
   // A session may be working here without a lock: a fresh worktree has no

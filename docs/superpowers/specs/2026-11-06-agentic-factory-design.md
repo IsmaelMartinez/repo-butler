@@ -131,6 +131,7 @@ Each worktree is classified as follows.
 `prunable` requires all of these to hold:
 
 - the worktree has no uncommitted changes;
+- it holds no ignored file or folder outside a `node_modules`, `dist`, `build` or `coverage` folder, because `git worktree remove` deletes ignored files without refusing;
 - it has no commits that are not on a remote branch, unless the final head of a merged PR contains its tip (below), which proves the same thing after `fetch --prune` has removed a squash-merged PR's deleted source branch;
 - no stash references its branch;
 - it is not locked by a live process (the lock reason's PID is checked with `kill -0`);
@@ -138,7 +139,7 @@ Each worktree is classified as follows.
 
 A branch whose PR was closed without merging is `needs-look`, never `prunable`.
 
-`needs-look` covers worktrees that are dirty, have unpushed commits, have no PR and no merge, or sit on a detached HEAD.
+`needs-look` covers worktrees that are dirty, hold ignored files that are not plainly rebuildable, have unpushed commits, have no PR and no merge, or sit on a detached HEAD.
 
 `live` covers worktrees with an open PR.
 
