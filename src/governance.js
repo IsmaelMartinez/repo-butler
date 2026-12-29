@@ -170,7 +170,7 @@ export async function runGovernance(context) {
     .catch(err => { console.error(`Owner-move detection failed: ${err.message}`); return { findings: [], unread: [] }; });
   if (ownerMoves.findings.length > 0) {
     context.governanceFindings.push(...ownerMoves.findings);
-    console.log(`Owner move: ${ownerMoves.findings.reduce((n, f) => n + f.items.length, 0)} item(s) across ${ownerMoves.findings.length} repo(s)${ownerMoves.unread.length ? `; ${ownerMoves.unread.length} repo(s) unread` : ''}.`);
+    console.log(`Owner move: ${ownerMoves.findings.reduce((n, f) => n + f.items.length, 0)} item(s) across ${ownerMoves.findings.filter(f => !f.unread).length} repo(s)${ownerMoves.unread.length ? `; ${ownerMoves.unread.length} repo(s) unread` : ''}.`);
   }
 
   // Attach the portable remediation-plan contract (ADR-007) to every finding
@@ -1204,11 +1204,13 @@ export function buildRemediationPlan(finding) {
       return {
         executor: 'manual',
         targetFiles: [],
-        intent: items.length
+        intent: finding.unread
+          ? `Check ${finding.repo} by hand: owner moves could not be read`
+          : items.length
           ? `Answer ${items.length} item(s) waiting on the owner in ${finding.repo}`
           : `Consider nudging ${stale.length} quiet PR author(s) in ${finding.repo}`,
-        rationale: `${items.length ? `${items.length} open item(s) where the next move is the owner's (${breakdown}; oldest ${oldest} days).` : 'Nothing waits on the owner.'}${stale.length ? ` ${stale.length} PR(s) wait on their author, silent for over the author-stale threshold.` : ''}${finding.unreadItems ? ` ${finding.unreadItems} item(s) could not be read and are not listed.` : ''}${finding.soak !== false ? ' Soaking: report-only until owner-move.dispatch is true.' : ''}`,
-        acceptanceCriteria: ['Each listed item has a reply, review or decision from the owner'],
+        rationale: `${finding.unread ? 'Not read in full this run, so nothing is listed; this is not an empty queue.' : items.length ? `${items.length} open item(s) where the next move is the owner's (${breakdown}; oldest ${oldest} days).` : 'Nothing waits on the owner.'}${stale.length ? ` ${stale.length} PR(s) wait on their author, silent for over the author-stale threshold.` : ''}${finding.unreadItems ? ` ${finding.unreadItems} item(s) could not be read and are not listed.` : ''}${finding.soak !== false ? ' Soaking: report-only until owner-move.dispatch is true.' : ''}`,
+        acceptanceCriteria: [finding.unread ? 'A later run reads the repo' : 'Each listed item has a reply, review or decision from the owner'],
         ...(typeof finding.worker === 'string' ? { worker: finding.worker } : {}),
       };
     }

@@ -182,7 +182,8 @@ export function stationFor(finding, plan = {}) {
       station = Array.isArray(plan.commands) && plan.commands.length > 0 ? 'owner-command' : undefined;
       break;
     case 'owner-move':
-      station = finding.soak === false ? 'worker-skill' : undefined;
+      // An unread repo has no items to hand a worker.
+      station = finding.soak === false && !finding.unread ? 'worker-skill' : undefined;
       break;
     default:
       station = route.stations[0];
