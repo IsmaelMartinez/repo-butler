@@ -56,6 +56,12 @@ export const TEMPLATE_FILES = ['src/report.js', 'src/report-portfolio.js', 'src/
 // entry). Not exported: report.js exports only its entry points (#422).
 const INCOMPLETE_HASH_PREFIX = 'incomplete:';
 
+// Makes the next run regenerate, for a run whose report turned out unfit to
+// keep only after REPORT had stored its hash.
+export async function forgetReportHash(store) {
+  await store.writeHash(INCOMPLETE_HASH_PREFIX);
+}
+
 export async function report(context) {
   const { owner, token, config, store } = context;
   const outDir = process.env.REPORT_OUTPUT_DIR || 'reports';

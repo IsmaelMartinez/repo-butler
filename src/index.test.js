@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runPhases, parsePhases, validateRepoFormat, getPipelineState, reportDeployable } from './index.js';
+import { runPhases, parsePhases, validateRepoFormat, getPipelineState, reportDeployable, dropReportHash } from './index.js';
 
 describe('parsePhases', () => {
   it('splits a comma list and trims whitespace', () => {
@@ -167,6 +167,38 @@ describe('a provider that fails its start-up probe', () => {
     assert.equal(reportDeployable([ok('governance')]), false);
     assert.equal(reportDeployable([ok('governance'), { phase: 'report', status: 'failed' }]), false);
     assert.equal(reportDeployable([{ phase: 'governance', status: 'failed' }, ok('report')]), false);
+  });
+
+  // The entry point with every request failing, as above.
+  function runEntry(env) {
+    return spawnSync(process.execPath, ['--import', stub, fileURLToPath(new URL('./index.js', import.meta.url))], {
+      encoding: 'utf8',
+      env: { GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'acme/widget', INPUT_CONFIG_PATH: 'no-such-config.yml', ...env },
+    });
+  }
+
+  it('does not probe a provider that no requested phase uses', () => {
+    const run = runEntry({ GEMINI_API_KEY: 'k', CLAUDE_API_KEY: 'k', INPUT_PHASE: 'monitor' });
+    assert.doesNotMatch(run.stderr, /generativelanguage|Provider validation failed/);
+    assert.equal(run.status, 0, run.stderr);
+  });
+
+  it('writes over the report hash after a run whose REPORT failed', () => {
+    const run = runEntry({ INPUT_PHASE: 'report' });
+    // The store's first write on a branch it cannot read.
+    assert.match(run.stderr, /Phase: REPORT FAILED[\s\S]*FETCH POST \S*\/git\/blobs/);
+  });
+
+  it('forgets the report hash only for a report not worth keeping', async () => {
+    const written = [];
+    const store = { writeHash: async (hash) => { written.push(hash); } };
+    const ok = phase => ({ phase, status: 'ok' });
+    await dropReportHash(store, [ok('assess'), ok('report')], false);
+    await dropReportHash(store, [{ phase: 'governance', status: 'failed' }], true);
+    assert.deepEqual(written, []);
+    await dropReportHash(store, [ok('assess'), ok('report')], true);
+    await dropReportHash(store, [ok('report'), { phase: 'monitor', status: 'failed' }], false);
+    assert.deepEqual(written, ['incomplete:', 'incomplete:']);
   });
 
   it('does not stop the daily workflow deploying a finished report', () => {
