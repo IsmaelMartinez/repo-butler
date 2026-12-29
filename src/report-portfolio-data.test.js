@@ -41,7 +41,7 @@ describe('fetchPortfolioDetails incremental cache', () => {
           open_issues_count: 5,
           // hasCopilotReview stale-true; the ruleset list mock below returns no
           // active rulesets, so the live read should flip it to false.
-          details: { commits: 42, weekly: [1, 2], license: 'MIT', ci: 1, communityHealth: 80, vulns: null, ciPassRate: 0.95, open_issues: 5, open_bugs: 0, open_prs: 0, libyear: null, codeScanning: null, secretScanning: null, traffic: null, hasIssueTemplate: true, released_at: null, autofix: null, hasCopilotReview: true, requiresStatusChecks: false },
+          details: { commits: 42, weekly: [1, 2], license: 'MIT', ci: 1, communityHealth: 80, vulns: null, ciPassRate: 0.95, open_issues: 5, open_bugs: 0, open_prs: 0, libyear: null, codeScanning: null, secretScanning: null, traffic: null, hasIssueTemplate: true, released_at: null, autofix: null, hasCopilotReview: true, requiresStatusChecks: false, sbom: { count: 0, packages: [] } },
         },
       },
     };
@@ -95,6 +95,33 @@ describe('fetchPortfolioDetails incremental cache', () => {
         details: { commits: 42, hasCopilotReview: false, ...details },
       },
     },
+  });
+
+  it('reads the SBOM on a cache hit only when the entry has none, and never reads an unanswered one as empty', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const run = async (cached, body) => {
+      let reads = 0;
+      const gh = {
+        request: async (path) => {
+          if (!path.endsWith('/dependency-graph/sbom')) return {};
+          reads++;
+          return body;
+        },
+        paginate: async () => [],
+      };
+      const details = await fetchPortfolioDetails(gh, 'owner', cachedWorkflowsRepos, { cache: cachedWorkflowsCache(cached) });
+      return { reads, sbom: details['cached-repo'].sbom };
+    };
+    const answered = { sbom: { packages: [{ SPDXID: 'SPDXRef-npm-widget', name: 'widget', licenseConcluded: 'MIT' }] } };
+    const kept = { count: 1, packages: [{ id: 'a', name: 'a', license: null }] };
+
+    assert.deepEqual(await run({ commits: 1, sbom: kept }, answered), { reads: 0, sbom: kept });
+    for (const cached of [{ commits: 1 }, { commits: 1, sbom: null }]) {
+      const got = await run(cached, answered);
+      assert.equal(got.reads, 1);
+      assert.equal(got.sbom.count, 1);
+    }
+    assert.equal((await run({ commits: 1 }, {})).sbom, null, 'no package list is unknown, not zero dependencies');
   });
 
   // #449: repo-cache.json outgrew the Contents API's 1 MB inline ceiling, so

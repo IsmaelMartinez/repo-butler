@@ -16,7 +16,9 @@ import { limitClient } from './limit.js';
 async function fetchSBOM(gh, owner, repo) {
   try {
     const data = await gh.request(`/repos/${owner}/${repo}/dependency-graph/sbom`);
-    const packages = data.sbom?.packages || [];
+    // No package list is an unread SBOM, never a repo without dependencies.
+    const packages = data.sbom?.packages;
+    if (!Array.isArray(packages)) return null;
     // The first package is usually the root repo itself — skip it.
     const deps = packages
       .filter(p => p.SPDXID !== 'SPDXRef-DOCUMENT' && !p.name?.startsWith(`com.github.${owner}`))
@@ -261,6 +263,10 @@ function isCacheHit(cached, r) {
 // next push, which on a quiet repo is indefinitely. That is the same
 // "an unknown must never become permanent" rule as the two flags above,
 // applied only where the unknown actually exists.
+// `sbom` follows the same rule as `ci`: it is push-invariant, so a cached one is
+// served, and it is read only when the entry has none (a failed read, or an
+// entry written before it was cached), which must not count as no dependencies.
+//
 // Open issues and actionable bugs from one listing, both tri-state. Issues
 // disabled (410) is a real 0 of each. Any other failure is unknown (null),
 // never the repository's open_issues, which counts pull requests too (#531),
@@ -272,7 +278,7 @@ function readOpenIssues(gh, owner, name) {
 }
 
 async function refreshCachedDetails(gh, owner, r, cached) {
-  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues } = await awaitNamed({
+  const { autofix, hasCopilotReview, checksRequired, allowAutoMerge, workflowFiles, vulns, codeScanning, secretScanning, ci, openIssues, sbom } = await awaitNamed({
     autofix: getAutomatedSecurityFixesState(gh, owner, r.name),
     hasCopilotReview: hasActiveCopilotReviewRuleset(gh, owner, r.name),
     checksRequired: requiresStatusChecks(gh, owner, r.name, r.default_branch || 'main'),
@@ -293,6 +299,9 @@ async function refreshCachedDetails(gh, owner, r, cached) {
     openIssues: cached.details?.open_issues == null
       ? readOpenIssues(gh, owner, r.name)
       : Promise.resolve({ total: cached.details.open_issues, bugs: cached.details.open_bugs ?? null }),
+    sbom: cached.details?.sbom
+      ? Promise.resolve(cached.details.sbom)
+      : fetchSBOM(gh, owner, r.name),
   });
   // An unknown live read must not destroy a known cached verdict — it is
   // strictly less information than what is already on hand. Without the
@@ -304,6 +313,7 @@ async function refreshCachedDetails(gh, owner, r, cached) {
   return {
     ...cached.details,
     ci,
+    sbom,
     open_issues: openIssues.total,
     open_bugs: openIssues.bugs,
     autofix,

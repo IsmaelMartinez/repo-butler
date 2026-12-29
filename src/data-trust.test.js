@@ -67,6 +67,7 @@ describe('trustedDetails', () => {
     requiresStatusChecks: true, autofix: { enabled: true, paused: false }, libyear: null,
     codeScanning: { unreadable: true }, secretScanning: null,
     traffic: { views_14d: { count: 41, uniques: 22 }, clones_14d: null }, contributors: 2,
+    sbom: { count: 1, packages: [{ id: 'SPDXRef-npm-widget', name: 'widget', license: null }] },
   };
 
   it('returns a genuine entry unchanged', () => {
@@ -91,6 +92,14 @@ describe('trustedDetails', () => {
     assert.equal(out.vulns, null);
     assert.deepEqual(out.weekly, [1, 0, 2]);
     assert.ok(!JSON.stringify(out).includes('script'));
+  });
+
+  it('reads a malformed SBOM as unread, never as one with no packages', () => {
+    for (const sbom of [PAYLOAD, {}, { count: 1 }, { count: '1', packages: [] }, { count: 1, packages: PAYLOAD }]) {
+      assert.equal(trustedDetails({ sbom }).sbom, null);
+    }
+    assert.deepEqual(trustedDetails({ sbom: { count: 1, packages: [7, { name: { a: 1 }, extra: PAYLOAD }] } }).sbom,
+      { count: 1, packages: [{ id: null, name: null, license: null }] });
   });
 
   it('keeps an absent key absent, so "never recorded" is not turned into null', () => {

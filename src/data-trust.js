@@ -72,8 +72,18 @@ const DETAIL_FLAGS = [
   'hasCodeowners', 'hasSecurityPolicy', 'hasCopilotReview', 'requiresStatusChecks',
 ];
 const DETAIL_STRINGS = ['license', 'released_at'];
-const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 'traffic', 'libyear', 'sbom'];
-export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ...DETAIL_FLAGS, ...DETAIL_STRINGS, ...DETAIL_OBJECTS]);
+const DETAIL_OBJECTS = ['vulns', 'autofix', 'codeScanning', 'secretScanning', 'traffic', 'libyear'];
+export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ...DETAIL_FLAGS, ...DETAIL_STRINGS, ...DETAIL_OBJECTS, 'sbom']);
+
+// The inventory iterates `packages` and calls string methods on their fields.
+// Anything that is not an SBOM is null (unread, so it is fetched again), never
+// an empty one.
+function trustedSbom(sbom) {
+  if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || finiteOrNull(sbom.count) === null) return null;
+  const packages = sbom.packages.filter(isPlainObject)
+    .map(p => ({ id: stringOrNull(p.id), name: stringOrNull(p.name), license: stringOrNull(p.license) }));
+  return { count: sbom.count, packages };
+}
 
 /**
  * An allow-listed, type-checked copy of a cached `details` entry. A listed key
@@ -92,6 +102,7 @@ export function trustedDetails(details) {
     if (!has(k)) continue;
     out[k] = isPlainObject(details[k]) ? withTrustedNumbers(details[k]) : null;
   }
+  if (has('sbom')) out.sbom = trustedSbom(details.sbom);
   return out;
 }
 
