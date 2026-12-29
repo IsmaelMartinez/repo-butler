@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T15:33:47.068Z",
+  "timestamp": "2026-12-29T19:01:34.092Z",
   "repository": "IsmaelMartinez/repo-butler",
   "meta": {
     "description": "Continuous roadmap planner agent — analyses GitHub repos, maintains a living roadmap, and proposes improvements",
@@ -7,13 +7,13 @@
     "stars": 3,
     "forks": 0,
     "watchers": 0,
-    "open_issues_count": 14,
+    "open_issues_count": 24,
     "default_branch": "main",
     "license": "MIT",
     "homepage": "https://ismaelmartinez.github.io/repo-butler/",
     "topics": [],
     "created_at": "2026-03-19T00:10:09Z",
-    "pushed_at": "2026-12-29T14:07:19Z",
+    "pushed_at": "2026-12-29T19:01:15Z",
     "archived": false
   },
   "issues": {
@@ -353,6 +353,27 @@
   },
   "pull_requests": {
     "recently_merged": [
+      {
+        "number": 555,
+        "title": "fix(owner-move): read a busy repo and show an unread one",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T19:01:13Z"
+      },
+      {
+        "number": 551,
+        "title": "fix(mcp): say what get_monitor_events returns, and name every tool in the docs",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T18:56:52Z"
+      },
+      {
+        "number": 553,
+        "title": "fix(safety): keep three trailing-run regexes linear",
+        "author": "IsmaelMartinez",
+        "labels": [],
+        "merged_at": "2026-12-29T18:56:31Z"
+      },
       {
         "number": 550,
         "title": "docs(gold): add what a run from Bronze to Gold taught",
@@ -1138,10 +1159,10 @@
     "count": 0
   },
   "ci_pass_rate": {
-    "pass_rate": 1,
-    "total_runs": 87,
-    "passed": 87,
-    "failed": 0
+    "pass_rate": 0.9,
+    "total_runs": 80,
+    "passed": 72,
+    "failed": 8
   },
   "automated_security_fixes": {
     "enabled": true,
@@ -1155,9 +1176,9 @@
     "blocked_issues": 0,
     "awaiting_feedback": 0,
     "recently_closed": 17,
-    "recently_merged_prs": 77,
+    "recently_merged_prs": 80,
     "bot_prs": 11,
-    "human_prs": 66,
+    "human_prs": 69,
     "unique_contributors": 3,
     "releases": 4,
     "latest_release": "v1.1.3",
@@ -1175,7 +1196,7 @@
     "code_scanning_max_severity": null,
     "secret_scanning_alert_count": 0,
     "automated_security_fixes_active": true,
-    "ci_pass_rate": 1,
+    "ci_pass_rate": 0.9,
     "bus_factor": 1,
     "time_to_close_median": {
       "median_days": 0.4,
