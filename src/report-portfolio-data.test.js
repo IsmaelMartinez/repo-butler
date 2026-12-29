@@ -139,8 +139,11 @@ describe('fetchPortfolioDetails incremental cache', () => {
           : {}),
         paginate: async () => [],
       };
-      const details = await fetchPortfolioDetails(gh, 'owner', cachedWorkflowsRepos, { cache: cachedWorkflowsCache({ sbom: null }) });
-      assert.equal(details['cached-repo'].libyear?.dependency_count, 1);
+      // An old score was computed from a package list that is gone.
+      for (const old of [{}, { libyear: { dependency_count: 99 } }]) {
+        const details = await fetchPortfolioDetails(gh, 'owner', cachedWorkflowsRepos, { cache: cachedWorkflowsCache({ sbom: null, ...old }) });
+        assert.equal(details['cached-repo'].libyear?.dependency_count, 1);
+      }
     } finally {
       globalThis.fetch = realFetch;
     }

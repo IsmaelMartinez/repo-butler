@@ -105,6 +105,7 @@ describe('trustedDetails', () => {
     for (const sbom of [
       { count: 2, packages: [row] }, { count: 2, packages: [row, 7] }, { count: 1, packages: [{ name: { a: 1 } }] },
       { count: 1, packages: [{ id: 'a' }] }, { count: 1, packages: [{ name: 'a' }] },
+      { count: 1, packages: [{ ...row, license: { a: 1 } }] },
     ]) {
       assert.equal(trustedDetails({ sbom }).sbom, null);
     }

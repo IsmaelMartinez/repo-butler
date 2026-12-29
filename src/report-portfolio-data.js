@@ -319,6 +319,8 @@ async function refreshCachedDetails(gh, owner, r, cached) {
     ...cached.details,
     ci,
     sbom,
+    // A score belongs to the package list it was computed from.
+    ...(!cached.details?.sbom && sbom ? { libyear: null } : {}),
     open_issues: openIssues.total,
     open_bugs: openIssues.bugs,
     autofix,

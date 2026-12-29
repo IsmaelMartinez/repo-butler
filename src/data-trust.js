@@ -83,9 +83,10 @@ export const CACHED_DETAIL_KEYS = Object.freeze([...DETAIL_NUMBERS, 'weekly', ..
 // shape (render-api.d.ts), and libyear asks no registry about a cached row.
 function trustedSbom(sbom) {
   if (!isPlainObject(sbom) || !Array.isArray(sbom.packages) || sbom.count !== sbom.packages.length) return null;
-  if (!sbom.packages.every(p => isPlainObject(p) && stringOrNull(p.id) && stringOrNull(p.name))) return null;
+  if (!sbom.packages.every(p => isPlainObject(p) && stringOrNull(p.id) && stringOrNull(p.name)
+    && (p.license == null || typeof p.license === 'string'))) return null;
   const packages = sbom.packages.map(p => ({
-    id: p.id, name: p.name, version: null, purl: null, license: stringOrNull(p.license),
+    id: p.id, name: p.name, version: null, purl: null, license: p.license ?? null,
   }));
   return { count: sbom.count, packages };
 }
