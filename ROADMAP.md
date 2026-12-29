@@ -101,6 +101,8 @@ Unreadable repository governance reporting, unread state TUI styling, and correc
 
 Dependency inventory maintenance for cached repositories and guarded pruning for worktrees holding ignored files shipped 2026-12-29 (PRs #559, #567). Ensures the agent operates reliably across varied caching states and protects local workspace conditions during continuous operation.
 
+Target file overwrite protection and declined PR retention shipped 2026-12-29 (PR #570). Enhances defensive programming by preventing the agent from overwriting existing target files and ensuring that declined pull requests remain declined.
+
 ---
 
 ## Next Up
