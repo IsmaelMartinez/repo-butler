@@ -235,6 +235,7 @@ describe('runPrivateWatch', () => {
 
     assert.equal(result.closed, 1);
     assert.equal(patchCount(calls), 1);
+    assert.equal(warnings().length, 0);
   });
 
   it('does not close the tracking issue of a repo it could not read', async () => {
@@ -295,6 +296,116 @@ describe('runPrivateWatch', () => {
     assert.equal(calls.length, 0, 'no read or write for an archived repo');
     assert.equal(result.closed, 0);
     assert.match(logs.join('\n'), /0 private repo\(s\) checked, 0 with acute findings, 1 archived or forked skipped\./);
+  });
+
+  const warnings = () => logs.filter(l => l.startsWith('::warning::'));
+
+  // A scanner GitHub says is switched off does not apply; anything else that
+  // fails is unread. `answers` maps an alert source to its [status, message].
+  const scannerFetch = (answers) => {
+    const { fn, calls } = liveCloseFetch([]);
+    const withAnswers = mock.fn(async (url, opts) => {
+      const source = Object.keys(answers).find(e => String(url).includes(`/${e}/alerts`));
+      if (!source) return fn(url, opts);
+      const [status, message] = answers[source];
+      const body = status === 200 ? message : { message };
+      return { ok: status === 200, status, headers: new Map(), text: async () => JSON.stringify(body), json: async () => body };
+    });
+    return { fn: withAnswers, calls };
+  };
+  const CODE_OFF = [403, 'Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.'];
+  const SECRET_OFF = [404, 'Secret scanning is disabled on this repository.'];
+  const watch = async (answers) => {
+    const { fn, calls } = scannerFetch(answers);
+    globalThis.fetch = fn;
+    const result = await runPrivateWatch(ctx([{ name: 'fake-private-a' }], { dryRun: false }));
+    return { result, patches: patchCount(calls) };
+  };
+
+  it('closes the issue when the only unanswering scanners are switched off', async () => {
+    const { result, patches } = await watch({ 'code-scanning': CODE_OFF, 'secret-scanning': SECRET_OFF });
+    assert.equal(result.closed, 1);
+    assert.equal(patches, 1);
+  });
+
+  it('keeps the issue open on any other 403 or 404 from a scanner', async () => {
+    for (const answers of [
+      { dependabot: [403, 'Dependabot alerts are disabled for this repository.'] },
+      { 'code-scanning': [403, 'Resource not accessible by integration'] },
+      { 'code-scanning': [404, 'Not Found'] },
+      { 'code-scanning': [404, CODE_OFF[1]] },
+      { 'secret-scanning': [404, 'Not Found'] },
+      { 'secret-scanning': [403, SECRET_OFF[1]] },
+      { 'code-scanning': [500, CODE_OFF[1]] },
+      { 'code-scanning': [403, {}] }, // a message that is no text
+      { 'code-scanning': [403, [CODE_OFF[1]]] },
+    ]) {
+      const { result, patches } = await watch(answers);
+      assert.equal(result.closed, 0, JSON.stringify(answers));
+      assert.equal(patches, 0, JSON.stringify(answers));
+    }
+    assert.match(logs.join('\n'), /1 partly read/);
+  });
+
+  it('counts a repo with nothing read as unreadable, though two scanners are off', async () => {
+    const { result, patches } = await watch({
+      dependabot: [403, 'Resource not accessible by integration'],
+      'code-scanning': CODE_OFF,
+      'secret-scanning': SECRET_OFF,
+    });
+    assert.equal(result.unreadable, 1);
+    assert.equal(patches, 0);
+  });
+
+  it('does not close on a body that is not a list, or on a full page of alerts', async () => {
+    const fullPage = Array.from({ length: 100 }, () => ({ security_advisory: { severity: 'low' } }));
+    for (const body of [{}, fullPage]) {
+      const { result, patches } = await watch({ dependabot: [200, body] });
+      assert.equal(result.closed, 0);
+      assert.equal(patches, 0);
+    }
+  });
+
+  // The App may read issues but not write them (#428).
+  const refusingWrites = (readFetch, status = 403) => mock.fn(async (url, opts = {}) => {
+    if (!opts.method || opts.method === 'GET') return readFetch(url, opts);
+    const body = { message: 'Resource not accessible by integration' };
+    return { ok: false, status, headers: new Map(), text: async () => JSON.stringify(body), json: async () => body };
+  });
+
+  it('warns on the run summary, naming no repo, when closing is refused', async () => {
+    globalThis.fetch = refusingWrites(liveCloseFetch([]).fn);
+
+    const result = await runPrivateWatch(ctx([{ name: 'fake-private-a' }], { dryRun: false }));
+
+    assert.equal(result.closed, 0);
+    assert.equal(warnings().length, 1);
+    assert.match(warnings()[0], /refused \(403\) tracking-issue delivery on 1 private repo/);
+    assert.ok(!logs.join('\n').includes('fake-private'));
+  });
+
+  it('warns on the run summary, naming no repo, when delivering findings is refused', async () => {
+    const { fn } = scannerFetch({ dependabot: [200, [{ security_advisory: { severity: 'high' } }]] });
+    globalThis.fetch = refusingWrites(fn);
+
+    const result = await runPrivateWatch(ctx([{ name: 'fake-private-a' }], { dryRun: false }));
+
+    assert.equal(result.notified, 0);
+    assert.equal(warnings().length, 1);
+    assert.match(warnings()[0], /on 1 private repo/);
+    assert.ok(!logs.join('\n').includes('fake-private'));
+  });
+
+  it('raises no permission warning when a write fails for another reason', async () => {
+    const acute = scannerFetch({ dependabot: [200, [{ security_advisory: { severity: 'high' } }]] });
+    for (const { fn } of [acute, liveCloseFetch([])]) {
+      globalThis.fetch = refusingWrites(fn, 500);
+
+      const result = await runPrivateWatch(ctx([{ name: 'fake-private-a' }], { dryRun: false }));
+
+      assert.equal(result.notified + result.closed, 0);
+      assert.equal(warnings().length, 0);
+    }
   });
 
   it('writes nothing when dryRun is true', async () => {
