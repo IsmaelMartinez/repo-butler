@@ -53,38 +53,196 @@
       "owner": "IsmaelMartinez",
       "number": 3418,
       "version": "2.38.0",
-      "verdict": "wait",
-      "reason": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5).",
-      "goodMomentInDays": 1,
-      "daysSinceRelease": 4,
+      "verdict": "good-moment",
+      "reason": "6 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5.",
+      "goodMomentInDays": 0,
+      "daysSinceRelease": 5,
       "gapDays": 5,
       "gapSource": "history",
       "features": 6,
-      "fixes": 7,
+      "fixes": 9,
       "security": [],
       "regressionIssues": [],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "718b8984c0ea19a3728b4aa15285de04ed5fe338",
+      "headSha": "cf37c5a911cd653e9ac92c20d683d42d8baf66a5",
       "mergeMethod": "squash",
       "lifecycle": {
         "prerelease": {
           "tag": "v2.37.0",
-          "days": 4
+          "days": 5
         },
         "releaseReadyOpen": 1
       },
-      "since": "2026-12-25",
-      "priority": "low",
+      "since": "2026-12-29",
+      "priority": "medium",
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Release advice for teams-for-linux 2.38.0: wait",
-        "rationale": "6 features and 7 fixes queued; a good moment arrives in 1 day (this repo usually ships every 5). After the last release: v2.37.0 has been a pre-release for 4 day(s); 1 issue(s) labelled \"release ready\" are still open.",
+        "intent": "Release advice for teams-for-linux 2.38.0: good moment",
+        "rationale": "6 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5. Release PR #3418: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.37.0 has been a pre-release for 5 day(s); 1 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3418"
         ],
         "commands": [],
+        "station": "report-only"
+      }
+    },
+    {
+      "type": "owner-move",
+      "repo": "teams-for-linux",
+      "items": [
+        {
+          "kind": "issue",
+          "number": 3187,
+          "reason": "reporter-replied",
+          "waitingDays": 43,
+          "labels": [
+            "enhancement",
+            "awaiting user feedback",
+            "platform:linux"
+          ]
+        },
+        {
+          "kind": "issue",
+          "number": 3343,
+          "reason": "reporter-replied",
+          "waitingDays": 14,
+          "labels": [
+            "bug",
+            "wayland",
+            "awaiting user feedback",
+            "media",
+            "platform:linux"
+          ]
+        },
+        {
+          "kind": "pr",
+          "number": 3335,
+          "reason": "ci-approval-needed",
+          "waitingDays": 12,
+          "labels": [
+            "awaiting user feedback"
+          ]
+        },
+        {
+          "kind": "issue",
+          "number": 3428,
+          "reason": "reporter-replied",
+          "waitingDays": 3,
+          "labels": [
+            "good first issue",
+            "documentation"
+          ]
+        },
+        {
+          "kind": "issue",
+          "number": 3429,
+          "reason": "reporter-replied",
+          "waitingDays": 3,
+          "labels": [
+            "good first issue",
+            "authentication",
+            "release ready",
+            "refactoring"
+          ]
+        },
+        {
+          "kind": "issue",
+          "number": 3430,
+          "reason": "reporter-replied",
+          "waitingDays": 3,
+          "labels": [
+            "enhancement",
+            "help wanted",
+            "authentication",
+            "platform:linux"
+          ]
+        },
+        {
+          "kind": "issue",
+          "number": 3427,
+          "reason": "reporter-replied",
+          "waitingDays": 2,
+          "labels": [
+            "enhancement",
+            "good first issue",
+            "release ready",
+            "mqtt"
+          ]
+        },
+        {
+          "kind": "pr",
+          "number": 3314,
+          "reason": "ci-approval-needed",
+          "waitingDays": 0,
+          "labels": []
+        },
+        {
+          "kind": "issue",
+          "number": 3377,
+          "reason": "reporter-replied",
+          "waitingDays": 0,
+          "labels": [
+            "bug",
+            "awaiting user feedback",
+            "platform:linux"
+          ]
+        },
+        {
+          "kind": "pr",
+          "number": 3433,
+          "reason": "ci-approval-needed",
+          "waitingDays": 0,
+          "labels": [
+            "awaiting user feedback"
+          ]
+        },
+        {
+          "kind": "pr",
+          "number": 3439,
+          "reason": "ci-approval-needed",
+          "waitingDays": 0,
+          "labels": [
+            "awaiting user feedback"
+          ]
+        }
+      ],
+      "authorStale": [],
+      "worker": "teams-for-linux-issue-review",
+      "soak": true,
+      "priority": "medium",
+      "remediation": {
+        "executor": "manual",
+        "targetFiles": [],
+        "intent": "Answer 11 item(s) waiting on the owner in teams-for-linux",
+        "rationale": "11 open item(s) where the next move is the owner's (7 reporter-replied, 4 ci-approval-needed; oldest 43 days). Soaking: report-only until owner-move.dispatch is true.",
+        "acceptanceCriteria": [
+          "Each listed item has a reply, review or decision from the owner"
+        ],
+        "worker": "teams-for-linux-issue-review",
+        "station": "report-only"
+      }
+    },
+    {
+      "type": "owner-move",
+      "repo": "repo-butler",
+      "items": [],
+      "authorStale": [],
+      "unread": true,
+      "unreadItems": 1,
+      "worker": "pr-maintainer",
+      "soak": true,
+      "priority": "low",
+      "remediation": {
+        "executor": "manual",
+        "targetFiles": [],
+        "intent": "Check repo-butler by hand: owner moves could not be read",
+        "rationale": "Not read in full this run, so nothing is listed; this is not an empty queue. 1 item(s) could not be read and are not listed. Soaking: report-only until owner-move.dispatch is true.",
+        "acceptanceCriteria": [
+          "A later run reads the repo"
+        ],
+        "worker": "pr-maintainer",
         "station": "report-only"
       }
     }
