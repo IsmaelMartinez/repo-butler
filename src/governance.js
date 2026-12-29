@@ -306,8 +306,9 @@ const STANDARD_DETECTORS = {
   'ci-workflows': (_repo, details) => (details?.ci == null ? null : details.ci >= 1),
   'code-scanning': (_repo, details) => scannerEnabled(details?.codeScanning),
   'secret-scanning': (_repo, details) => scannerEnabled(details?.secretScanning),
-  'codeowners': (_repo, details) => !!details?.hasCodeowners,
-  'security-md': (_repo, details) => !!details?.hasSecurityPolicy,
+  // Tri-state: null when a directory listing could not be read.
+  'codeowners': (_repo, details) => details?.hasCodeowners ?? null,
+  'security-md': (_repo, details) => details?.hasSecurityPolicy ?? null,
   // Tri-state: null when the ruleset scan could not complete. The `!!` this
   // replaced turned an unreadable repo into a reported gap, and this standard
   // routes to a settings WRITE (applyCopilotReviewRulesets), so the gap was a

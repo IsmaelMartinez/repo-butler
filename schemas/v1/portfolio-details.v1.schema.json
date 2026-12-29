@@ -117,12 +117,12 @@
           "description": "The repository's allow_auto_merge setting, re-read on every cache hit. Tri-state: null when the field is absent or the read failed and no last-known value exists; gates the automerge-unguarded finding (#440)."
         },
         "hasCodeowners": {
-          "type": "boolean",
-          "description": "A CODEOWNERS file exists at the root, .github/ or docs/"
+          "type": ["boolean", "null"],
+          "description": "A CODEOWNERS file exists at the root, .github/ or docs/. Tri-state: null when a listing could not be read and no last-known value exists."
         },
         "hasSecurityPolicy": {
-          "type": "boolean",
-          "description": "A SECURITY.md (or security.markdown) exists at the root, .github/ or docs/"
+          "type": ["boolean", "null"],
+          "description": "A SECURITY.md (or security.markdown) exists at the root, .github/ or docs/. Tri-state: null when a listing could not be read and no last-known value exists."
         },
         "hasCopilotReview": {
           "type": ["boolean", "null"],

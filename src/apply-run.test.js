@@ -269,7 +269,7 @@ describe('runApply: GITHUB_OUTPUT and error reporting', () => {
       config: APPROVED,
     });
     assert.equal(output, [
-      'apply={"created":0,"skipped":0,"errors":1}',
+      'apply={"created":0,"skipped":0,"errors":1,"fileExists":0}',
       'nudge={"nudged":0,"skipped":0,"escalated":0,"errors":1}',
       'copilotReview={"created":0,"skipped":0,"errors":1,"unreadable":0}',
       'dependabotSecurity={"enabled":0,"skipped":0,"errors":1}',
@@ -295,7 +295,7 @@ describe('runApply: GITHUB_OUTPUT and error reporting', () => {
       env: { INPUT_DRY_RUN: 'false', INPUT_TOOLS: 'dependabot-security-off' },
       config: APPROVED,
     });
-    assert.equal(output, 'apply={"created":0,"skipped":0,"errors":0}\ndependabotSecurityOff={"removed":0,"errors":1}\n');
+    assert.equal(output, 'apply={"created":0,"skipped":0,"errors":0,"fileExists":0}\ndependabotSecurityOff={"removed":0,"errors":1}\n');
     assert.equal(result.error.message, 'dependabot-security-off: 1 error(s) [r4]; 0 disabled');
   });
 
@@ -306,7 +306,7 @@ describe('runApply: GITHUB_OUTPUT and error reporting', () => {
     });
     assert.equal(result.status, 'ok');
     assert.equal(exitCode, 0);
-    assert.equal(output, 'apply={"created":0,"skipped":0,"errors":0}\n');
+    assert.equal(output, 'apply={"created":0,"skipped":0,"errors":0,"fileExists":0}\n');
   });
 
   it('dry-run summaries that exist are still appended (dependabot-security preview)', async () => {

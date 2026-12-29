@@ -41,7 +41,7 @@ describe('fetchPortfolioDetails incremental cache', () => {
           open_issues_count: 5,
           // hasCopilotReview stale-true; the ruleset list mock below returns no
           // active rulesets, so the live read should flip it to false.
-          details: { commits: 42, weekly: [1, 2], license: 'MIT', ci: 1, communityHealth: 80, vulns: null, ciPassRate: 0.95, open_issues: 5, open_bugs: 0, open_prs: 0, libyear: null, codeScanning: null, secretScanning: null, traffic: null, hasIssueTemplate: true, released_at: null, autofix: null, hasCopilotReview: true, requiresStatusChecks: false, sbom: { count: 0, packages: [] } },
+          details: { commits: 42, weekly: [1, 2], license: 'MIT', ci: 1, communityHealth: 80, vulns: null, ciPassRate: 0.95, open_issues: 5, open_bugs: 0, open_prs: 0, libyear: null, codeScanning: null, secretScanning: null, traffic: null, hasIssueTemplate: true, released_at: null, autofix: null, hasCopilotReview: true, requiresStatusChecks: false, hasCodeowners: true, hasSecurityPolicy: false, sbom: { count: 0, packages: [] } },
         },
       },
     };
@@ -64,6 +64,48 @@ describe('fetchPortfolioDetails incremental cache', () => {
     assert.deepEqual(details['cached-repo'].autofix, { enabled: true, paused: false }, 'refreshes the stale autofix state from the live GET');
     assert.equal(details['cached-repo'].hasCopilotReview, false, 'refreshes the stale copilot-review state from the live read');
     assert.ok(details._cachedRepos.includes('cached-repo'), 'should mark as cached');
+  });
+
+  it('reads an unreadable listing as unknown CODEOWNERS/SECURITY.md, and re-reads it on a cache hit', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const repos = [{ name: 'r', pushed_at: '2026-04-01T00:00:00Z', open_issues: 0 }];
+    const ghFor = githubDir => ({
+      request: async path => {
+        if (path === '/repos/o/r/contents') return [{ name: '.github' }, { name: 'CODEOWNERS' }];
+        if (path === '/repos/o/r/contents/.github') return githubDir();
+        return {};
+      },
+      paginate: async () => [],
+      getFileContent: async () => null,
+    });
+    const failed = await fetchPortfolioDetails(ghFor(() => { throw Object.assign(new Error('boom'), { status: 500 }); }), 'o', repos, { libyear: false });
+    assert.equal(failed.r.hasCodeowners, true, 'a file that was seen is present');
+    assert.equal(failed.r.hasSecurityPolicy, null);
+
+    const cache = { repos: { r: { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at: repos[0].pushed_at, open_issues_count: 0, details: failed.r } } };
+    const again = await fetchPortfolioDetails(ghFor(() => [{ name: 'SECURITY.md' }]), 'o', repos, { cache, libyear: false });
+    assert.equal(again.r.hasSecurityPolicy, true);
+  });
+
+  it('keeps the known CODEOWNERS/SECURITY.md verdict when the re-read for the unknown one fails', async () => {
+    const { fetchPortfolioDetails } = await import('./report-portfolio-data.js');
+    const repos = [{ name: 'r', pushed_at: '2026-04-01T00:00:00Z', open_issues: 0 }];
+    const gh = {
+      request: async path => {
+        if (path.startsWith('/repos/o/r/contents')) throw Object.assign(new Error('boom'), { status: 500 });
+        return {};
+      },
+      paginate: async () => [],
+      getFileContent: async () => null,
+    };
+    for (const known of [{ hasCodeowners: true, hasSecurityPolicy: null }, { hasCodeowners: null, hasSecurityPolicy: false }]) {
+      // Unchanged since the cache entry, then pushed since.
+      for (const pushed_at of [repos[0].pushed_at, '2026-03-01T00:00:00Z']) {
+        const cache = { repos: { r: { schemaVersion: REPO_CACHE_SCHEMA_VERSION, pushed_at, open_issues_count: 0, details: known } } };
+        const { r } = await fetchPortfolioDetails(gh, 'o', repos, { cache, libyear: false });
+        assert.deepEqual({ hasCodeowners: r.hasCodeowners, hasSecurityPolicy: r.hasSecurityPolicy }, known);
+      }
+    }
   });
 
   // Cache-hit re-derivation of the two templated-workflow flags. Neither

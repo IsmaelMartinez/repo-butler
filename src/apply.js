@@ -3,8 +3,9 @@
 // validates shape, generates templated config files, and opens PRs.
 
 import { REPO_NAME_PATTERN } from './safety.js';
-import { hasActiveCopilotReviewRuleset, getAutomatedSecurityFixesState } from './github.js';
+import { hasActiveCopilotReviewRuleset, getAutomatedSecurityFixesState, fetchGovernanceFiles } from './github.js';
 import { TEMPLATES, APPLY_PR_MARKER, DETERMINISTIC_ATTEMPTS, isDeterministicFailure } from './apply-templates.js';
+import { isGovernanceDeclined } from './propose.js';
 // Re-export for backwards compat with existing onboard.js import.
 // Canonical home is safety.js (the security boundary).
 export { REPO_NAME_PATTERN };
@@ -54,7 +55,7 @@ export function isRecentlyDeclined(pr, now = Date.now(), cooldownDays = APPLY_DE
 
 /**
  * Decide whether an apply PR may be opened for (repo, tool), from the branch's
- * PR history alone. Read-only, but NOT run in dry-run: applyGovernanceFindings
+ * PR history and whether the template's file is already there. Read-only, but NOT run in dry-run: applyGovernanceFindings
  * returns before this to preserve dry-run's no-API-calls guarantee, so the
  * dry-run preview is an upper bound on what a live run opens rather than a
  * forecast, and says so.
@@ -68,6 +69,10 @@ export function isRecentlyDeclined(pr, now = Date.now(), cooldownDays = APPLY_DE
  * the next unattended cron is how an automation earns a mute. PROPOSE has had
  * this since G7 (findDuplicates' 30-day cooldown); apply never did, and the
  * branch name is deterministic per tool, so the signal needs no title matching.
+ * As in PROPOSE, a close labelled governance-declined never ages out.
+ *
+ * A file already at the template's path (or at another path GitHub reads it
+ * from) is the owner's: the templates only add, so the pair is skipped.
  *
  * @returns {{eligible: true} | {eligible: false, status: string, reason: string}}
  */
@@ -76,8 +81,8 @@ export async function screenApplyTarget(gh, owner, repo, tool) {
   let branchPRs;
   try {
     branchPRs = await gh.paginate(`/repos/${owner}/${repo}/pulls`, {
-      params: { state: 'all', head: `${owner}:${branchName}`, per_page: 10 },
-      max: 10,
+      params: { state: 'all', head: `${owner}:${branchName}`, per_page: 100 },
+      max: 100,
     });
   } catch (err) {
     // Fail CLOSED: this read is the only thing carrying the decline signal, so
@@ -103,10 +108,42 @@ export async function screenApplyTarget(gh, owner, repo, tool) {
 
   // Merged PRs are deliberately NOT suppressive: the work landed, and if the
   // gap has reappeared since, re-applying is the correct response.
+  if (branchPRs.some(pr => !pr.merged_at && isGovernanceDeclined(pr.labels))) {
+    console.log(`apply: ${owner}/${repo} has a governance-declined PR for ${tool}, skipping`);
+    return { eligible: false, status: 'skipped', reason: 'governance-declined' };
+  }
+
   const declined = branchPRs.find(pr => isRecentlyDeclined(pr));
   if (declined) {
     console.log(`apply: ${owner}/${repo} PR #${declined.number} for ${tool} was closed unmerged within ${APPLY_DECLINE_COOLDOWN_DAYS}d, skipping`);
     return { eligible: false, status: 'skipped', reason: 'recently declined' };
+  }
+
+  // Lockfile refreshes share this screen and have no template: they edit files
+  // that must already exist.
+  const template = TEMPLATES[tool];
+  if (!template) return { eligible: true };
+  // `true` present, `false` absent, `null` unreadable.
+  let present = false;
+  if (template.presence) {
+    present = (await fetchGovernanceFiles(gh, owner, repo))[template.presence];
+  } else {
+    try {
+      await gh.request(`/repos/${owner}/${repo}/contents/${template.path}`);
+      present = true;
+    } catch (err) {
+      // Only a 404 proves the file is absent.
+      if (err.status !== 404) present = null;
+    }
+  }
+  if (present === null) {
+    // Fail CLOSED.
+    console.log(`apply: ${owner}/${repo} unreadable for ${template.path}, skipping ${tool} (fail-closed)`);
+    return { eligible: false, status: 'error', reason: 'target file unreadable' };
+  }
+  if (present) {
+    console.log(`apply: ${owner}/${repo} already has ${template.path} or an equivalent, skipping ${tool}`);
+    return { eligible: false, status: 'skipped', reason: 'file already exists' };
   }
 
   return { eligible: true };
@@ -273,12 +310,13 @@ export async function applyGovernanceFindings(gh, owner, findings, config, optio
       console.log(`  ... ${previewDeferred} more deferred to next run (per-tool cap)`);
     }
     console.log('  note: a live run additionally skips pairs with an open PR, a decline inside the '
-      + `${APPLY_DECLINE_COOLDOWN_DAYS}d cooldown, or an unreadable PR history — so it may open fewer than this.`);
+      + `${APPLY_DECLINE_COOLDOWN_DAYS}d cooldown, a governance-declined close, the file already there, or an unreadable `
+      + 'answer — so it may open fewer than this.');
     return { status: 'dry-run', pairs: preview };
   }
 
   // Screen BEFORE capping. A pair that cannot produce a PR — already open,
-  // recently declined, history unreadable — must not hold a cap slot, or the
+  // declined, file already there, something unreadable — must not hold a cap slot, or the
   // repos queued behind it get nothing for the whole cooldown while the summary
   // reports a tidy "0 created, N skipped".
   const screenResults = [];
@@ -324,9 +362,12 @@ export async function applyGovernanceFindings(gh, owner, findings, config, optio
   const created = results.filter(r => r.status === 'created').length;
   const skipped = results.filter(r => r.status === 'skipped').length;
   const errors = results.filter(r => r.status === 'error').length;
-  console.log(`apply: done — ${created} PRs created, ${skipped} skipped, ${errors} errors`);
+  // Counted by itself because the summary is what the run notice prints, and
+  // this skip recurs until the owner or the finding changes.
+  const fileExists = results.filter(r => r.reason === 'file already exists').length;
+  console.log(`apply: done — ${created} PRs created, ${skipped} skipped (${fileExists} file already exists), ${errors} errors`);
 
-  return { status: 'completed', results, summary: { created, skipped, errors } };
+  return { status: 'completed', results, summary: { created, skipped, errors, fileExists } };
 }
 
 async function applyToRepo(gh, owner, repo, tool, ecosystem) {

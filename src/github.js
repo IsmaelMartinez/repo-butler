@@ -626,3 +626,42 @@ export async function paginateIssues(gh, owner, repo, { params = {}, max = 200 }
   const items = await gh.paginate(`/repos/${owner}/${repo}/issues`, { params, max });
   return items.filter(i => !i.pull_request);
 }
+
+// CODEOWNERS / SECURITY.md presence across the three GitHub-recognised
+// locations (root, .github/, docs/). Fetch root first; descend into .github/ or
+// docs/ only when they exist in root and a file is still unfound — so a
+// compliant repo costs one call and a missing directory costs none. gh.request
+// (not gh.listDir) so the per-repo test mocks, which stub only request, keep
+// working. Drives the codeowners + security-md governance standards, and the
+// apply screen for the same two templates, so both match the same spellings.
+// Tri-state: a file not found while any listing was unreadable is `null`,
+// because only a 404, or a path that is no directory, proves there is nothing.
+export async function fetchGovernanceFiles(gh, owner, repo) {
+  let unread = false;
+  const listNames = (path) => gh.request(`/repos/${owner}/${repo}/contents${path ? '/' + path : ''}`)
+    .then(d => {
+      if (Array.isArray(d)) return d.map(f => String(f.name).toLowerCase());
+      // A path that is a file or a link answers with one typed entry, so there
+      // is no such directory. Any other shape says nothing.
+      if (typeof d?.type !== 'string') unread = true;
+      return [];
+    })
+    .catch(err => {
+      if (err?.status !== 404) unread = true;
+      return [];
+    });
+  const hasCodeownersIn = (names) => names.includes('codeowners');
+  const hasSecurityIn = (names) => names.includes('security.md') || names.includes('security.markdown');
+  const root = await listNames('');
+  let hasCodeowners = hasCodeownersIn(root);
+  let hasSecurityPolicy = hasSecurityIn(root);
+  for (const dir of ['.github', 'docs']) {
+    if (hasCodeowners && hasSecurityPolicy) break;
+    if (!root.includes(dir)) continue;
+    const names = await listNames(dir);
+    hasCodeowners ||= hasCodeownersIn(names);
+    hasSecurityPolicy ||= hasSecurityIn(names);
+  }
+  const verdict = found => found || (unread ? null : false);
+  return { hasCodeowners: verdict(hasCodeowners), hasSecurityPolicy: verdict(hasSecurityPolicy) };
+}
