@@ -166,10 +166,10 @@ export function unrecordedFeatures(snapshot, roadmap, today) {
 // not pass the same validator as an issue body. Exported for testing.
 export function featureEntry(pr) {
   const subject = FEATURE_TITLE.exec(pr.title || '')?.[1]
-    .replace(/\s*\(#\d+\)/g, '')
+    .replace(/(?<!\s)\s*\(#\d+\)/g, '') // each lookbehind tries a run once, from its start
     .replace(/#(?=\d)/g, '')
     .replace(/^[\s#>*+=~|-]+/, '')
-    .replace(/[\s.]+$/, '');
+    .replace(/(?<![\s.])[\s.]+$/, '');
   if (!subject) return null;
   const text = `Shipped ${pr.merged_at.slice(0, 10)}: ${subject} (PR #${pr.number}).`;
   return validateIssueBody(text).valid ? text : null;
