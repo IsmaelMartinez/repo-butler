@@ -640,7 +640,7 @@ describe('chart listings read back to their window', () => {
     const html = render(snapshot, [], [], [{ author: 'dev', count: 2000 }], null);
     assert.match(html, /<h3>PRs Merged \(90d\)<\/h3><div class="stat">2000\+<\/div><div class="stat-label">1990\+ human, 10\+ bot</);
     assert.match(html, /<h3>Releases<\/h3><div class="stat">1000\+<\/div>/);
-    assert.match(html, /<h3>Unique Contributors \(90d\)<\/h3><div class="stat">1\+<\/div>/);
+    assert.match(html, /<h3>Unique Contributors \(90d\)<\/h3><div class="stat">1\+<\/div><div class="stat-label">0\+ bots excluded</);
     assert.ok(!html.includes('First-Time'));
   });
 });

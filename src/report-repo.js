@@ -230,7 +230,7 @@ function buildContributorCard(prAuthors, stargazers, capped) {
   const ratioColor = colorByThreshold(stats.ratio, CONTRIBUTOR_RATIO_RANGES);
   return `<h2>Contributors</h2>
 <div class="grid">
-  <div class="card"><h3>Unique Contributors (90d)</h3><div class="stat">${stats.total}${plus}</div><div class="stat-label">${prAuthors.filter(a => isBotAuthor(a.author)).length} bots excluded</div></div>
+  <div class="card"><h3>Unique Contributors (90d)</h3><div class="stat">${stats.total}${plus}</div><div class="stat-label">${prAuthors.filter(a => isBotAuthor(a.author)).length}${plus} bots excluded</div></div>
   <div class="card"><h3>Contributor Confidence</h3><div class="stat" style="color:${ratioColor}">${stats.ratio}%${plus}</div><div class="stat-label">unique contributors / stargazers</div></div>
 </div>`;
 }

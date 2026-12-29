@@ -215,6 +215,11 @@ describe('render-api — contract', () => {
     assert.deepEqual([...new Set(declared)].sort(), Object.keys(mod).sort());
   });
 
+  it('the .d.ts declares paginate\'s early stop, so a typed caller can pass it', () => {
+    const dts = readFileSync(join(SRC, 'render-api.d.ts'), 'utf8');
+    assert.match(dts, /^ {2}paginate<T = any>\([^\n]*until\?: \(page: T\[\]\) => boolean/m);
+  });
+
   it('package.json exposes the facade (with types) beside the action entry point and ships it', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.exports['.'], './src/index.js');
