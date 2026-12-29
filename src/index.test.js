@@ -133,11 +133,10 @@ describe('runPhases', () => {
 });
 
 describe('a provider that fails its start-up probe', () => {
-  // Every request fails, the probe included, and is named on stderr. None of the
-  // phases that run reaches GitHub without a portfolio or snapshot.
-  const stub = 'data:text/javascript,globalThis.fetch = async (url) => { console.error(`FETCH ${url}`); return new Response("no credit", { status: 402 }); };';
+  // Every request fails, the probe included, and is named on stderr.
+  const stub = 'data:text/javascript,globalThis.fetch = async (url, opts) => { console.error(`FETCH ${opts?.method || "GET"} ${url}`); return new Response("no credit", { status: 402 }); };';
 
-  it('runs what it can, leaves the MONITOR events unread and exits 1', () => {
+  it('runs what it can, leaves the MONITOR cursor alone and exits 1', () => {
     const dir = mkdtempSync(join(tmpdir(), 'butler-probe-'));
     try {
       const output = join(dir, 'output');
@@ -152,8 +151,10 @@ describe('a provider that fails its start-up probe', () => {
       assert.match(run.stderr, /Provider validation failed: .*402/);
       assert.match(run.stderr, /Model work is skipped in: assess, update, monitor\./);
       assert.match(run.stderr, /Phase: GOVERNANCE COMPLETE/);
-      // No request to GitHub, so no detector ran and no cursor was written.
-      assert.doesNotMatch(run.stderr, /FETCH \S*api\.github\.com/);
+      // The phase list is left as asked, since runObserve reads it to decide
+      // whether to write the baseline. MONITOR runs and writes nothing.
+      assert.match(run.stderr, /Phase: MONITOR COMPLETE/);
+      assert.doesNotMatch(run.stderr, /FETCH (POST|PUT|PATCH) \S*api\.github\.com/);
       assert.match(readFileSync(output, 'utf8'), /^report_ok=false$/m);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -173,6 +174,9 @@ describe('a provider that fails its start-up probe', () => {
     const conditions = workflow.split('\n').filter(l => /^\s+if: .*(has-reports|steps\.butler)/.test(l));
     assert.equal(conditions.length, 3);
     for (const line of conditions) assert.match(line, /!cancelled\(\)/);
+    // A failed upload leaves no artifact for the deploy job.
+    assert.match(workflow, /has-reports: \$\{\{ steps\.upload\.outcome == 'success' \}\}/);
+    assert.match(workflow, /id: upload\n/);
     assert.match(workflow, /REPORT_OK: \$\{\{ steps\.butler\.outputs\.report_ok \}\}/);
     assert.match(workflow, /if \[\[ "\$\{REPORT_OK\}" == "true" \]\] && \[ -f reports\/index\.html \]/);
   });

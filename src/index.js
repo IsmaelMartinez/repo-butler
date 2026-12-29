@@ -233,7 +233,7 @@ async function main() {
 
   // Validate LLM provider early if any LLM phase will run.
   const llmPhases = ['assess', 'update', 'ideate', 'monitor'];
-  let phasesToRun = parsePhases(phase);
+  const phasesToRun = parsePhases(phase);
   const needsLLM = phasesToRun.some(p => llmPhases.includes(p));
 
   if (needsLLM && defaultProvider) {
@@ -249,9 +249,6 @@ async function main() {
       defaultProvider = null;
       const skipped = phasesToRun.filter(p => llmPhases.includes(p) && !providerForPhase(p, defaultProvider, deepProvider));
       console.warn(`WARNING: running without that provider. Model work is skipped in: ${skipped.join(', ') || 'no phase'}.`);
-      // MONITOR saves its cursor whether or not the events were triaged, so it
-      // does not run: the next run with a working model is offered them again.
-      if (skipped.includes('monitor')) phasesToRun = phasesToRun.filter(p => p !== 'monitor');
     } else {
       console.log('Provider OK.');
     }

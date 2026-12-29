@@ -148,14 +148,17 @@ export function createStore(context) {
     await writeFile(SNAPSHOT_PATH, JSON.stringify(snapshot, null, 2));
     console.log(`Snapshot saved to ${DATA_BRANCH}:${SNAPSHOT_PATH}`);
 
-    await writeWeeklySnapshot(snapshot);
+    await putWeekly(snapshot);
   }
 
   // The trend history on its own, leaving the baseline ASSESS diffs against
   // where it is.
   async function writeWeeklySnapshot(snapshot) {
     await ensureDataBranch();
+    await putWeekly(snapshot);
+  }
 
+  async function putWeekly(snapshot) {
     const weekKey = isoWeekKey(new Date());
     await writeFile(`${WEEKLY_DIR}/${weekKey}.json`, JSON.stringify(snapshot, null, 2));
     console.log(`Weekly snapshot saved as ${weekKey}`);

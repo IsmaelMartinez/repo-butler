@@ -10,7 +10,7 @@ const CURSOR_PATH = 'snapshots/monitor-cursor.json';
 
 // Thin orchestration wrapper used by the index dispatcher. Runs the monitor
 // detection phase and, if events were detected and a provider is configured,
-// runs the council triage step.
+// runs the council triage step. The one place the cursor is saved.
 export async function runMonitor(context) {
   const monitorResult = await monitor(context);
   context.monitorEvents = monitorResult.events;
@@ -19,6 +19,14 @@ export async function runMonitor(context) {
     const triage = await triageEvents(context, monitorResult.events);
     context.triageResult = triage;
     console.log(`Monitor triage: ${triage.actionable.length} actionable, ${triage.watch.length} watching, ${triage.dismissed.length} dismissed.`);
+  }
+
+  // The cursor marks events as seen, so it moves only after a model had its
+  // chance at them: with no provider, or a triage that threw, it stays put.
+  if (context.provider) {
+    await saveCursor(context.store, monitorResult.cursor);
+  } else {
+    console.log('Monitor: no usable model, cursor not advanced.');
   }
 
   return monitorResult;
@@ -66,8 +74,8 @@ export async function monitor(context) {
 
   events.sort((a, b) => (SEVERITY[b.severity] || 0) - (SEVERITY[a.severity] || 0));
 
+  // Built here, saved by runMonitor.
   const newCursor = buildCursor({ events, timestamp: now, owner, repo, issues, prs, security, ci, releases });
-  await saveCursor(store, newCursor);
 
   console.log(`Detected ${events.length} events (${events.filter(e => SEVERITY[e.severity] >= SEVERITY.high).length} high+ severity).`);
 
