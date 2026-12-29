@@ -50,6 +50,15 @@ describe('jaccardSimilarity', () => {
     assert.equal(jaccardSimilarity('', 'dependency scanning'), 0.0);
   });
 
+  it('ignores the punctuation around a word, and keeps what is inside it', () => {
+    assert.ok(jaccardSimilarity(
+      'Delete unused discovery surfaces including AsyncAPI spec and A2A agent card',
+      'decision: delete unused discovery surfaces (AsyncAPI spec, A2A agent card)',
+    ) > 0.6);
+    assert.equal(jaccardSimilarity('auto-merge', 'auto merge'), 0);
+    assert.equal(jaccardSimilarity('— scan', 'scan'), 1);
+  });
+
   it('is case-insensitive', () => {
     assert.equal(
       jaccardSimilarity('Dependency Scanning', 'dependency scanning'),
