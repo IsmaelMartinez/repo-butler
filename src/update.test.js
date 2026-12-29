@@ -2081,3 +2081,119 @@ describe('runUpdate — advances the snapshot only once the diff is recorded', (
     assert.deepEqual(h.written, []);
   });
 });
+
+describe('update() does not consume work it could not record', () => {
+  const b64 = (s) => Buffer.from(s).toString('base64');
+  const MAIN = '# Roadmap\n\n**Last Updated:** 2026-09-06\n\n## Implemented\n\nEntry for #393.\n\n---\n';
+  const FIX = { number: 394, title: 'fix: thing', merged_at: '2026-09-07T04:36:25Z' };
+  const DOCS = { number: 395, title: 'docs(guide): add what a run taught', merged_at: '2026-09-07T05:00:00Z' };
+  const entry = (text, section = 'Implemented') => ({ action: 'append', section, text });
+
+  // `file` is what the default-branch read answers: content, or an HTTP status.
+  function harness({ roadmap = MAIN, file = roadmap ?? 404, diff = { hasChanges: true, new_merged_prs: [FIX] }, ops = [entry('Thing shipped 2026-09-07 (PR #394).')] } = {}) {
+    const puts = [];
+    const written = [];
+    const prompts = [];
+    const gh = {
+      paginate: async () => [],
+      request: async (path, opts = {}) => {
+        if (opts.method === 'PUT') { puts.push(Buffer.from(opts.body.content, 'base64').toString('utf8')); return {}; }
+        if (path.includes('/git/ref/')) return { object: { sha: 'x' } };
+        if (path.includes('/contents/')) {
+          if (typeof file === 'number') throw Object.assign(new Error(`HTTP ${file}`), { status: file });
+          return { content: b64(file), sha: 'sha' };
+        }
+        return { html_url: 'https://x/2' };
+      },
+    };
+    const context = {
+      owner: 'o', repo: 'r', token: 't', gh, dryRun: false,
+      config: { roadmap: { path: 'ROADMAP.md' } },
+      store: { writeSnapshot: async (s) => { written.push(s); } },
+      pendingSnapshot: { repository: 'o/r' },
+      snapshot: {
+        repository: 'o/r', roadmap: roadmap === null ? null : { path: 'ROADMAP.md', content: roadmap }, meta: { default_branch: 'main' },
+        summary: { open_issues: 1, blocked_issues: 0, awaiting_feedback: 0, recently_merged_prs: 2, latest_release: 'v1', high_reaction_issues: [], top_open_labels: [] },
+      },
+      assessment: { assessment: 'x', diff },
+      provider: { generate: async (p) => { prompts.push(p); return JSON.stringify(ops); } },
+    };
+    return { context, puts, written, prompts };
+  }
+
+  it('holds when OBSERVE read no roadmap and it still cannot be read', async () => {
+    const h = harness({ roadmap: null, file: 500 });
+    const result = await runUpdate(h.context);
+    assert.equal(result.held, true);
+    assert.deepEqual(h.prompts, []);
+    assert.deepEqual(h.written, []);
+  });
+
+  it('records onto the roadmap when only OBSERVE failed to read it', async () => {
+    const h = harness({ roadmap: null, file: MAIN });
+    await runUpdate(h.context);
+    assert.match(h.puts[0], /Entry for #393[\s\S]*PR #394/);
+    assert.equal(h.written.length, 1);
+  });
+
+  it('advances without a model call when the repository has no roadmap', async () => {
+    const h = harness({ roadmap: null });
+    await runUpdate(h.context);
+    assert.deepEqual(h.prompts, []);
+    assert.equal(h.puts.length, 0);
+    assert.equal(h.written.length, 1);
+  });
+
+  it('holds when a shipped entry has no section to go into', async () => {
+    const h = harness({
+      roadmap: MAIN.replace('## Implemented', '## Done'),
+      ops: [entry('Thing shipped 2026-09-07 (PR #394).', 'implemented')],
+    });
+    await runUpdate(h.context);
+    assert.equal(h.puts.length, 0);
+    assert.deepEqual(h.written, []);
+  });
+
+  it('advances when only an optional section is missing', async () => {
+    const h = harness({ ops: [entry('Consider a thing.', 'Future')] });
+    await runUpdate(h.context);
+    assert.equal(h.written.length, 1);
+  });
+
+  it('skips the model call when nothing changed and nothing is unrecorded, still compacting', async () => {
+    const h = harness({
+      roadmap: MAIN.replace('Entry for #393.', 'Old thing shipped 2020-01-02 (PR #5). Long ago.'),
+      diff: { hasChanges: false, new_merged_prs: [] },
+    });
+    await runUpdate(h.context);
+    assert.deepEqual(h.prompts, []);
+    assert.match(h.puts[0], /\*\*2020-01\*\*/);
+    assert.equal(h.written.length, 1);
+  });
+
+  it('still calls the model on a tick with no change while a feature is unrecorded', async () => {
+    const h = harness({ diff: { hasChanges: false, new_merged_prs: [] }, ops: [] });
+    const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+    h.context.snapshot.pull_requests = { recently_merged: [
+      { number: 393, title: 'feat: logged', merged_at: ago(3) },
+      { number: 394, title: 'feat: not logged', merged_at: ago(2) },
+    ] };
+    await runUpdate(h.context);
+    assert.equal(h.prompts.length, 1);
+    assert.match(h.prompts[0], /#394/);
+  });
+
+  it('keeps a documentation PR out of what the model is offered as merged', async () => {
+    const h = harness({ diff: { hasChanges: true, new_merged_prs: [FIX, DOCS] }, ops: [] });
+    await runUpdate(h.context);
+    assert.match(h.prompts[0], /#394 \(merged/);
+    assert.doesNotMatch(h.prompts[0], /#395/);
+  });
+
+  it('refuses a shipped entry citing only a documentation PR, and still advances', async () => {
+    const h = harness({ diff: { hasChanges: true, new_merged_prs: [DOCS] }, ops: [entry('Guidance shipped 2026-09-07 (PR #395).')] });
+    await runUpdate(h.context);
+    assert.equal(h.puts.length, 0);
+    assert.equal(h.written.length, 1);
+  });
+});
