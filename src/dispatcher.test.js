@@ -100,6 +100,51 @@ describe('runMonitor', () => {
   });
 });
 
+describe('runMonitor cursor', () => {
+  // One open issue on every detector that lists issues, so there is something
+  // to triage.
+  async function run(provider) {
+    const written = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const body = String(url).includes('/issues')
+        ? [{ number: 1, title: 'x', labels: [], created_at: new Date().toISOString() }]
+        : [];
+      return { ok: true, status: 200, headers: new Map([['link', '']]), json: async () => body, text: async () => JSON.stringify(body) };
+    };
+    const ctx = {
+      owner: 'o', repo: 'r', token: 't', config: {}, provider,
+      store: { readJSON: async () => null, writeJSON: async (path) => { written.push(path); } },
+    };
+    let error;
+    try {
+      await runMonitor(ctx);
+    } catch (err) {
+      error = err;
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    assert.equal(ctx.monitorEvents?.length ?? 1, 1);
+    return { written, error };
+  }
+
+  it('advances once the events are triaged', async () => {
+    const { written, error } = await run({ generate: async () => '' });
+    assert.equal(error, undefined);
+    assert.deepEqual(written, ['snapshots/monitor-cursor.json']);
+  });
+
+  it('does not advance with no provider', async () => {
+    assert.deepEqual((await run(null)).written, []);
+  });
+
+  it('does not advance when triage throws', async () => {
+    const { written, error } = await run({ generate: async () => { throw new Error('402'); } });
+    assert.match(error.message, /402/);
+    assert.deepEqual(written, []);
+  });
+});
+
 describe('runAssess', () => {
   it('stores assessment on context and computes trends from weeklyHistory', async () => {
     const snapshot = { summary: { open_issues: 1, recently_closed: 0, recently_merged_prs: 0 }, issues: { open: [], recently_closed: [] }, pull_requests: { recently_merged: [] }, releases: [] };

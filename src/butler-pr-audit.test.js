@@ -241,14 +241,16 @@ describe('stale-butler-pr detection', () => {
     assert.equal(findings[0].repo, 'good-repo');
   });
 
-  it('stale-butler-pr: logs "skipping" only for a real 403/404 status, not a 500 whose body mentions ": 404" (#438)', async () => {
+  it('stale-butler-pr: reports and logs every repo it could not read, by status and never by message (#438)', async () => {
+    const unread = [];
     const run = (err) => captureLogs(() => auditButlerPRs({
       paginate: async () => { throw err; }, prCiState: async () => 'green', prCiHistory: async () => [],
-    }, 'owner', [makeRepo('bad-repo')]));
+    }, 'owner', [makeRepo('bad-repo')], { onUnread: n => unread.push(n) }));
     const forbidden = await run(Object.assign(new Error('GitHub API GET /repos/owner/bad-repo/pulls: 403'), { status: 403 }));
-    assert.ok(forbidden.some(l => l.includes('butler-pr-audit: skipping bad-repo')));
+    assert.deepEqual(forbidden, ['butler-pr-audit: skipping bad-repo (403)']);
     const server = await run(Object.assign(new Error('GitHub API GET /repos/owner/bad-repo/pulls: 500 {"message":"upstream said: 404"}'), { status: 500 }));
-    assert.ok(!server.some(l => l.includes('skipping')), server.join('\n'));
+    assert.deepEqual(server, ['butler-pr-audit: skipping bad-repo (500)']);
+    assert.deepEqual(unread, ['bad-repo', 'bad-repo']);
   });
 
   it('stale-butler-pr: reuses a pre-fetched openPRs map instead of re-listing', async () => {

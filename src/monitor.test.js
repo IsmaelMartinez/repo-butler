@@ -328,8 +328,10 @@ describe('cursor across runs', () => {
       writeJSON: async (_path, value) => { saved.cursor = value; },
     };
     const run = async () => {
-      const { monitor } = await import('./monitor.js');
-      const { events } = await monitor({ owner: 'acme', repo: 'widget', token: 'fake', store });
+      const { runMonitor } = await import('./monitor.js');
+      // runMonitor is what saves the cursor, and only with a usable model.
+      const provider = { generate: async () => '' };
+      const { events } = await runMonitor({ owner: 'acme', repo: 'widget', token: 'fake', store, provider });
       return events.map(e => e.tag ?? e.number).sort();
     };
     return { saved, run };

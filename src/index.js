@@ -6,7 +6,7 @@ import { runAssess } from './assess.js';
 import { runUpdate } from './update.js';
 import { runIdeate } from './ideate.js';
 import { runPropose } from './propose.js';
-import { runReport, reportCacheHit } from './report.js';
+import { runReport, reportCacheHit, forgetReportHash } from './report.js';
 import { runMonitor } from './monitor.js';
 import { runGovernance } from './governance.js';
 import { runApply } from './apply-run.js';
@@ -130,6 +130,13 @@ export async function runPhases(phasesToRun, context, defaultProvider, deepProvi
   return pipelineResults.slice();
 }
 
+// REPORT finished and no phase failed. A failed phase can leave REPORT with
+// less than it reads (no governance findings looks like a clean portfolio), or
+// with a half-written reports/ directory.
+export function reportDeployable(results) {
+  return results.some(r => r.phase === 'report') && results.every(r => r.status === 'ok');
+}
+
 // Fail the pipeline loudly on silent crashes. Without these handlers an
 // unhandled rejection in a fire-and-forget code path (e.g. an aborted libyear
 // fetch) can terminate Node mid-pipeline with exit 0 — causing later phases
@@ -221,27 +228,40 @@ async function main() {
   if (geminiKey) providers.gemini = new GeminiProvider(geminiKey);
   if (claudeKey) providers.claude = new ClaudeProvider(claudeKey);
 
-  const defaultProvider = providers[config.providers?.default] || providers.gemini || null;
-  const deepProvider = providers[config.providers?.deep] || providers.claude || defaultProvider;
+  let defaultProvider = providers[config.providers?.default] || providers.gemini || null;
+  let deepProvider = providers[config.providers?.deep] || providers.claude || defaultProvider;
 
   // Validate LLM provider early if any LLM phase will run.
   const llmPhases = ['assess', 'update', 'ideate', 'monitor'];
   const phasesToRun = parsePhases(phase);
-  const needsLLM = phasesToRun.some(p => llmPhases.includes(p));
+  // Probe it only when a requested phase would use it: a broken key nothing
+  // calls must not turn the run red.
+  const usesDefault = defaultProvider
+    && phasesToRun.some(p => providerForPhase(p, defaultProvider, deepProvider) === defaultProvider);
+  let probeFailed = false;
 
-  if (needsLLM && defaultProvider) {
+  if (usesDefault) {
     console.log(`Validating ${defaultProvider.name} provider...`);
     const check = await validateProvider(defaultProvider);
     if (!check.valid) {
+      // A broken key costs only the work that needs it: OBSERVE, GOVERNANCE and
+      // REPORT need no model, so the pipeline runs on without this provider and
+      // the exit code keeps the run red.
       console.error(`Provider validation failed: ${check.error}`);
-      process.exit(1);
+      process.exitCode = 1;
+      probeFailed = true;
+      if (deepProvider === defaultProvider) deepProvider = null;
+      defaultProvider = null;
+      const skipped = phasesToRun.filter(p => llmPhases.includes(p) && !providerForPhase(p, defaultProvider, deepProvider));
+      console.warn(`WARNING: running without that provider. Model work is skipped in: ${skipped.join(', ') || 'no phase'}.`);
+    } else {
+      console.log('Provider OK.');
     }
-    console.log('Provider OK.');
   }
 
   context.store = createStore(context);
 
-  await runPhases(phasesToRun, context, defaultProvider, deepProvider);
+  const results = await runPhases(phasesToRun, context, defaultProvider, deepProvider);
 
   // Auto-onboard new portfolio repos that lack the marker in AGENTS.md and CLAUDE.md.
   if (context.portfolio && !dryRun) {
@@ -300,7 +320,21 @@ async function main() {
     // The self-test "Check reports exist" guard reads this to distinguish a
     // healthy cache-hit from a genuine missing-output failure (#216).
     appendFileSync(process.env.GITHUB_OUTPUT, `report_cached=${reportCacheHit(context)}\n`);
+    // The guard also runs after a red pipeline, so it needs to know whether
+    // what REPORT left behind is fit to deploy.
+    appendFileSync(process.env.GITHUB_OUTPUT, `report_ok=${reportDeployable(results)}\n`);
   }
+
+  // Last, so that a failed write cannot take the outputs above with it.
+  await dropReportHash(context.store, results, probeFailed);
+}
+
+// REPORT stores its hash before the run's outcome is known. A report that will
+// not ship, or was built without the model, must not let a later unforced run
+// cache-hit on it and leave the dashboard as it was.
+export async function dropReportHash(store, results, probeFailed) {
+  if (!results.some(r => r.phase === 'report')) return;
+  if (probeFailed || !reportDeployable(results)) await forgetReportHash(store);
 }
 
 // Only run when executed directly, not when imported for testing.

@@ -1342,6 +1342,39 @@ describe('runGovernance — repos it could not read', () => {
     assert.deepEqual(await run(403), ['repo-a']);
   });
 
+  // The three audits own their per-repo errors, so each must hand the name on:
+  // here only the release audit has something to read, and it fails.
+  it('records a repo only the release audit could not read', async () => {
+    const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString();
+    const releasePR = {
+      number: 7, title: 'chore(main): release 1.1.0', state: 'open', draft: false, created_at: daysAgo(1), updated_at: daysAgo(1),
+      user: { login: 'github-actions[bot]', type: 'Bot' }, labels: [{ name: 'autorelease: pending' }],
+      head: { ref: 'release-please--branches--main', sha: 'abc', repo: { full_name: 'acme/repo-a' } },
+      base: { ref: 'main', repo: { full_name: 'acme/repo-a' } },
+    };
+    const answer = compareStatus => async (url) => {
+      const path = new URL(String(url)).pathname;
+      let body = [];
+      if (path.endsWith('/actions/runs')) body = { total_count: 0, workflow_runs: [] };
+      else if (path.endsWith('/check-runs')) body = { total_count: 0, check_runs: [] };
+      else if (path.endsWith('/pulls')) body = [releasePR];
+      else if (path.endsWith('/pulls/7')) body = releasePR;
+      else if (path.endsWith('/releases')) body = [{ tag_name: 'v1.0.0', draft: false, published_at: daysAgo(3) }];
+      else if (path.includes('/compare/')) body = { commits: [] };
+      const status = path.includes('/compare/') ? compareStatus : 200;
+      return { ok: status === 200, status, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) };
+    };
+    const unreadWith = async (compareStatus) => {
+      globalThis.fetch = answer(compareStatus);
+      const repos = [makeRepo('repo-a')];
+      const context = { owner: 'acme', token: 'tok', portfolio: { repos }, config: {}, store: null, repoDetails: makeDetails(repos) };
+      await runGovernance(context);
+      return context.governanceUnread;
+    };
+    assert.deepEqual(await unreadWith(200), []);
+    assert.deepEqual(await unreadWith(404), ['repo-a']);
+  });
+
   it('records every repo when a detector fails outright', async () => {
     const config = { get 'owner-move'() { throw new Error('boom'); } };
     assert.deepEqual(await run(200, config), ['repo-a']);

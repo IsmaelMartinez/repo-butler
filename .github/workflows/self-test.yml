@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
-      has-reports: ${{ steps.check.outputs.has-reports }}
+      has-reports: ${{ steps.upload.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,14 +106,19 @@ jobs:
           REPORT_FORCE: ${{ github.event.inputs.force-report || github.event_name != 'workflow_dispatch' }}
         run: node src/index.js
 
+      # `!cancelled()` here, on the upload and on the deploy: a broken LLM key
+      # turns the run red, but a report that was built still ships. A failed phase
+      # leaves REPORT_OK false, so the previous dashboard stays up.
       - name: Check reports exist
         id: check
+        if: ${{ !cancelled() && steps.butler.outcome != 'skipped' }}
         env:
           INPUT_PHASE: ${{ github.event.inputs.phase || 'observe,assess,update,governance,report' }}
           REPORT_FORCE: ${{ github.event.inputs.force-report || github.event_name != 'workflow_dispatch' }}
           REPORT_CACHED: ${{ steps.butler.outputs.report_cached }}
+          REPORT_OK: ${{ steps.butler.outputs.report_ok }}
         run: |
-          if [ -d reports ] && [ -f reports/index.html ]; then
+          if [[ "${REPORT_OK}" == "true" ]] && [ -f reports/index.html ]; then
             echo "has-reports=true" >> "$GITHUB_OUTPUT"
           elif [[ "${REPORT_CACHED}" == "true" ]]; then
             # REPORT ran and cache-hit: the snapshot was unchanged, so no new
@@ -130,13 +135,14 @@ jobs:
             if [[ ",${INPUT_PHASE}," == *",report,"* ]] \
               || [[ ",${INPUT_PHASE}," == *",all,"* ]] \
               || [[ "${REPORT_FORCE}" == "true" ]]; then
-              echo "::error::REPORT phase was expected (phase=${INPUT_PHASE}, force=${REPORT_FORCE}) but reports/index.html was not produced and it was not a cache-hit. The dashboard will not be redeployed."
+              echo "::error::REPORT phase was expected (phase=${INPUT_PHASE}, force=${REPORT_FORCE}) but there is no deployable report (REPORT did not finish with a reports/index.html, or a phase failed) and it was not a cache-hit. The dashboard will not be redeployed."
               exit 1
             fi
           fi
 
       - name: Upload Pages artifact
-        if: steps.check.outputs.has-reports == 'true'
+        id: upload
+        if: ${{ !cancelled() && steps.check.outputs.has-reports == 'true' }}
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: reports
@@ -145,7 +151,7 @@ jobs:
           include-hidden-files: true
 
   deploy-pages:
-    if: needs.run.outputs.has-reports == 'true'
+    if: ${{ !cancelled() && needs.run.outputs.has-reports == 'true' }}
     needs: run
     runs-on: ubuntu-latest
     timeout-minutes: 10

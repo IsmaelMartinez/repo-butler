@@ -109,13 +109,14 @@ export async function classifyPR(gh, owner, repo, pr) {
  * @param {object} gh — GitHub API client (createClient return)
  * @param {string} owner
  * @param {Array} repos — portfolio repos from observePortfolio()
- * @param {{ openPRs?: Object }} [options] — pre-fetched `{ repoName: prs[] }` map.
+ * @param {{ openPRs?: Object, onUnread?: Function }} [options] — pre-fetched `{ repoName: prs[] }` map.
  *   auditDependabot already sweeps the identical `/pulls?state=open` list for
  *   every eligible repo; passing its result here avoids running that sweep twice
  *   per pipeline run, 4x/day. Omit it and each repo is listed on demand.
+ *   `onUnread(repoName)` is called for a repo that could not be read.
  * @returns {Promise<Array>} findings of type 'stale-butler-pr'
  */
-export async function auditButlerPRs(gh, owner, repos, { openPRs = null } = {}) {
+export async function auditButlerPRs(gh, owner, repos, { openPRs = null, onUnread = () => {} } = {}) {
   if (!Array.isArray(repos)) return [];
 
   const eligible = eligibleRepos(repos);
@@ -125,7 +126,7 @@ export async function auditButlerPRs(gh, owner, repos, { openPRs = null } = {}) 
   const results = await Promise.all(eligible.map(async (repo) => {
     try {
       const prs = await listOpenPRs(gh, owner, repo.name, openPRs);
-      if (!Array.isArray(prs)) return null;
+      if (!Array.isArray(prs)) throw new Error('open PRs are not a list');
 
       const stale = [];
       for (const pr of prs) {
@@ -175,9 +176,8 @@ export async function auditButlerPRs(gh, owner, repos, { openPRs = null } = {}) 
         priority: 'medium',
       };
     } catch (err) {
-      if (err.status === 403 || err.status === 404) {
-        console.log(`butler-pr-audit: skipping ${repo.name} (${err.message.slice(0, 80)})`);
-      }
+      console.log(`butler-pr-audit: skipping ${repo.name} (${err.status ?? 'error'})`);
+      onUnread(repo.name);
       return null;
     }
   }));

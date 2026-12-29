@@ -65,6 +65,12 @@ function detailsForCache(details) {
   return { ...details, sbom: { ...details.sbom, packages } };
 }
 
+// Makes the next run regenerate, for a run whose report turned out unfit to
+// keep only after REPORT had stored its hash.
+export async function forgetReportHash(store) {
+  await store.writeHash(INCOMPLETE_HASH_PREFIX);
+}
+
 export async function report(context) {
   const { owner, token, config, store } = context;
   const outDir = process.env.REPORT_OUTPUT_DIR || 'reports';

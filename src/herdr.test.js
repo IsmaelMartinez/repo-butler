@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { registerHooks } from 'node:module';
 import {
-  alertState, appRow, deliverAlerts, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout, renderGaps,
-  renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine, validateHerdrConfig, visibleLength, withheld, SHOW_TRIES, TOKEN_MAX,
+  alertState, appRow, deliverAlerts, healthToken, newAlerts, notificationFor, painter, parseAnalysis, planLayout,
+  renderGaps, renderGovernance, renderMatrix, renderMonitor, renderRepo, shellQuote, sparkline, statusLine,
+  validateHerdrConfig, visibleLength, withheld, SHOW_TRIES, TOKEN_MAX, appListings,
 } from './herdr.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +25,78 @@ test('healthToken shows only what is wrong beyond the tier', () => {
   assert.equal(healthToken(repo({ tier: 'silver', codeScanning: { high: 2 } })), 'silver · 2 high');
   assert.equal(healthToken(repo({ tier_provisional: true })), 'gold?');
   assert.ok(healthToken(repo({ tier: 'x'.repeat(200) })).length <= TOKEN_MAX);
+});
+
+test('appListings never turns an unread answer into an empty list', () => {
+  const { lists, unread } = appListings({
+    repos: { error: 'No portfolio data available' },
+    findings: { findings: [], message: 'No governance findings available' },
+    prs: { count: 0, prs: [], warnings: [{ kind: 'gh_unavailable', message: 'gh CLI not found in PATH' }] },
+    stale: { count: 1, prs: [{ repo: 'widget' }], warnings: [{ kind: 'repo_query_failed' }] },
+    campaigns: { campaigns: [] },
+  });
+  assert.deepEqual(lists, { repos: null, findings: null, prs: null, stale: [{ repo: 'widget' }], campaigns: [], watchlist: null });
+  assert.deepEqual(unread, { repos: 'error', findings: 'no data', prs: 'gh_unavailable', stale: 'repo_query_failed', watchlist: 'no answer' });
+});
+
+test('herdr.js json reports what it could not read, not zeros', () => {
+  // With no git or gh on PATH nothing can be read.
+  const out = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts', 'herdr.js'), 'json'], { env: { PATH: '/nonexistent' }, encoding: 'utf8' }));
+  for (const section of ['repos', 'findings', 'prs', 'stale', 'campaigns', 'watchlist']) {
+    assert.equal(out[section], null, section);
+    assert.ok(out.unread[section], section);
+  }
+});
+
+test('the monitor pane does not call unread campaigns or watchlist empty', () => {
+  const out = renderMonitor({ events: [], message: 'No monitor data' }, { items: [], message: 'No watchlist available' }, { error: 'no snapshot' }, plain);
+  assert.match(out, /Campaigns\n  unavailable: no snapshot/);
+  assert.match(out, /Watchlist \(\?\)\n  unavailable: No watchlist available/);
+});
+
+// The panels import modules that only the Herdr app has. These stand-ins let one
+// be rendered here: every element call chains and keeps the children it is given.
+const element = () => {
+  const children = [];
+  const node = new Proxy({}, { get: (_, key) => key === 'children_' ? children : (...args) => {
+    if (key === 'child') children.push(args[0]);
+    if (key === 'children') children.push(...args[0]);
+    if (key === 'when' && args[0]) args[1](node);
+    return node;
+  } });
+  return node;
+};
+const textOf = (node) => (typeof node === 'string' ? node : node.children_.map(textOf).join('\n'));
+
+test('the portfolio panel says what it could not read, never none or zero', async () => {
+  globalThis.herdrElement = element;
+  const stubs = {
+    'gpui-kit': 'export class View {} export const div = () => globalThis.herdrElement();',
+    'gpui-base': 'export const h_flex = () => globalThis.herdrElement(); export const v_flex = h_flex;',
+    herdr: 'export const theme = () => ({}); export let exec, spaces, panes, run, notify, home, checking, nextCommand, window, appHome;',
+  };
+  const hooks = registerHooks({ resolve: (name, context, next) => (stubs[name]
+    ? { url: `data:text/javascript,${encodeURIComponent(stubs[name])}`, shortCircuit: true } : next(name, context)) });
+  const { default: Portfolio } = await import('../herdr/app-mod/portfolio/main.js');
+  hooks.deregister();
+  const panel = new Portfolio();
+  panel.data = {
+    repos: null, findings: null, prs: null, stale: null, campaigns: null, watchlist: null,
+    unread: { repos: 'error', findings: 'no data', prs: 'gh_unavailable', stale: 'repo_query_failed', campaigns: 'no answer', watchlist: 'no data' },
+  };
+  panel.opening = new Map();
+  const text = textOf(panel.render());
+  for (const kind of Object.values(panel.data.unread)) assert.ok(text.includes(`could not read (${kind})`), kind);
+  assert.match(text, /Findings \(\?\)/);
+  assert.doesNotMatch(text, /^none$|\b0 (open|stale|on the)|\(0\)/m);
+});
+
+test('the panels open links through the app, not xdg-open, which macOS lacks', () => {
+  for (const mod of ['portfolio', 'butler-site']) {
+    const source = readFileSync(join(ROOT, 'herdr', 'app-mod', mod, 'main.js'), 'utf8');
+    assert.doesNotMatch(source, /xdg-open/, mod);
+    assert.match(source, /cx\.open_url\(/, mod);
+  }
 });
 
 test('appRow offers the gold button only where there is something to do', () => {
@@ -135,6 +210,7 @@ describe('review fixes', () => {
   it('alertState returns null on an unavailable answer, so the baseline is kept', () => {
     assert.equal(alertState({ error: 'no snapshot' }, { findings: [] }), null);
     assert.equal(alertState({ repos: [] }, { message: 'no data' }), null);
+    assert.equal(alertState({ repos: [] }, { findings: [], message: 'no data' }), null);
   });
 
   it('alertState carries the last confirmed tier over a provisional one', () => {
@@ -158,6 +234,7 @@ describe('review fixes', () => {
 
   it('gaps never shows an all-clear for an unavailable or provisional portfolio', () => {
     assert.match(renderGaps({ findings: [] }, { error: 'boom' }, p), /portfolio unavailable: boom/);
+    assert.match(renderGaps({ findings: [], message: 'no data' }, { repos: [] }, p), /findings unavailable: no data/);
     const provisional = { repos: [{ name: 'a', tier: 'silver', tier_provisional: true }] };
     assert.doesNotMatch(renderGaps({ findings: [] }, provisional, p), /top tier/);
     const stale = { repos: [{ name: 'a', tier: 'gold', computed: {} }] };
@@ -188,6 +265,8 @@ describe('governance warnings', () => {
   it('renders object warnings by repo and message', () => {
     const out = renderGovernance({ count: 0, prs: [], warnings: [{ kind: 'gh-failed', repo: 'a', message: 'rate limited' }] }, { prs: [] }, painter(false));
     assert.match(out, /! a: rate limited/);
+    assert.match(out, /Open governance PRs \(\?\)/, 'an empty partial listing is no zero');
+    assert.match(out, /Stale Dependabot PRs, 30\+ days \(0\)/, 'a complete empty listing still is');
     assert.doesNotMatch(out, /object Object/);
   });
 });

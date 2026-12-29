@@ -196,7 +196,26 @@ export function unavailable(answer, listKey) {
   if (!answer) return 'no answer';
   if (answer.error) return String(answer.error);
   if (!Array.isArray(answer[listKey])) return String(answer.message || `no ${listKey} in the answer`);
+  if (answer.message && !answer[listKey].length) return String(answer.message);
   return null;
+}
+
+// The Herdr app panel's listings, from the MCP answers. A list that could not be
+// read is null, never empty, and `unread` names the kind of failure. A listing
+// with warnings keeps what it found and is named there too.
+const APP_LISTS = { repos: 'repos', findings: 'findings', prs: 'prs', stale: 'prs', campaigns: 'campaigns', watchlist: 'items' };
+
+export function appListings(answers) {
+  const lists = {};
+  const unread = {};
+  for (const [name, listKey] of Object.entries(APP_LISTS)) {
+    const answer = answers[name];
+    const incomplete = answer?.warnings?.length ? answer.warnings[0].kind ?? 'incomplete' : null;
+    const failed = unavailable(answer, listKey) ? (!answer ? 'no answer' : answer.error ? 'error' : 'no data') : null;
+    lists[name] = failed || (incomplete && !answer[listKey].length) ? null : answer[listKey];
+    if (failed || incomplete) unread[name] = failed || incomplete;
+  }
+  return { lists, unread };
 }
 
 // `health` maps repo name to get_health_tier's answer: today's tier and checks,
@@ -232,19 +251,19 @@ export function renderGaps(findings, portfolio, paint, health = {}) {
 }
 
 export function renderGovernance(prs, stale, paint) {
-  // An empty list only means "none" when the tool says nothing went wrong.
-  const problem = (answer) => unavailable(answer, 'prs') || (answer.message && !answer.prs.length ? String(answer.message) : null);
   // Warnings are objects ({kind, repo, message}) from some tools and strings from others.
   const text = (w) => (typeof w === 'string' ? w : `${w?.repo ? `${w.repo}: ` : ''}${w?.message || w?.kind || JSON.stringify(w)}`);
   const warn = (answer) => (answer?.warnings || []).map((w) => paint.yellow(`  ! ${text(w)}`));
-  const pdown = problem(prs);
-  const lines = [paint.bold(`Open governance PRs (${pdown ? '?' : prs.count ?? prs.prs.length})`)];
+  const pdown = unavailable(prs, 'prs');
+  // An empty list that came with warnings was not read in full, so it is no zero.
+  const count = (answer, down) => (down || (!answer.prs.length && answer.warnings?.length) ? '?' : answer.count ?? answer.prs.length);
+  const lines = [paint.bold(`Open governance PRs (${count(prs, pdown)})`)];
   for (const p of pdown ? [] : prs.prs) lines.push(`  ${paint.green('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.tool || p.title || ''}`);
   if (pdown) lines.push(paint.red(`  unavailable: ${pdown}`));
   else if (!prs.prs.length) lines.push(paint.dim(prs.warnings?.length ? '  none found, but the listing was incomplete:' : '  none open'));
   lines.push(...warn(prs));
-  const sdown = problem(stale);
-  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${sdown ? '?' : stale.count ?? stale.prs.length})`));
+  const sdown = unavailable(stale, 'prs');
+  lines.push('', paint.bold(`Stale Dependabot PRs, ${stale?.min_age_days ?? 30}+ days (${count(stale, sdown)})`));
   for (const p of sdown ? [] : stale.prs) lines.push(`  ${paint.yellow('●')} ${pad(p.repo || '', 22)} #${p.pr_number ?? p.number} ${p.title || ''} ${paint.dim(`${p.age_days ?? '?'}d`)}`);
   if (sdown) lines.push(paint.red(`  unavailable: ${sdown}`));
   else if (!stale.prs.length) lines.push(stale.warnings?.length ? paint.dim('  none found, but the listing was incomplete:') : paint.green('  none ✓'));
@@ -260,12 +279,16 @@ export function renderMonitor(monitor, watchlist, campaigns, paint) {
       + paint.dim(` · tracking ${monitor.known_issues} issues, ${monitor.known_prs} PRs, ${monitor.known_security_alerts} alerts`));
   } else lines.push(paint.dim('  ' + (monitor?.message || monitor?.error || 'no monitor data')));
   lines.push('', paint.bold('Campaigns'));
-  for (const c of campaigns?.campaigns || []) {
+  const cdown = unavailable(campaigns, 'campaigns');
+  if (cdown) lines.push(paint.red(`  unavailable: ${cdown}`));
+  for (const c of cdown ? [] : campaigns.campaigns) {
     const miss = c.non_compliant?.length ? paint.dim(` missing: ${c.non_compliant.slice(0, 4).join(', ')}${c.non_compliant.length > 4 ? ', …' : ''}`) : '';
     lines.push(`  ${pad(c.name, 20)} ${meter((c.percentage || 0) / 100, 10, paint)} ${lpad(`${c.compliant}/${c.total}`, 5)}${miss}`);
   }
-  const items = watchlist?.items || [];
-  lines.push('', paint.bold(`Watchlist (${watchlist?.total ?? items.length})`));
+  const wdown = unavailable(watchlist, 'items');
+  const items = wdown ? [] : watchlist.items;
+  lines.push('', paint.bold(`Watchlist (${wdown ? '?' : watchlist.total ?? items.length})`));
+  if (wdown) lines.push(paint.red(`  unavailable: ${wdown}`));
   for (const w of items.slice(0, 8)) lines.push(`  ${w.severity === 'high' ? paint.red('●') : paint.yellow('●')} ${pad(w.targetRepo || '', 20)} ${String(w.title || '').slice(0, 70)}`);
   if (items.length > 8) lines.push(paint.dim(`  … ${items.length - 8} more`));
   return lines.join('\n');

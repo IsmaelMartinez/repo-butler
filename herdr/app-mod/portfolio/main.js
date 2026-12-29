@@ -165,12 +165,14 @@ export default class Portfolio extends View {
 
   // Shows the site in the butler-site panel: its tab if one is open, else a new
   // tab in this space. Without that panel installed, opens the browser.
-  async website() {
+  website(cx) {
     const open = panes().find((p) => p.mod === "butler-site");
     if (open) return run("tab.select", { id: open.tab });
-    const has = await exec("test", ["-f", `${appHome()}/mods/butler-site/main.js`]).catch(() => ({ code: 1 }));
-    if (has.code === 0) run("tab.new", { name: "site", mod: "butler-site" });
-    else exec("xdg-open", [this.data?.site || SITE_URL]);
+    cx.spawn(async (cx) => {
+      const has = await exec("test", ["-f", `${appHome()}/mods/butler-site/main.js`]).catch(() => ({ code: 1 }));
+      if (has.code === 0) run("tab.new", { name: "site", mod: "butler-site" });
+      else cx.open_url(this.data?.site || SITE_URL);
+    });
   }
 
   render() {
@@ -184,7 +186,7 @@ export default class Portfolio extends View {
       .child(h_flex().items_center().justify_between()
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child(`Portfolio ${d?.week ?? ""}`))
         .child(h_flex().gap(6)
-          .child(button("site", "Website", () => this.website()))
+          .child(button("site", "Website", (_e, cx) => this.website(cx)))
           .child(button("briefing", "Briefing", () => this.briefing()))
           .child(button("refresh", this.refreshing ? "Refreshing…" : "Refresh", (_e, cx) => { this.refresh(cx); this.refreshPrivate(cx); }))))
       .child(div().text_size(12).text_color(t.muted).child(d?.status ?? (this.error ? "" : "loading…")))
@@ -201,7 +203,7 @@ export default class Portfolio extends View {
         .text_size(11).text_color(t.ansi3).hover((s) => s.bg(t.raised)).tooltip(`Ask Claude to take ${r.name} to Gold`)
         .on_click((_e, cx) => { cx.stop_propagation(); this.goGold(r.name); }).child("Go gold")))
       .child(div().id(`report-${r.name}`).text_color(t.dim).hover((s) => s.text_color(t.accent))
-        .tooltip(r.private ? "Open on GitHub" : "Open the report page").on_click((_e, cx) => { cx.stop_propagation(); exec("xdg-open", [r.url]); }).child("↗"));
+        .tooltip(r.private ? "Open on GitHub" : "Open the report page").on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(r.url); }).child("↗"));
 
     const findingRow = (f, i) => h_flex().id(`f-${i}`).gap(8).py(2).items_start()
       .child(div().pt(5).flex_none().child(div().size(6).rounded(3).bg(f.priority === "high" ? t.ansi1 : f.priority === "medium" ? t.ansi3 : t.dim)))
@@ -221,10 +223,18 @@ export default class Portfolio extends View {
     const watchLine = this.watching ? "looking at new alerts…"
       : this.lastWatch ? `alerts checked ${this.lastWatch.toLocaleTimeString()}` : "alerts checked every 30 min";
 
+    // A list the script could not read is null: say so, and never show it as zero.
+    const notRead = (section) => (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(`could not read (${d.unread[section]})`));
+    const tally = (list, section, label) => {
+      const count = Array.isArray(list) ? list.length : list;
+      if (count === null) return `${label}: could not read (${d.unread[section]})`;
+      return `${count} ${label}${d.unread[section] ? ` (could not read all: ${d.unread[section]})` : ""}`;
+    };
+
     // The private list has its own source, so it shows whether or not the public data loaded.
     const body = v_flex().id("root").size_full().bg(t.surface).text_size(12.5).p(12).overflow_y_scrollbar()
       .child(header)
-      .when(Boolean(d), (el) => el.child(head(`Repos (${d.repos.length})`)).children(d.repos.map(repoRow)))
+      .when(Boolean(d), (el) => el.child(head(`Repos (${d.repos?.length ?? "?"})`)).when(Boolean(d.unread.repos), notRead("repos")).children((d.repos ?? []).map(repoRow)))
       .child(head(`Private (${this.privateRepos?.length ?? "…"}) · only shown here`))
       .children((this.privateRepos ?? []).map(repoRow))
       .when(Boolean(this.privateError), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(`private repos not read: ${this.privateError}`)))
@@ -232,14 +242,16 @@ export default class Portfolio extends View {
     if (!d) return body;
 
     return body
-      .child(head(`Findings (${d.findings.length})`))
-      .when(d.findings.length === 0, (el) => el.child(div().text_color(t.ansi2).child("none")))
-      .children(d.findings.slice(0, 8).map(findingRow))
-      .when(d.findings.length > 8, (el) => el.child(div().text_color(t.dim).child(`… ${d.findings.length - 8} more`)))
+      .child(head(`Findings (${d.findings?.length ?? "?"})`))
+      .when(Boolean(d.unread.findings), notRead("findings"))
+      .when(d.findings?.length === 0 && !d.unread.findings, (el) => el.child(div().text_color(t.ansi2).child("none")))
+      .children((d.findings ?? []).slice(0, 8).map(findingRow))
+      .when(d.findings?.length > 8, (el) => el.child(div().text_color(t.dim).child(`… ${d.findings.length - 8} more`)))
       .child(head("Campaigns"))
-      .children(d.campaigns.map(meter))
+      .when(Boolean(d.unread.campaigns), notRead("campaigns"))
+      .children((d.campaigns ?? []).map(meter))
       .child(head("Governance"))
-      .child(div().text_color(t.muted).child(`${d.prs.length} open governance PRs · ${d.stale.length} stale Dependabot · ${d.watchlist} on the watchlist`))
+      .child(div().text_color(t.muted).child([tally(d.prs, "prs", "open governance PRs"), tally(d.stale, "stale", "stale Dependabot"), tally(d.watchlist, "watchlist", "on the watchlist")].join(" · ")))
       .child(div().pt(10).text_size(11).text_color(t.dim).child(`data ${d.data_age_hours ?? "?"}h old · ${watchLine}`));
   }
 }
