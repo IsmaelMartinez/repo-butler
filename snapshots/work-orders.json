@@ -1,12 +1,38 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-29T23:49:46.911Z",
+  "generated_at": "2026-12-30T14:51:53.453Z",
   "orders": [
+    {
+      "id": "wo-a9b8077c932d",
+      "key": "repo-security:teams-for-linux",
+      "cause": "repo-security",
+      "title": "teams-for-linux: 2 high security alert(s)",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "open-vulnerability",
+          "repo": "teams-for-linux"
+        },
+        {
+          "type": "tier-uplift",
+          "repo": "teams-for-linux"
+        },
+        {
+          "type": "tier-regression",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in teams-for-linux. That clears 2 other findings with it."
+    },
     {
       "id": "wo-b2a0dad01f57",
       "key": "single:owner-move:teams-for-linux",
       "cause": "single",
-      "title": "Answer 10 item(s) waiting on the owner in teams-for-linux",
+      "title": "Answer 17 item(s) waiting on the owner in teams-for-linux",
       "priority": "medium",
       "station": "report-only",
       "repos": [
@@ -18,26 +44,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 43 days). Soaking: report-only until owner-move.dispatch is true."
-    },
-    {
-      "id": "wo-daa18a63677e",
-      "key": "single:release-advice:teams-for-linux:3418",
-      "cause": "single",
-      "title": "Release advice for teams-for-linux 2.38.0: good moment",
-      "priority": "medium",
-      "station": "report-only",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "release-advice",
-          "repo": "teams-for-linux",
-          "number": 3418
-        }
-      ],
-      "nextAction": "8 features and 9 fixes are queued and the last release was 5 days ago; this repo usually ships every 5 days. Release PR #3418: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.37.0 has been a pre-release for 5 day(s); 3 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "17 open item(s) where the next move is the owner's (11 reporter-replied, 5 ci-approval-needed, 1 pushed-since-review; oldest 44 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
     },
     {
       "id": "wo-4184876006af",
@@ -60,7 +67,26 @@
           ]
         }
       ],
-      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 17 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 18 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+    },
+    {
+      "id": "wo-b15d73ed303f",
+      "key": "single:release-advice:teams-for-linux:3467",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.39.0: nothing to ship",
+      "priority": "low",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3467
+        }
+      ],
+      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.38.0 has been a pre-release for 0 day(s); 8 issue(s) labelled \"release ready\" are still open."
     }
   ],
   "unread_repos": []
