@@ -133,7 +133,7 @@
       "gapDays": 5,
       "gapSource": "history",
       "features": 2,
-      "fixes": 0,
+      "fixes": 1,
       "security": [
         {
           "package": "js-yaml",
@@ -147,7 +147,7 @@
       "regressionIssues": [],
       "breaking": false,
       "state": "ci-awaiting-approval",
-      "headSha": "0fbc05e6e1deeef07b41e7ab657d41f1dfd06ae2",
+      "headSha": "b549193a4202b827e7f276b12c06c3d86af2c362",
       "mergeMethod": "squash",
       "lifecycle": {
         "prerelease": {
@@ -202,7 +202,7 @@
           "kind": "pr",
           "number": 3335,
           "reason": "ci-approval-needed",
-          "waitingDays": 14,
+          "waitingDays": 15,
           "labels": [
             "awaiting user feedback"
           ]
@@ -276,19 +276,27 @@
           "reason": "reporter-replied",
           "waitingDays": 0,
           "labels": [
-            "bug"
+            "bug",
+            "release ready"
           ]
         },
         {
           "kind": "issue",
-          "number": 3477,
+          "number": 3479,
           "reason": "reporter-replied",
           "waitingDays": 0,
           "labels": [
             "bug",
-            "good first issue",
-            "media"
+            "authentication",
+            "platform:linux"
           ]
+        },
+        {
+          "kind": "pr",
+          "number": 3481,
+          "reason": "ci-approval-needed",
+          "waitingDays": 0,
+          "labels": []
         }
       ],
       "authorStale": [
@@ -307,8 +315,8 @@
       "remediation": {
         "executor": "manual",
         "targetFiles": [],
-        "intent": "Answer 11 item(s) waiting on the owner in teams-for-linux",
-        "rationale": "11 open item(s) where the next move is the owner's (9 reporter-replied, 2 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true.",
+        "intent": "Answer 12 item(s) waiting on the owner in teams-for-linux",
+        "rationale": "12 open item(s) where the next move is the owner's (9 reporter-replied, 3 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true.",
         "acceptanceCriteria": [
           "Each listed item has a reply, review or decision from the owner"
         ],
