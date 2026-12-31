@@ -115,11 +115,11 @@
       "communityHealth": 100,
       "ciPassRate": 1,
       "vulns": {
-        "count": 1,
+        "count": 3,
         "critical": 0,
         "high": 0,
         "medium": 1,
-        "low": 0,
+        "low": 2,
         "max_severity": "medium"
       },
       "codeScanning": {
@@ -212,12 +212,12 @@
     "teams-for-linux": {
       "id": 151476958,
       "open_issues": 27,
-      "open_bugs": 10,
-      "commits_6mo": 485,
+      "open_bugs": 11,
+      "commits_6mo": 486,
       "stars": 5330,
       "license": "GPL-3.0",
       "communityHealth": 100,
-      "ciPassRate": 1,
+      "ciPassRate": 0.9722222222222222,
       "vulns": {
         "count": 15,
         "critical": 0,
@@ -239,7 +239,7 @@
       },
       "ci": 19,
       "released_at": "2026-12-30T11:38:14Z",
-      "pushed_at": "2026-12-31T10:28:33Z",
+      "pushed_at": "2026-12-31T16:21:58Z",
       "traffic": {
         "views_14d": {
           "count": 8582,
@@ -317,11 +317,11 @@
       "id": 786898753,
       "open_issues": 4,
       "open_bugs": 0,
-      "commits_6mo": 320,
+      "commits_6mo": 324,
       "stars": 1,
       "license": "MIT",
       "communityHealth": 100,
-      "ciPassRate": 0.9655172413793104,
+      "ciPassRate": 1,
       "vulns": {
         "count": 0,
         "critical": 0,
@@ -343,7 +343,7 @@
       },
       "ci": 10,
       "released_at": "2026-10-31T08:20:29Z",
-      "pushed_at": "2026-12-31T14:16:35Z",
+      "pushed_at": "2026-12-31T20:46:08Z",
       "traffic": {
         "views_14d": {
           "count": 17,
@@ -531,11 +531,11 @@
       "communityHealth": 100,
       "ciPassRate": 1,
       "vulns": {
-        "count": 1,
+        "count": 3,
         "critical": 0,
         "high": 0,
         "medium": 1,
-        "low": 0,
+        "low": 2,
         "max_severity": "medium"
       },
       "codeScanning": {
@@ -759,7 +759,7 @@
       },
       "ci": 14,
       "released_at": "2026-11-15T13:26:34Z",
-      "pushed_at": "2026-12-31T13:35:52Z",
+      "pushed_at": "2026-12-31T15:02:34Z",
       "traffic": {
         "views_14d": {
           "count": 29,
