@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-31T15:01:39.468Z",
+  "generated_at": "2026-12-31T21:41:37.915Z",
   "orders": [
     {
       "id": "wo-b15d73ed303f",
@@ -79,7 +79,7 @@
       "id": "wo-b2a0dad01f57",
       "key": "single:owner-move:teams-for-linux",
       "cause": "single",
-      "title": "Answer 11 item(s) waiting on the owner in teams-for-linux",
+      "title": "Answer 12 item(s) waiting on the owner in teams-for-linux",
       "priority": "medium",
       "station": "report-only",
       "repos": [
@@ -91,7 +91,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "11 open item(s) where the next move is the owner's (9 reporter-replied, 2 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
+      "nextAction": "12 open item(s) where the next move is the owner's (9 reporter-replied, 3 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
     },
     {
       "id": "wo-4184876006af",
