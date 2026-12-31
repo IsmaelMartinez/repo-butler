@@ -1,13 +1,68 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-30T21:46:57.902Z",
+  "generated_at": "2026-12-31T15:01:39.468Z",
   "orders": [
+    {
+      "id": "wo-b15d73ed303f",
+      "key": "single:release-advice:teams-for-linux:3467",
+      "cause": "single",
+      "title": "Release advice for teams-for-linux 2.39.0: release now",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "release-advice",
+          "repo": "teams-for-linux",
+          "number": 3467
+        }
+      ],
+      "nextAction": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 1 day(s); 3 issue(s) labelled \"release ready\" are still open."
+    },
+    {
+      "id": "wo-e6fbc3417934",
+      "key": "single:tier-regression:teams-for-linux",
+      "cause": "single",
+      "title": "Restore teams-for-linux to gold",
+      "priority": "high",
+      "station": "report-only",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "tier-regression",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "Health tier regressed from gold to silver since 2026-W52."
+    },
+    {
+      "id": "wo-d08362b22941",
+      "key": "single:tier-uplift:teams-for-linux",
+      "cause": "single",
+      "title": "Uplift teams-for-linux from silver to gold",
+      "priority": "high",
+      "station": "agent-pr",
+      "repos": [
+        "teams-for-linux"
+      ],
+      "members": [
+        {
+          "type": "tier-uplift",
+          "repo": "teams-for-linux"
+        }
+      ],
+      "nextAction": "2 check(s) block gold: Fewer than 10 open bugs, Zero critical/high security findings."
+    },
     {
       "id": "wo-a9b8077c932d",
       "key": "repo-security:teams-for-linux",
       "cause": "repo-security",
       "title": "teams-for-linux: 2 high security alert(s)",
-      "priority": "high",
+      "priority": "medium",
       "station": "report-only",
       "repos": [
         "teams-for-linux"
@@ -16,23 +71,15 @@
         {
           "type": "open-vulnerability",
           "repo": "teams-for-linux"
-        },
-        {
-          "type": "tier-uplift",
-          "repo": "teams-for-linux"
-        },
-        {
-          "type": "tier-regression",
-          "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in teams-for-linux. That clears 2 other findings with it."
+      "nextAction": "Fix, or dismiss with a reason, the 2 high alert(s) in teams-for-linux."
     },
     {
       "id": "wo-b2a0dad01f57",
       "key": "single:owner-move:teams-for-linux",
       "cause": "single",
-      "title": "Answer 18 item(s) waiting on the owner in teams-for-linux",
+      "title": "Answer 11 item(s) waiting on the owner in teams-for-linux",
       "priority": "medium",
       "station": "report-only",
       "repos": [
@@ -44,7 +91,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "18 open item(s) where the next move is the owner's (12 reporter-replied, 5 ci-approval-needed, 1 pushed-since-review; oldest 44 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
+      "nextAction": "11 open item(s) where the next move is the owner's (9 reporter-replied, 2 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
     },
     {
       "id": "wo-4184876006af",
@@ -67,26 +114,7 @@
           ]
         }
       ],
-      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 18 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
-    },
-    {
-      "id": "wo-b15d73ed303f",
-      "key": "single:release-advice:teams-for-linux:3467",
-      "cause": "single",
-      "title": "Release advice for teams-for-linux 2.39.0: nothing to ship",
-      "priority": "low",
-      "station": "report-only",
-      "repos": [
-        "teams-for-linux"
-      ],
-      "members": [
-        {
-          "type": "release-advice",
-          "repo": "teams-for-linux",
-          "number": 3467
-        }
-      ],
-      "nextAction": "Only docs, chores or dependency bumps are waiting. After the last release: v2.38.0 has been a pre-release for 0 day(s); 8 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 19 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     }
   ],
   "unread_repos": []
