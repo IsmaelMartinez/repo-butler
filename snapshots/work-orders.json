@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2026-12-31T21:41:37.915Z",
+  "generated_at": "2027-01-01T15:31:53.025Z",
   "orders": [
     {
       "id": "wo-b15d73ed303f",
@@ -19,7 +19,7 @@
           "number": 3467
         }
       ],
-      "nextAction": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 1 day(s); 3 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 2 day(s); 3 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-e6fbc3417934",
@@ -79,7 +79,7 @@
       "id": "wo-b2a0dad01f57",
       "key": "single:owner-move:teams-for-linux",
       "cause": "single",
-      "title": "Answer 12 item(s) waiting on the owner in teams-for-linux",
+      "title": "Answer 13 item(s) waiting on the owner in teams-for-linux",
       "priority": "medium",
       "station": "report-only",
       "repos": [
@@ -91,13 +91,13 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "12 open item(s) where the next move is the owner's (9 reporter-replied, 3 ci-approval-needed; oldest 45 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
+      "nextAction": "13 open item(s) where the next move is the owner's (11 reporter-replied, 2 ci-approval-needed; oldest 46 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
     },
     {
       "id": "wo-4184876006af",
       "key": "single:stalled-alert:teams-for-linux",
       "cause": "single",
-      "title": "Unblock 3 stalled Dependabot alert(s) in teams-for-linux",
+      "title": "Unblock 4 stalled Dependabot alert(s) in teams-for-linux",
       "priority": "medium",
       "station": "report-only",
       "repos": [
@@ -110,11 +110,12 @@
           "alerts": [
             357,
             356,
-            355
+            355,
+            362
           ]
         }
       ],
-      "nextAction": "3 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 19 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "4 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 20 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     }
   ],
   "unread_repos": []
