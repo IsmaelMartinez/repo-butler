@@ -65,7 +65,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "medium",
-          "ageDays": 20,
+          "ageDays": 21,
           "classification": "disjoint-ranges",
           "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
         },
@@ -75,7 +75,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "medium",
-          "ageDays": 20,
+          "ageDays": 21,
           "classification": "disjoint-ranges",
           "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
         },
@@ -85,7 +85,7 @@
           "ecosystem": "npm",
           "manifestPath": "docs-site/package-lock.json",
           "severity": "medium",
-          "ageDays": 20,
+          "ageDays": 21,
           "classification": "disjoint-ranges",
           "detail": "css-what@8.1.0 sits outside the major line declared by cheerio-select@^6.1.0, css-select@^6.1.0, css-select@^6.0.1, svgo@^6.1.0; an override would force a major bump"
         },
@@ -95,7 +95,7 @@
           "ecosystem": "npm",
           "manifestPath": "package-lock.json",
           "severity": "medium",
-          "ageDays": 15,
+          "ageDays": 16,
           "classification": "disjoint-ranges",
           "detail": "semver@7.8.6 sits outside the major line declared by @electron/get@^6.2.0, tiny-async-pool@^5.5.0; an override would force a major bump"
         }
@@ -105,7 +105,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Unblock 4 stalled Dependabot alert(s) in teams-for-linux",
-        "rationale": "4 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 20 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
+        "rationale": "4 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 21 days; classified: disjoint-ranges). These need a human decision about the dependency graph.",
         "acceptanceCriteria": [
           "Each stalled alert is resolved, dismissed, or has a Dependabot PR open against it"
         ],
@@ -188,7 +188,7 @@
           "kind": "issue",
           "number": 3187,
           "reason": "reporter-replied",
-          "waitingDays": 46,
+          "waitingDays": 47,
           "labels": [
             "enhancement",
             "awaiting user feedback",
@@ -231,7 +231,7 @@
           "kind": "issue",
           "number": 3377,
           "reason": "reporter-replied",
-          "waitingDays": 3,
+          "waitingDays": 4,
           "labels": [
             "bug",
             "awaiting user feedback",
@@ -251,7 +251,7 @@
           "kind": "issue",
           "number": 3459,
           "reason": "reporter-replied",
-          "waitingDays": 2,
+          "waitingDays": 3,
           "labels": [
             "good first issue",
             "release ready",
@@ -263,7 +263,7 @@
           "kind": "issue",
           "number": 3460,
           "reason": "reporter-replied",
-          "waitingDays": 2,
+          "waitingDays": 3,
           "labels": [
             "good first issue",
             "release ready",
@@ -284,7 +284,7 @@
           "kind": "issue",
           "number": 3477,
           "reason": "reporter-replied",
-          "waitingDays": 0,
+          "waitingDays": 1,
           "labels": [
             "bug",
             "good first issue",
@@ -297,7 +297,7 @@
         {
           "kind": "pr",
           "number": 3351,
-          "waitingDays": 17,
+          "waitingDays": 18,
           "labels": [
             "awaiting user feedback"
           ]
@@ -310,7 +310,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Answer 10 item(s) waiting on the owner in teams-for-linux",
-        "rationale": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 46 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true.",
+        "rationale": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 47 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true.",
         "acceptanceCriteria": [
           "Each listed item has a reply, review or decision from the owner"
         ],
