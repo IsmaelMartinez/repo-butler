@@ -224,13 +224,10 @@ propose-classes:
   # Gate analysis in ADR-010 ("G10 graduation" note) and the ADR-011 amendment.
   standards-gap: true
 
-propose-targets:
-  # github-issue-triage-bot: the graduation canary — the repo named by the
-  # soak's current admitted standards-gap candidate (2026-07-20 release-cadence
-  # nudge), onboarded (AGENTS.md or CLAUDE.md marker). The earlier candidate repo (yourear,
-  # 2026-07-13) had its gap remediated on 2026-07-15, closing its candidacy,
-  # so the allow-list follows the live evidence.
-  github-issue-triage-bot: true
+# Empty since 2027-01-02: the first canary, github-issue-triage-bot, was archived
+# on 2026-11-07. Until a new one is named here, no idea can cross to another repo.
+# propose-targets:
+#   <repo>: true
 
 # Factory Phase 3 (ADR-016): the owner-move detector lists the open issues and
 # PRs whose next move is the owner's. It ships in soak: dispatch stays false,

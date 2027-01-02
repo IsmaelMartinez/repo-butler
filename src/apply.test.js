@@ -354,13 +354,13 @@ describe('generateTemplate', () => {
     const pins = (text) => text.match(/osv-scanner-reusable(-pr)?\.yml@[0-9a-f]{40} # v\S+/g);
     const own = readFileSync(new URL('../.github/workflows/osv-scanner.yml', import.meta.url), 'utf8');
     assert.deepEqual(pins(result.content), pins(own));
-    // The reusable workflows are pinned to the commit the v2.7.1 TAG points at.
+    // The reusable workflows are pinned to the commit the v2.8.1 TAG points at.
     // Lifting a SHA out of the reusable workflow's own `uses:` lines yields the
     // inner composite-action pin, which is three commits behind the tag — green
     // either way, so only this assertion catches it.
     assert.equal(
-      (result.content.match(/@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2\.7\.1/g) || []).length, 2,
-      'both reusable workflows must carry the v2.7.1 tag SHA');
+      (result.content.match(/@b063649de1d90608953d3544d68935524358a428 # v2\.8\.1/g) || []).length, 2,
+      'both reusable workflows must carry the v2.8.1 tag SHA');
     assert.ok(result.content.includes('osv-scanner-reusable-pr.yml@'));
     assert.ok(result.content.includes('osv-scanner-reusable.yml@'));
     assert.ok(result.content.includes("cron: '0 4 * * 1'"));
