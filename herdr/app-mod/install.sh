@@ -12,7 +12,7 @@ for mod in "$here"/*/; do
   mkdir -p "$dest/$name"
   cp -R "$mod". "$dest/$name/"
   if [ -f "$dest/$name/checkout.js" ]; then
-    printf 'export const CHECKOUT = "%s"; // written by install.sh\n' "$checkout" > "$dest/$name/checkout.js"
+    node -e 'console.log(`export const CHECKOUT = ${JSON.stringify(process.argv[1])}; // written by install.sh`)' "$checkout" > "$dest/$name/checkout.js"
   fi
   herdr-app check "$dest/$name"
 done

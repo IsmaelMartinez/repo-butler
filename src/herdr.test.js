@@ -1,6 +1,6 @@
 import { test, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,10 +111,13 @@ test('install.sh points the panel at the checkout it was run from', () => {
   try {
     // A stand-in herdr-app, so the script's own check passes without the app.
     writeFileSync(join(dir, 'herdr-app'), '#!/bin/sh\n', { mode: 0o755 });
-    execFileSync('sh', [join(ROOT, 'herdr', 'app-mod', 'install.sh')], { env: { ...process.env, HERDR_APP_HOME: dir, PATH: `${dir}:${process.env.PATH}` } });
-    const common = execFileSync('git', ['-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+    // A checkout whose name needs escaping in both JavaScript and the shell.
+    const checkout = join(realpathSync(dir), 'a"b\\c $HOME');
+    cpSync(join(ROOT, 'herdr', 'app-mod'), join(checkout, 'herdr', 'app-mod'), { recursive: true });
+    execFileSync('git', ['init', '-q', checkout]);
+    execFileSync('sh', [join(checkout, 'herdr', 'app-mod', 'install.sh')], { env: { ...process.env, HERDR_APP_HOME: dir, PATH: `${dir}:${process.env.PATH}` } });
     const written = readFileSync(join(dir, 'mods', 'portfolio', 'checkout.js'), 'utf8');
-    assert.ok(written.startsWith(`export const CHECKOUT = "${dirname(common)}";`), written);
+    assert.ok(written.startsWith(`export const CHECKOUT = ${JSON.stringify(checkout)};`), written);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

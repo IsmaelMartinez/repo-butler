@@ -20,7 +20,7 @@ const PATH_PREFIX = 'PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
 // Runs a scripts/herdr.js command from the repo-butler checkout, or, while that
 // checkout is on a branch without the script, from the herdr worktree.
 const butler = (dir, args, options) => exec("sh", ["-c",
-  `cd "${dir}" && test -f scripts/herdr.js || cd "$HOME/.herdr/worktrees/repo-butler-herdr"; ${PATH_PREFIX} exec node scripts/herdr.js ${args}`], options);
+  `cd "$1" && test -f scripts/herdr.js || cd "$HOME/.herdr/worktrees/repo-butler-herdr"; ${PATH_PREFIX} exec node scripts/herdr.js ${args}`, "sh", dir], options);
 // Opens a terminal as a split under this panel, in the panel's own space and tab,
 // rather than in a background tab. Falls back to a new tab if the pane is gone.
 function splitBelow(mod, folder, argv) {
