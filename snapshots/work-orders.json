@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2027-01-02T11:38:41.089Z",
+  "generated_at": "2027-01-02T14:14:14.352Z",
   "orders": [
     {
       "id": "wo-b15d73ed303f",
@@ -19,7 +19,7 @@
           "number": 3467
         }
       ],
-      "nextAction": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 2 day(s); 3 issue(s) labelled \"release ready\" are still open."
+      "nextAction": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 3 day(s); 4 issue(s) labelled \"release ready\" are still open."
     },
     {
       "id": "wo-e6fbc3417934",
