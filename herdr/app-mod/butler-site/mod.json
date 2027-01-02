@@ -1,5 +1,5 @@
 {
-  "place": "right",
+  "place": "none",
   "size": 700,
   "palette": [
     { "title": "Repo Butler website", "command": "tab.new", "args": { "name": "butler site", "mod": "butler-site" }, "words": "repo butler portfolio report site web page" }

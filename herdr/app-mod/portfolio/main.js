@@ -5,6 +5,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, spaces, panes, theme, run, notify, home, checking, nextCommand, window, appHome } from "herdr";
+import { CHECKOUT } from "./checkout.js";
 
 const SITE_URL = "https://ismaelmartinez.github.io/repo-butler/";
 const REFRESH_MS = 5 * 60 * 1000;
@@ -33,7 +34,8 @@ const tierColor = (t, tier) => (tier === "gold" ? t.ansi3 : tier === "silver" ? 
 
 export default class Portfolio extends View {
   init(_props, cx) {
-    this.dir = `${home()}/projects/repo-butler`;
+    this.dir = CHECKOUT ?? `${home()}/projects/repo-butler`;
+    this.projects = this.dir.slice(0, this.dir.lastIndexOf("/")); // the other checkouts sit beside it
     this.data = null;
     this.error = null;
     this.watching = false;
@@ -128,7 +130,7 @@ export default class Portfolio extends View {
   openRepo(name) {
     const space = spaces().find((s) => s.name === name);
     if (space) run("space.select", { id: space.id });
-    else run("space.new", { name, folder: `${home()}/projects/${name}` });
+    else run("space.new", { name, folder: `${this.projects}/${name}` });
   }
 
   showGold(name) {
@@ -147,9 +149,9 @@ export default class Portfolio extends View {
     if (!REPO_NAME.test(name) || this.showGold(name)) return;
     if ((this.opening.get(name) ?? 0) > Date.now()) return;
     this.opening.set(name, Date.now() + OPENING_MS);
-    const checkout = `${home()}/projects/${name}`;
+    const checkout = `${this.projects}/${name}`;
     const has = await exec("test", ["-d", checkout]).catch(() => ({ code: 1 }));
-    const folder = has.code === 0 ? checkout : `${home()}/projects`;
+    const folder = has.code === 0 ? checkout : this.projects;
     const argv = ["sh", "-c", `${PATH_PREFIX}; export PATH; exec claude "$1"`, "sh", `/repo-butler-gold ${name}`];
     if (this.showGold(name)) return;
     const space = spaces().find((s) => s.name === name);
