@@ -1,6 +1,6 @@
 # Repo Butler — Roadmap
 
-**Last Updated:** 2026-12-29
+**Last Updated:** 2027-01-02
 **Status:** Feature-complete across all seven pipeline phases plus the monitor. Reports are live at [ismaelmartinez.github.io/repo-butler](https://ismaelmartinez.github.io/repo-butler/), which is the authoritative source for current portfolio health — this document deliberately does not duplicate counts that go stale. The estate is 14 public repos plus 1 private. UPDATE runs live on the daily schedule in section-edit mode; GOVERNANCE, the scheduled apply path, per-class auto-merge and private-repo watching are all live; cross-repo PROPOSE is mid-graduation. GOVERNANCE now produces eight finding types, three of them watchers added in late July that check what the butler and its collaborators did rather than what the repos look like.
 
 This document answers two questions: what has been built, and what is being built now. Older work is deliberately compressed to a single line per month — the shape of what landed and when, with the prose left in git history.
@@ -104,6 +104,10 @@ Dependency inventory maintenance for cached repositories and guarded pruning for
 Target file overwrite protection and declined PR retention shipped 2026-12-29 (PR #570). Enhances defensive programming by preventing the agent from overwriting existing target files and ensuring that declined pull requests remain declined.
 
 Governance refinement for unreadable repositories shipped 2026-12-29 (PR #571). Improves transparency during audits by clearly communicating to every reader which repositories could not be read.
+
+OSV-Scanner template dependency alignment shipped 2027-01-02 (PR #576). Bumps the OSV-Scanner version in template assets and empties propose targets to keep downstream configurations current.
+
+macOS checkout and Chrome discovery for herdr shipped 2027-01-02 (PR #575). Resolves platform-specific operational quirks by correctly locating checkouts and Chrome on macOS and opening panels strictly as tabs.
 
 ---
 
