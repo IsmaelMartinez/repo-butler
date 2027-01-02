@@ -159,7 +159,7 @@ function up() {
   if (!live && !flag('--dry-run')) { console.error('herdr server is not reachable: start herdr first.'); process.exit(1); }
   const steps = planLayout(config, tool('query_portfolio'), live || [], {
     hasDir: (p) => { try { return statSync(p).isDirectory(); } catch { return false; } },
-    home: homedir(), projectsDir: process.env.PROJECTS_DIR || join(homedir(), 'projects'), repoDir: REPO_DIR,
+    home: homedir(), projectsDir: process.env.PROJECTS_DIR || dirname(REPO_DIR), repoDir: REPO_DIR,
   });
   for (const step of steps) {
     if (step.kind !== 'create' || flag('--dry-run')) { console.log(`${step.kind.padEnd(6)} ${step.label}${step.reason ? ` (${step.reason})` : ''}`); continue; }

@@ -1,5 +1,5 @@
 {
-  "place": "right",
+  "place": "none",
   "size": 380,
   "palette": [
     { "title": "Portfolio panel", "command": "tab.new", "args": { "name": "portfolio", "mod": "portfolio" }, "words": "repo butler health tiers" },

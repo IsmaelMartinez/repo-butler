@@ -1,6 +1,7 @@
 import { test, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -102,6 +103,23 @@ test('the panels open links through the app, not xdg-open, which macOS lacks', (
     const source = readFileSync(join(ROOT, 'herdr', 'app-mod', mod, 'main.js'), 'utf8');
     assert.doesNotMatch(source, /xdg-open/, mod);
     assert.match(source, /cx\.open_url\(/, mod);
+  }
+});
+
+test('install.sh points the panel at the checkout it was run from', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'herdr-install-'));
+  try {
+    // A stand-in herdr-app, so the script's own check passes without the app.
+    writeFileSync(join(dir, 'herdr-app'), '#!/bin/sh\n', { mode: 0o755 });
+    // A checkout whose name needs escaping in both JavaScript and the shell.
+    const checkout = join(realpathSync(dir), 'a"b\\c $HOME');
+    cpSync(join(ROOT, 'herdr', 'app-mod'), join(checkout, 'herdr', 'app-mod'), { recursive: true });
+    execFileSync('git', ['init', '-q', checkout]);
+    execFileSync('sh', [join(checkout, 'herdr', 'app-mod', 'install.sh')], { env: { ...process.env, HERDR_APP_HOME: dir, PATH: `${dir}:${process.env.PATH}` } });
+    const written = readFileSync(join(dir, 'mods', 'portfolio', 'checkout.js'), 'utf8');
+    assert.ok(written.startsWith(`export const CHECKOUT = ${JSON.stringify(checkout)};`), written);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

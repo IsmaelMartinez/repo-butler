@@ -33,7 +33,8 @@ const KEEP_MS = 2 * 60 * 60 * 1000;
 
 function findBrowser() {
   const names = process.env.BUTLER_SITE_BROWSER ? [process.env.BUTLER_SITE_BROWSER]
-    : ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'];
+    : ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']; // macOS puts no command on PATH
   for (const name of names) {
     try {
       return execFileSync('sh', ['-c', 'command -v "$1"', 'sh', name], { encoding: 'utf8' }).trim();
