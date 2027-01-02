@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "generated_at": "2027-01-01T21:56:19.445Z",
+  "generated_at": "2027-01-02T11:34:03.130Z",
   "orders": [
     {
       "id": "wo-b15d73ed303f",
@@ -91,7 +91,7 @@
           "repo": "teams-for-linux"
         }
       ],
-      "nextAction": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 46 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
+      "nextAction": "10 open item(s) where the next move is the owner's (8 reporter-replied, 2 ci-approval-needed; oldest 47 days). 1 PR(s) wait on their author, silent for over the author-stale threshold. Soaking: report-only until owner-move.dispatch is true."
     },
     {
       "id": "wo-4184876006af",
@@ -115,7 +115,7 @@
           ]
         }
       ],
-      "nextAction": "4 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 20 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
+      "nextAction": "4 open alert(s) past the staleness threshold with no Dependabot PR addressing them (oldest 21 days; classified: disjoint-ranges). These need a human decision about the dependency graph."
     }
   ],
   "unread_repos": []
