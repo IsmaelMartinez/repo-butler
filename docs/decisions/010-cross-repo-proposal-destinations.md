@@ -13,6 +13,8 @@ Amended: 2026-12-29 — status note. The status stays Proposed: acceptance is th
 
 The canary below no longer exists: `github-issue-triage-bot` was archived on 2026-11-07. PROPOSE admits only eligible repos, which leaves out archived ones, so it should not be able to receive an issue (read from `src/propose.js`, not run). `.github/roadmap.yml` still lists it under `propose-targets`. Naming a new canary, or emptying the list, is the owner's choice and is not made here.
 
+Amended: 2027-01-02 — the owner emptied `propose-targets`, so nothing can cross to another repo until a new canary is named there.
+
 ## Context
 
 The butler already ideates across the whole portfolio. When governance findings exist — and the daily pipeline refreshes them four times a day — `buildIdeatePrompt` (`src/ideate.js:58`) switches from a single-project advisor persona to a portfolio governance advisor, feeds the LLM the full cross-repo findings via `appendGovernanceContext`, and instructs it to reference specific repos and cross-repo statistics ("configured in 14/19 repos") and to justify each idea as a portfolio-level concern. The cross-repo visibility that is the butler's defining capability (ADR-002) is therefore already used to generate proposals.
