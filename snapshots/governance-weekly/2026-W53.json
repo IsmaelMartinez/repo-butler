@@ -139,7 +139,7 @@
       "verdict": "release-now",
       "reason": "A security fix is in code that ships: js-yaml (high), ws (high).",
       "goodMomentInDays": null,
-      "daysSinceRelease": 2,
+      "daysSinceRelease": 3,
       "gapDays": 5,
       "gapSource": "history",
       "features": 2,
@@ -162,9 +162,9 @@
       "lifecycle": {
         "prerelease": {
           "tag": "v2.38.0",
-          "days": 2
+          "days": 3
         },
-        "releaseReadyOpen": 3
+        "releaseReadyOpen": 4
       },
       "since": "2026-12-31",
       "priority": "high",
@@ -172,7 +172,7 @@
         "executor": "manual",
         "targetFiles": [],
         "intent": "Release advice for teams-for-linux 2.39.0: release now",
-        "rationale": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 2 day(s); 3 issue(s) labelled \"release ready\" are still open.",
+        "rationale": "A security fix is in code that ships: js-yaml (high), ws (high). Release PR #3467: Its GitHub Actions runs are waiting for approval in the Actions tab. After the last release: v2.38.0 has been a pre-release for 3 day(s); 4 issue(s) labelled \"release ready\" are still open.",
         "acceptanceCriteria": [
           "The owner has decided on release PR #3467"
         ],
@@ -199,7 +199,7 @@
           "kind": "issue",
           "number": 3343,
           "reason": "reporter-replied",
-          "waitingDays": 17,
+          "waitingDays": 18,
           "labels": [
             "bug",
             "wayland",
@@ -221,7 +221,7 @@
           "kind": "issue",
           "number": 3428,
           "reason": "reporter-replied",
-          "waitingDays": 6,
+          "waitingDays": 7,
           "labels": [
             "good first issue",
             "documentation"
@@ -242,7 +242,7 @@
           "kind": "pr",
           "number": 3433,
           "reason": "ci-approval-needed",
-          "waitingDays": 3,
+          "waitingDays": 4,
           "labels": [
             "awaiting user feedback"
           ]
@@ -274,7 +274,7 @@
           "kind": "issue",
           "number": 3471,
           "reason": "reporter-replied",
-          "waitingDays": 1,
+          "waitingDays": 2,
           "labels": [
             "bug",
             "release ready"
